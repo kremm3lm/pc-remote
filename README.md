@@ -1,246 +1,246 @@
-# PC Remote — ريموت الكمبيوتر من الموبايل
+# PC Remote — Control your PC from your phone
 
-تطبيق أندرويد خفيف (حوالي **453 كيلوبايت** — 464,210 بايت، منهم ~303 كيلوبايت خطوط Cairo و JetBrains Mono) + وكيل **Rust** لويندوز (ملف `pc-remote-agent.exe` واحد حوالي **1.34 ميجابايت** — من غير Python ولا أي تثبيت)، بواجهة **Obsidian** داكنة جديدة (خط Cairo للواجهة و JetBrains Mono للأرقام والأكواد والعناوين)، تخلي موبايلك يتحكم في الكمبيوتر من على نفس شبكة الواي فاي:
+A lightweight Android app (about **453 KB** — 464,210 bytes, including ~303 KB of Cairo and JetBrains Mono fonts) + a **Rust** Windows agent (a single `pc-remote-agent.exe`, about **1.34 MB**, with no Python or any runtime to install), built with a new dark **Obsidian** design (Cairo for the UI, JetBrains Mono for numbers, code and hostnames). It lets your phone control your computer over the same Wi-Fi network:
 
-- **تصميم جديد كليًا (Obsidian + Cairo / JetBrains Mono):** واجهة داكنة فخمة بخلفية سوداء-كحلية ولمسات سماوي/أخضر، كروت حوافها دائرية وبوردرات رفيعة، أشرطة تقدّم متدرجة الألوان، وأيقونات خطية SVG بدل الإيموجي. شاشة دخول جديدة (لوجو، شارة الإصدار، إظهار/إخفاء الـ PIN، خيار "تذكر الكمبيوتر")، وهيدر فيه Pill الحالة + اسم الكمبيوتر + الترس، وشريط سفلي بـ 5 تابات بأيقونات، وشيت إعدادات سفلي، ومودالات مخصّصة للغة والتأكيد والكيبورد، وإشعار Pill بدل Toast. التفاصيل في قسم [التصميم الجديد](#التصميم-الجديد-obsidian--cairo--jetbrains-mono).
-- **عربي وإنجليزي (جديد في 1.1.0):** التطبيق ونافذة الوكيل بيشتغلوا باللغتين، والافتراضي حسب لغة الجهاز نفسه (ويندوز أو الموبايل): لغة عربية → عربي، أي لغة تانية → إنجليزي. وفي زرار تبديل سريع في الاتنين، والاختيار بيتحفظ ويفضل زي ما هو (التفاصيل في قسم [اللغة](#اللغة-عربي--english)).
-- **واجهة رسومية للوكيل:** نافذة سطح مكتب أصلية على الكمبيوتر (Win32/GDI، من غير Electron ولا WebView ولا أي مكتبة واجهات تقيلة) فيها كود الربط بزر نسخ وتغيير، وعناوين الكمبيوتر بزر نسخ، وضبط جودة البث (الجودة/أقصى عرض/عدد الإطارات) مباشرة، وحالة الاتصال بالموبايل لحظة بلحظة.
-- **بث حي للشاشة** (~10 إطار/ثانية، JPEG) مع تحكم كامل في الماوس والكيبورد (كليك، كليك يمين، دبل كليك، سحب، تمرير، كتابة نص بالعربي).
-- **متابعة الكمبيوتر:** المعالج (مع اسمه وتردده وعدد الأنوية والخيوط)، كارت الشاشة GPU (الاسم والنسبة والذاكرة المستخدمة — لما الوكيل يقراها)، الرام (المستخدمة/الكلية)، مدة التشغيل، البطارية، المستخدم، ونظام التشغيل.
-- **العمليات:** قائمة بالبرامج اللي شغالة، بحث، ترتيب حسب CPU / RAM / الاسم، وإغلاق أي برنامج غير محمي.
-- **الأقراص:** المساحة الكلية والمستخدمة والمتاحة لكل قرص.
-- **الطاقة:** إيقاف تشغيل، إعادة تشغيل، قفل الشاشة، وإلغاء الإيقاف المجدول — كلها بتأكيد قبل التنفيذ.
-- **الطرفية (جديد في 1.1.0):** صفحة جوّه التطبيق فيها جلسة **PowerShell** وجلسة **CMD** دائمين على الكمبيوتر: تكتب الأمر وتشوف الإخراج بينزل مباشرة، والمتغيرات والمجلد الحالي محفوظين بين الأوامر، وزر إيقاف يقتل الأمر الطويل.
+- **Brand-new design (Obsidian + Cairo / JetBrains Mono):** a polished dark UI with a black-navy background and cyan/emerald accents, rounded cards with hairline borders, gradient progress bars, and line-art SVG icons instead of emoji. A new login screen (logo, version badge, PIN show/hide, "Remember PC" option), a header with the status pill + hostname + settings gear, a 5-tab bottom bar with icons, a settings bottom sheet, custom language/confirm/keyboard modals, and a pill toast instead of the system Toast. Details in [New design](#new-design-obsidian--cairo--jetbrains-mono).
+- **Arabic & English (new in 1.1.0):** both the app and the agent window work in both languages, defaulting to the device language (Windows or phone): Arabic locale → Arabic, any other locale → English. Both have a quick switch button, and the choice is saved and persists (details in [Language](#language-english--arabic)).
+- **Agent GUI:** a native desktop window on the PC (Win32/GDI — no Electron, WebView or heavy UI framework) with the pairing PIN (copy button + change), PC addresses with copy buttons, stream quality settings (quality / max width / FPS) applied live, and live phone connection status.
+- **Live screen stream** (~10 fps, JPEG) with full mouse and keyboard control (click, right-click, double-click, drag, scroll, typing text including Arabic).
+- **System monitor:** CPU (name, frequency, cores/threads), GPU (name, usage, VRAM used when the agent reports it), RAM (used/total), uptime, battery, user, and OS.
+- **Processes:** list of running programs, search, sort by CPU / RAM / name, and kill any unprotected process.
+- **Disks:** total, used and free space for each drive.
+- **Power:** shut down, restart, lock screen, and cancel a scheduled shutdown — all with confirmation.
+- **Terminal (new in 1.1.0):** an in-app page with persistent **PowerShell** and **CMD** sessions on the PC: type a command, watch output stream in, variables and working directory persist between commands, and a Stop button kills long-running commands.
 
-> **جديد في نسخة 1.1.0:** صفحة **الطرفية** — شغّل أوامر PowerShell و CMD على الكمبيوتر من الموبايل بجلسة دائمة وإخراج مباشر وزر إيقاف (التفاصيل في قسم [الطرفية](#الطرفية-تاب-الطرفية) وجدول الـ API تحت).
+> **New in 1.1.0:** the **Terminal** page — run PowerShell and CMD commands on your PC from your phone with a persistent session, live output and a Stop button (see [Terminal](#terminal-terminal-tab) and the API table below).
 >
-> **وكمان في 1.1.0:** **اللغة** — التطبيق ونافذة الوكيل بقوا عربي + إنجليزي، والافتراضي حسب لغة الجهاز، وفيه زرار تبديل فوري في شاشة الدخول والتطبيق (⚙ الإعدادات → اللغة) وفي رأس نافذة الوكيل، والاختيار بيتحفظ (التفاصيل في قسم [اللغة](#اللغة-عربي--english)).
+> **Also in 1.1.0:** **Language** — both the app and the agent window are now Arabic + English, defaulting to the device language, with an instant switch on both the login screen and in the app (⚙ Settings → Language) and in the agent window header; the choice is saved (see [Language](#language-english--arabic)).
 >
-> **من نسخة 1.0.1:** اتصلّحت مشكلة إن التطبيق كان بيقفل فورًا أول ما يتفتح، والوكيل بقى مكتوب بـ Rust (نفس البروتوكول بالظبط، فالتطبيق مش محتاج أي تغيير). **وكمان الوكيل بقى له واجهة رسومية**: دبل كليك على `pc-remote-agent.exe` (أو `run_agent.bat` من غير وسائط) بيفتح نافذة فيها الـ PIN والعناوين وحالة الاتصال بدل الطرفية، ومنها كمان تعدّل **جودة البث** (الجودة / أقصى عرض / الإطارات في الثانية) وتتطبق فورًا وتتحفظ تلقائيًا.
+> **Since 1.0.1:** fixed the crash on app launch, and the agent is now written in Rust (exactly the same protocol, so the app needs no changes). **The agent also has a GUI now**: double-click `pc-remote-agent.exe` (or `run_agent.bat` with no arguments) to open a window with the PIN, addresses and connection status instead of a console; from there you can also adjust **stream quality** (quality / max width / FPS) — applied immediately and saved automatically.
 
 ---
 
-## 1) الملفات
+## 1) Files
 
 ```
 PC-Remote/
 ├─ dist/
-│  ├─ PC-Remote.apk            ← التطبيق (نسخة 1.1.0 — جاهز للتثبيت مباشرة)
-│  └─ PC-Remote-Agent.zip      ← الوكيل (جاهز للتشغيل على أي كمبيوتر ويندوز)
-│                                  جوّه الـ ZIP: pc-remote-agent.exe + run_agent.bat + README.md
-├─ agent/                      ← مشروع الوكيل (Rust + Cargo)
+│  ├─ PC-Remote.apk            ← the app (version 1.1.0 — ready to install)
+│  └─ PC-Remote-Agent.zip      ← the agent (ready to run on any Windows PC)
+│                                  ZIP contents: pc-remote-agent.exe + run_agent.bat + README.md
+├─ agent/                      ← agent project (Rust + Cargo)
 │  ├─ Cargo.toml
 │  ├─ src/
-│  └─ target\release\pc-remote-agent.exe   ← الناتج بعد البناء
-├─ android/                    ← مشروع أندرويد (Kotlin + XML Views، من غير Compose)
-└─ server/                     ← نسخة Python القديمة (مرجع/تطوير فقط — مش مطلوبة للتشغيل)
+│  └─ target\release\pc-remote-agent.exe   ← build output
+├─ android/                    ← Android project (Kotlin + XML Views, no Compose)
+└─ server/                     ← legacy Python version (reference/development only — not needed to run)
 ```
 
-**المتطلبات:** كمبيوتر ويندوز 10/11 (64-bit) + موبايل أندرويد 8.0 (API 26) أو أحدث، والاتنين على نفس شبكة الواي فاي. الوكيل الجديد **مش محتاج Python ولا .NET ولا أي runtime** — ملف exe واحد بس.
+**Requirements:** Windows 10/11 PC (64-bit) + Android 8.0 (API 26) or newer phone, both on the same Wi-Fi network. The new agent needs **no Python, no .NET and no runtime** — just one exe.
 
 ---
 
-## 2) التشغيل السريع (على نفس الواي فاي)
+## 2) Quick start (same Wi-Fi)
 
-1. **ثبّت التطبيق:** انقل `dist\PC-Remote.apk` للموبايل وثبّته (اسمح بالتثبيت من مصادر غير معروفة لو الموبايل سأل). لو عندك نسخة قديمة (1.0.0 أو 1.0.1) هتتحدث فوقها عادي.
-2. **شغّل الوكيل على الكمبيوتر:**
-   - فك ضغط `dist\PC-Remote-Agent.zip` في فولدر ثابت (مثلاً `C:\PC-Remote-Agent`).
-   - دبل كليك على `pc-remote-agent.exe` (أو `run_agent.bat`) — **من غير أي وسائط**.
-   - هتفتح **نافذة الوكيل** على طول، ومش محتاج إنترنت ولا تثبيت أي حاجة.
-   - لو Windows Defender / SmartScreen ظهر تحذير (الـ exe مش موقّع رقميًا): اضغط **More info** ثم **Run anyway**.
-   - لو ويندوز سأل عن الـ Firewall اختار **Private networks** واسمح بالاتصال (التفاصيل في قسم [الفايروول](#6-الفايروول-والاتصال)).
-3. **نافذة الوكيل** فيها 4 كروت:
-   - **كود الربط (PIN):** الرقم الكبير اللي هتكتبه في التطبيق. جنبه زر **نسخ** (بينسخه للكليب بورد ويقول "تم النسخ") وزر **تغيير PIN** (يفتح نافذة صغيرة فيها PIN عشوائي جديد جاهز — تكتب غيره أو تمشي عليه — واضغط **حفظ وتغيير**). الكود الجديد بيتحفظ كـ hash في `agent_config.json` وبيتنسخ تلقائيًا للكليب بورد. **ملحوظة:** أول ما تقفل النافذة وتفتحها تاني الـ PIN مش هيظهر (البرنامج مش بيخزن غير الـ hash) — هتلاقي مكتوب "PIN مخفي"؛ اضغط **تغيير PIN** واعتمد الكود العشوائي الجديد أو اكتب واحد تحبه.
-   - **العنوان في تطبيق الموبايل:** عنوان الكمبيوتر على الشبكة (مثلاً `http://192.168.1.2:8765`) — أول عنوان هو اللي تكتبه في الموبايل، وتحته عناوين باقي كروت الشبكة والعنوان المحلي `127.0.0.1`. كل عنوان جنبه زر **نسخ**.
-   - **جودة البث:** تقدر تظبط بيانات البث من النافذة نفسها من غير أي أوامر: **الجودة** (25–90، كل ضغطة 5)، **أقصى عرض (بكسل)** (480–2560 بقيم جاهزة: 480، 640، 800، 960، 1024، 1280، 1600، 1920، 2560)، و**الإطارات/ث** (1–20، كل ضغطة 1). كل خانة جنبها زرا **+** و **−**. أي تعديل بيتطبق **فورًا على البث الشغال** (الجودة والعرض على أول إطار جديد، والـ FPS على الجلسات المفتوحة كمان) وبيتسجّل تلقائيًا في `agent_config.json` مع رسالة خضرا "✓ تم الحفظ". لو الملف مش قابل للكتابة بتظهر رسالة حمرا والقيم القديمة تفضل زي ما هي. (في وضع الطرفية نفس الإعدادات ليها فلاجات `--quality` و`--max-width` و`--fps`.)
-   - **حالة الاتصال:** بنقطة خضرا وكلام "موبايل متصل الآن — البث شغال" أول ما موبايل يفتح البث، و"لا يوجد موبايل متصل دلوقتي" غير كده. في وضع `--dry-run` بيظهر تحذير أصفر تحت الحالة.
-   - **شكل النافذة:** كروت داكنة (كحلي/أسود) بخطوط Segoe UI، العنوان "ريموت الكمبيوتر" فوق على اليمين وجنبه شارة خضرا "الوكيل يعمل"، والحجم ثابت ومتوسّط في الشاشة وبيتكيّف مع تكبير الشاشة (DPI). في الإنجليزي العنوان "PC Remote" والشارة "Agent running" وكل الكروت والأزرار بتتقلب اتجاه (من اليمين للشمال) وتتظبط على الشمال.
-   - **لغة النافذة (عربي / English):** الافتراضي **حسب لغة عرض ويندوز** — ويندوز عربي → النافذة عربي، أي لغة تانية → إنجليزي. في رأس النافذة جنب شارة "الوكيل يعمل" فيه زرار صغير اسمه باللغة التانية (`English` في الواجهة العربي، `العربية` في الإنجليزي) — ضغطة واحدة بتقلب النافذة كلها فورًا (الكروت، الأزرار، نافذة تغيير الـ PIN، رسايل التأكيد والأخطاء) وبتتنسخ في `agent_config.json` بالمفتاح `"lang": "ar"` أو `"en"`، فالاختيار بيفضل زي ما هو بعد ما تقفل الوكيل وتشغله تاني. عايز ترجّعها للافتراضي تاني؟ امسح السطر `"lang"` من `agent_config.json` (أو امسح الملف كله).
-4. **اتصل من الموبايل:**
-   - افتح التطبيق.
-   - **عنوان الوكيل:** اكتب العنوان من كارت "العنوان في تطبيق الموبايل" — زي `192.168.1.2:8765` — أو العنوان لوحده `192.168.1.2` وهيتضاف البورت `8765` تلقائيًا. لو الوكيل شغال على بورت تاني اكتبه صريح (`192.168.1.2:9000`).
-   - **كود الربط (PIN):** اكتب الرقم اللي في النافذة (4 لـ 12 رقم).
-   - اضغط **اتصال**.
-5. **سيب نافذة الوكيل مفتوحة** طول ما إنت بتستخدم الموبايل. لإيقافه اقفل النافذة (هيسألك **"هل تقفل النافذة وتوقف الوكيل؟"** — Yes عشان يقفل، No عشان تكمّل) أو اضغط `Ctrl+C` في وضع الطرفية.
+1. **Install the app:** copy `dist\PC-Remote.apk` to your phone and install it (allow installs from unknown sources if prompted). If you have an older version (1.0.0 or 1.0.1), it updates in place.
+2. **Run the agent on the PC:**
+   - Extract `dist\PC-Remote-Agent.zip` to a permanent folder (e.g. `C:\PC-Remote-Agent`).
+   - Double-click `pc-remote-agent.exe` (or `run_agent.bat`) — **with no arguments**.
+   - The **agent window** opens immediately; no internet or installation needed.
+   - If Windows Defender / SmartScreen warns (the exe is not code-signed): click **More info**, then **Run anyway**.
+   - If Windows Firewall asks, allow **Private networks** (see [Firewall](#6-firewall-and-connectivity)).
+3. **The agent window** has 4 cards:
+   - **Pairing code (PIN):** the big number you type in the app. Next to it are a **Copy** button (copies it and shows "Copied") and a **Change PIN** button (opens a small dialog with a fresh random PIN ready to use — keep it or type your own — then click **Save & change**). The new code is saved as a hash in `agent_config.json` and copied to the clipboard automatically. **Note:** once you close and reopen the window the PIN is no longer shown (only its hash is stored) — it will say "PIN hidden"; click **Change PIN** and accept the new random code or enter your own.
+   - **Phone address:** the PC's LAN address (e.g. `http://192.168.1.2:8765`) — the first address is the one to enter in the app, followed by the other network adapters and localhost `127.0.0.1`. Each address has a **Copy** button.
+   - **Stream quality:** adjust streaming settings right from the window without any commands: **Quality** (25–90, steps of 5), **Max width (px)** (480–2560 with presets: 480, 640, 800, 960, 1024, 1280, 1600, 1920, 2560), and **FPS** (1–20, steps of 1). Each field has **+** and **−** buttons. Any change is **applied to the live stream immediately** (quality and width on the next frame, FPS on open sessions too) and saved automatically to `agent_config.json` with a green "✓ Saved" message. If the file isn't writable, a red error shows and the old values remain. (In CLI mode the same settings have `--quality`, `--max-width` and `--fps` flags.)
+   - **Connection status:** a green dot and "Phone connected — streaming" as soon as a phone starts streaming, otherwise "No phone connected". In `--dry-run` mode a yellow warning appears below the status.
+   - **Window look:** dark cards (navy/black) with Segoe UI fonts, title "PC Remote" on the right with a green "Agent running" badge, fixed size centered on screen and DPI-aware. In Arabic the title is "ريموت الكمبيوتر", the badge is "الوكيل يعمل", and everything mirrors to RTL.
+   - **Window language (English / Arabic):** defaults to **the Windows display language** — Arabic Windows → Arabic window, anything else → English. In the header next to the "Agent running" badge is a small button labelled with the other language (`العربية` in the English UI, `English` in the Arabic UI) — one click flips the whole window immediately (cards, buttons, Change PIN dialog, confirm and error messages) and saves it in `agent_config.json` under `"lang": "ar"` or `"en"`, so the choice survives restarts. To return to the default, delete the `"lang"` line from `agent_config.json` (or delete the whole file).
+4. **Connect from the phone:**
+   - Open the app.
+   - **Agent address:** enter the address from the "Phone address" card — e.g. `192.168.1.2:8765` — or just `192.168.1.2` and port `8765` is added automatically. For a different port, enter it explicitly (`192.168.1.2:9000`).
+   - **Pairing code (PIN):** enter the number shown in the window (4 to 12 digits).
+   - Tap **Connect**.
+5. **Keep the agent window open** while using the phone. To stop it, close the window (it asks **"Close the window and stop the agent?"** — Yes to quit, No to keep running) or press `Ctrl+C` in CLI mode.
 
-> **فاضي تسيب النافذة في الشريط (Minimize)؟** عادي، الوكيل بيفضل شغال والموبايل يوصل. بس **ما تقفلش النافذة (X)** غير لما تخلص.
+> **Minimizing the window is fine** — the agent keeps running and the phone can still connect. Just don't **close** the window (X) until you're done.
 >
-> **عايز الطرفية القديمة؟** شغّل `run_agent.bat --port 8765` أو أي وسائط — الـ exe بيتحول لوضع الطرفية (بانر + `--help` + `Ctrl+C`) زي الأول بالظبط، وكل الوسائط القديمة شغالة. كمان فيه `--gui` لو عايز تفتح النافذة مع وسائط زي `--pin` أو `--dry-run`.
+> **Prefer the old console?** Run `run_agent.bat --port 8765` or any argument — the exe switches to CLI mode (banner + `--help` + `Ctrl+C`) exactly as before, and all old flags work. `--gui` opens the window together with flags like `--pin` or `--dry-run`.
 
-> التطبيق بيحفظ العنوان والجلسة، فمش هتحتاج تكتب الـ PIN كل مرة. لو الوكيل اتقفل وشغّلته تاني بنفس الإعدادات، الجلسة القديمة تفضل شغالة.
+> The app saves the address and session, so you don't need to re-enter the PIN every time. If the agent restarts with the same config, the old session still works.
 >
-> ملف الإعدادات `agent_config.json` بيتعمل تلقائيًا **جنب الـ exe** أول تشغيل (فيه الهاشات والإعدادات بس). **جاي من نسخة Python؟** تقدر تنسخ `agent_config.json` القديم جنب الـ exe الجديد وبنفس الـ PIN والجلسة — الصيغة متوافقة 100%.
+> The config file `agent_config.json` is created automatically **next to the exe** on first run (hashes and settings only). **Coming from the Python version?** Copy the old `agent_config.json` next to the new exe to keep the same PIN and session — the format is 100% compatible.
 
 ---
 
-## 3) استخدام التطبيق
+## 3) Using the app
 
-شريط سفلي فيه 5 تابات:
+The bottom bar has 5 tabs:
 
-| التبويب | إيه اللي فيه |
+| Tab | What's inside |
 |---|---|
-| **الرئيسية** | كارت الجهاز (الاسم، النظام، شارة نسبة البطارية، مدة التشغيل، المستخدم، البطارية)، كارت المعالج (اسم المعالج + النسبة + شريط + الأنوية/الخيوط/التردد)، كارت كارت الشاشة GPU (يظهر لما الوكيل يبلّغ عنه: الاسم + النسبة + شريط + ذاكرة VRAM)، كارت الرام (النسبة + شريط + المستخدم/الكل)، وأزرار الطاقة الأربعة. |
-| **العمليات** | بحث بالاسم أو الـ PID، شرائح ترتيب (الأعلى CPU / الأعلى RAM / الاسم) والمختارة بلون سماوي، وكارت لكل عملية فيه الاسم و PID والمستخدم والنسبة والذاكرة في سطر mono، وزر "إغلاق". العمليات المحمية عليها شارة قفل ومش بتتقفل. |
-| **الأقراص** | عنوان بعدد الأقراص + ملخص الإجمالي/المستخدم/المتاح، وكارت لكل قرص: مربع حرف القرص (C:)، الاسم، نظام الملفات، شارة "قابل للإزالة"، النسبة، شريط متدرج (أخضر → برتقالي → أحمر)، وسطر Used / Free / Total. |
-| **التحكم** | شاشة الكمبيوتر الحية مع نقطة "مباشر" وسطر معلومات الإطار (الأبعاد + FPS)، وخانة إرسال نص سريع، وكروت المفاتيح السريعة والاختصارات. |
-| **الطرفية** | اختيار PowerShell / CMD (شريحة مختارة بلون سماوي)، مسح وإيقاف، سطر حالة ملوّن، كونسول داكن بخط mono، وخانة أمر + إرسال. |
+| **Home** | Device card (name, OS, battery percentage chip, uptime, user, battery), CPU card (CPU name + usage + bar + cores/threads/frequency), GPU card (shown when the agent reports it: name + usage + bar + VRAM), RAM card (usage + bar + used/total), and the 4 power buttons. |
+| **Processes** | Search by name or PID, sort chips (Top CPU / Top RAM / Name) with the selected one in cyan, and a card per process with name, PID, user, usage and memory on a mono line, plus a "Kill" button. Protected processes show a lock badge and cannot be killed. |
+| **Disks** | Header with the number of disks + Total/Used/Free summary, and a card per drive: drive-letter tile (`C:`), label, file system, "Removable" chip, percentage, gradient bar (green → amber → red), and a Used / Free / Total line. |
+| **Remote** | Live PC screen with a "Live" dot and a frame-info line (dimensions + FPS), a quick text input, and quick-keys and shortcuts cards. |
+| **Terminal** | PowerShell / CMD selector (selected chip in cyan), Clear and Stop, a colored status line, a dark mono console, and a command field + Send. |
 
-- شريط الحالة فوق (Pill قابل للضغط): نقطة خضراء "متصل" / كهرمانية "جاري الاتصال..." / رمادية "غير متصل" + اسم الكمبيوتر بخط mono + زر الترس. اضغط على الـ Pill لتحديث البيانات فورًا.
-- زر ⚙ **الإعدادات** (شيت سفلي): يعرض الكمبيوتر المتصل بيه والعنوان والنسخة، وصف **اللغة** (يفتح اختيار اللغة)، وزر **تغيير الاتصال** (يمسح الجلسة ويرجّعك لشاشة الدخول)، وزر إغلاق.
-- زر الرجوع: لو فيه شيت/مودال مفتوح بيقفله الأول، وبعدين من أي تبويب بيرجّعك للرئيسية، ومن الرئيسية بيخرج.
+- The top status bar (tappable pill): green dot "Connected" / amber "Connecting…" / grey "Disconnected" + hostname in mono + settings gear. Tap the pill to refresh data immediately.
+- The ⚙ **Settings** button (bottom sheet): shows the connected PC, address and version, a **Language** row (opens language selection), a **Change connection** button (clears the session and returns to the login screen), and a close button.
+- Back button: closes an open sheet/modal first; otherwise it returns to Home from any tab, and exits from Home.
 
-### التصميم الجديد (Obsidian + Cairo / JetBrains Mono)
+### New design (Obsidian + Cairo / JetBrains Mono)
 
-- **الألوان (Design Tokens في `res/values/colors.xml`):** خلفية `#05070B` مع توهجات سماوي/أخضر خفيفة، سطح كارت `#131A26` وبوردر `#1F2A3C`، هيدر وشريط سفلي `#0E141F`، لون أساسي سماوي `#22D3EE`، أخضر `#10B981`، كهرماني `#F59E0B`، أحمر `#EF4444`، ونصوص `#F1F5F9` / `#94A3B8` / `#64748B`.
-- **الخطوط:** **Cairo** للواجهة (Regular / SemiBold / Bold / ExtraBold) و **JetBrains Mono** للأرقام والعناوين والأوامر والأكواد (Regular / Bold) — خطوط عربية/لاتينية مدمجة في التطبيق (سبسِت خفيف) عشان تشتغل أوفلاين بنفس الشكل على أي موبايل. الرخص في `android/licenses/OFL-Cairo.txt` و`OFL-JetBrainsMono.txt`.
-- **المكوّنات:** كروت بحواف دائرية 16dp، أزرار Pill ملوّنة شفافة (أحمر للخطر، كهرماني للتحذير، سماوي للعادي)، أشرطة تقدّم متدرجة (`progress_cyan` / `progress_emerald` / `progress_amber` / `progress_rose`) بتتغير مع النسبة (أخضر → كهرماني عند 65% → أحمر عند 85%)، و32 ملف أيقونة SVG خطية في `res/drawable/` (منها `ic_launcher` لوجو التطبيق).
-- **شاشة الدخول:** لوجو شاشة داخل مربع داكن، العنوان + شارة الإصدار بخط mono، كارت فيه خانة العنوان (LTR) وخانة الـ PIN مع زر عين لإظهار/إخفاء الأرقام، واختيار "تذكر الكمبيوتر" (لو مقفول الجلسة مش بتتحفظ وبتحتاج تكتب الـ PIN تاني المرة الجاية)، وزرار اتصال بعرض الشاشة، وتحتيه ملاحظة أمان + "Rust Agent • Android 8+ • ~460 KB APK".
-- **المودالات المخصّصة:** شيت الإعدادات (`dialog_settings.xml`)، اختيار اللغة (`dialog_language.xml`)، تأكيد الطاقة/إغلاق العملية (`dialog_confirm.xml` بأيقونة تحذير كهرمانية وزرار أحمر)، ونافذة كتابة النص للكيبورد (`dialog_keyboard.xml`) — كلها جوّه `overlayRoot` في نفس الشاشة (من غير AlertDialog) فبتتبع لغة واتجاه التطبيق تلقائيًا.
-- **الإشعارات:** بدل Toast بتاع النظام، فيه Pill عائم فوق المحتوى (`toastPill`) بيظهر ويختفي بنعومة.
+- **Colors (design tokens in `res/values/colors.xml`):** background `#05070B` with subtle cyan/emerald glows, card surface `#131A26` and border `#1F2A3C`, header/bottom bar `#0E141F`, primary cyan `#22D3EE`, emerald `#10B981`, amber `#F59E0B`, rose `#EF4444`, and text `#F1F5F9` / `#94A3B8` / `#64748B`.
+- **Fonts:** **Cairo** for the UI (Regular / SemiBold / Bold / ExtraBold) and **JetBrains Mono** for numbers, hostnames, commands and code (Regular / Bold) — Arabic/Latin fonts bundled in the app (light subset) so it looks the same offline on any phone. Licenses in `android/licenses/OFL-Cairo.txt` and `OFL-JetBrainsMono.txt`.
+- **Components:** 16dp rounded cards, tinted translucent pill buttons (rose for danger, amber for warning, cyan for neutral), gradient progress bars (`progress_cyan` / `progress_emerald` / `progress_amber` / `progress_rose`) that change with the value (emerald → amber at 65% → rose at 85%), and 32 line-art SVG icons in `res/drawable/` (including `ic_launcher` as the app icon).
+- **Login screen:** logo in a dark tile, title + version badge in mono, a card with the address field (LTR) and the PIN field with an eye button to show/hide the digits, a "Remember PC" checkbox (when unchecked the session isn't saved and you'll need the PIN again next launch), a full-width Connect button, and below it a security note + "Rust Agent • Android 8+ • ~460 KB APK".
+- **Custom modals:** settings sheet (`dialog_settings.xml`), language picker (`dialog_language.xml`), power / kill-process confirmation (`dialog_confirm.xml` with an amber warning icon and a rose button), and the keyboard text dialog (`dialog_keyboard.xml`) — all live inside `overlayRoot` on the same screen (no AlertDialog), so they follow the app language and layout direction automatically.
+- **Notifications:** instead of the system Toast, a floating pill (`toastPill`) fades in above the content.
 
-### التحكم في الماوس (تاب **التحكم**)
+### Mouse control (Remote tab)
 
-| الحركة | النتيجة |
+| Gesture | Result |
 |---|---|
-| ضغطة واحدة | كليك يسار في نفس المكان |
-| ضغطة مطوّلة (~نص ثانية) | كليك يمين |
-| سحب بإصبع | تحريك/سحب (mouse down → move → up) |
-| سحب بإصبعين لفوق/لتحت | تمرير (Scroll) |
+| Single tap | Left click at that spot |
+| Long press (~half a second) | Right click |
+| One-finger drag | Move / drag (mouse down → move → up) |
+| Two-finger drag up/down | Scroll |
 
-الأزرار السريعة تحت الشاشة:
+Quick buttons below the screen:
 
-- **نقطة "مباشر" + سطر معلومات الإطار:** لمّا البث يشتغل بتظهر نقطة خضرا "جاري البث" وتحتها أبعاد الإطارات اللي جاية من الكمبيوتر (مثلاً `1280×720 • ~10 FPS`) — لو الإطار اختلفت أبعاده السطر بيتحدث تلقائيًا.
-- **خانة إرسال النص:** اكتب أي نص واضغط **إرسال** (أو زر الإرسال على الكيبورد) وهيتكتب فورًا في المكان النشط على الكمبيوتر (نفس فكرة نافذة الكيبورد لكن أسرع).
-- **لوحة المفاتيح:** نافذة مخصّصة فيها خانة نص وزر إرسال/إغلاق — اكتب أي نص وهيتلصق في المكان النشط (طريقة اللصق دي بتدعم العربي، والمحتوى القديم للكليب بورد بيرجع زي ما كان).
-- **كليك يمين** و **دبل كليك**: في آخر مكان ضغطت عليه.
-- كروت مفاتيح فردية: `Esc` `Enter` `Tab` `Backspace` `Del` `F5` والأسهم ↑ ↓ ← →.
-- كارت الاختصارات: `Alt+Tab` `Win+D` `Ctrl+C` `Ctrl+V` `Ctrl+Z` `Ctrl+A` `Ctrl+S`.
+- **"Live" dot + frame info line:** once streaming starts, a green dot "Streaming" appears with the frame dimensions coming from the PC (e.g. `1280×720 • ~10 FPS`) — the line updates automatically if the frame size changes.
+- **Text input:** type any text and tap **Send** (or the keyboard send key) and it is typed immediately into the focused field on the PC (same idea as the keyboard dialog, just faster).
+- **Keyboard:** a custom dialog with a text field and Send/Close — type any text and it is pasted into the focused field (this paste method supports Arabic, and the previous clipboard content is restored afterwards).
+- **Right click** and **Double-click**: at the last position you touched.
+- Individual keys: `Esc` `Enter` `Tab` `Backspace` `Del` `F5` and arrows ↑ ↓ ← →.
+- Shortcuts card: `Alt+Tab` `Win+D` `Ctrl+C` `Ctrl+V` `Ctrl+Z` `Ctrl+A` `Ctrl+S`.
 
-> البث بيشتغل بس لما تبويب **التحكم** مفتوح والتطبيق في المقدمة؛ لو خرجت من التطبيق أو قفلت الشاشة البث بيقف لوحده ويرجع لما ترجع (عشان البطارية والبيانات).
+> Streaming only runs while the **Remote** tab is open and the app is in the foreground; leaving the app or locking the phone pauses it and it resumes when you return (to save battery and data).
 
-### الطرفية (تاب **الطرفية**)
+### Terminal (Terminal tab)
 
-صفحة بتشغّل أوامر على الكمبيوتر من الموبايل من غير ما تلمس الكيبورد.
+A page that runs commands on your PC from your phone without touching the keyboard.
 
-- فوق فيه اختيار الشل: **PowerShell** أو **CMD** — اختيارك بيتحفظ ويفضل زي ما هو لما تقفل التطبيق وتفتحه.
-- اكتب الأمر في الخانة تحت واضغط **إرسال** (أو زر الإرسال/Enter على الكيبورد). الإخراج بينزل أول بأول أثناء التنفيذ، وبيتلوّن: الأمر بالأزرق، الأخطاء بالأحمر، والتحذيرات بالأصفر.
-- **جلسة دائمة لكل شل:** المتغيرات، الدوال، والمجلد الحالي (`cd` / `Set-Location`) محفوظين بين الأمر واللي بعده. PowerShell و CMD ليهم جلستين منفصلتين تمامًا.
-- **إيقاف:** طول ما الأمر شغال بيظهر زر **إيقاف** أحمر جمب "مسح" فوق (وبيتحوّل زر الإرسال نفسه لـ **إيقاف** كمان). الضغط عليه بيقتل الأمر هو وكل العمليات اللي طلّعها (شجرة العمليات كلها)، وبعدها الجلسة بتتقفل وأول أمر جديد بيفتح جلسة نظيفة. وممكن كمان ترجع للتطبيق بعد ما تقفله وتلاقي الأمر لسه شغال: هيتعرض الناتج اللي نزل لحد دلوقتي وزرار الإيقاف شغال.
-- **مسح:** بيمسح الشاشة بس (اللي فات مش بيرجع)، وبيشتغل بس لما مفيش أمر شغال.
-- **سطر الحالة:** فوق الكونسول بيتلون حسب الحالة (جاهز / جاري التنفيذ / تم الإرسال / انتهى الوقت / تم الإيقاف / خطأ) وبيلوّن نتيجة كل خطوة.
-- **الكونسول:** خلفية أغمق من الكارت (`#06090F`) بخط JetBrains Mono واتجاه LTR دايمًا للأوامر والإخراج حتى لو لغة التطبيق عربي، والمدخل تحت بنفس الاتجاه.
-- لو خرجت من تاب الطرفية أو قفلت التطبيق، **الأمر بيكمل على الكمبيوتر عادي**؛ التطبيق بيوقف الاستعلام بس ويستأنف أول ما ترجع.
-- **الحدود:** الأمر لحد **8000 حرف**، ومدة التنفيذ **120 ثانية** (بعدها الوكيل بيقفل العملية ويقولك إن الوقت خلص)، وأقصى إخراج **200 كيلوبايت** (الباقي بيتقص وبتظهر ملحوظة). الإخراج محفوظ لحد ما تبعت الأمر اللي بعده.
-- **أوامر تفاعلية:** `set /p` و `Read-Host` وأي أمر بيستنى إدخال من الـ stdin هيفضل مستني لحد الـ 120 ثانية وبعدها يتوقف — استخدم أوامر غير تفاعلية (مثلاً `set X=1` بدل `set /p`).
-- **خروج/إعادة تشغيل الجلسة:** لو كتبت `exit` في PowerShell أو CMD (وكمان `exit /b N` في CMD) الجلسة بتتقفل، وأول أمر جديد بيفتح واحدة جديدة. أكواد الخروج غير الصفرية بتظهر `[exit code: N]`، والأخطاء اللي على stderr بتظهر مع الإخراج.
-- **أوامر متعددة:** في PowerShell ممكن تفصل بين الأوامر بـ `;` أو تكتب `if (...) { ... }` في سطر واحد، وفي CMD استخدم `&` (مثلاً `cd /d C:\ & dir`).
-- **في وضع `--dry-run`:** الأمر مش بيتنفذ خالص (مفيش أي جلسة بتتفتح) والتطبيق بيقولك "وضع التجربة".
-- **أمان:** أي حد بيعرف الـ PIN يقدر يشغّل أوامر بصلاحيات الوكيل — اقرأ [الأمان](#4-الأمان).
+- At the top: shell selector **PowerShell** or **CMD** — your choice is saved and remembered across app restarts.
+- Type the command in the field below and tap **Send** (or the keyboard's Send/Enter key). Output streams in as the command runs and is colorized: command in blue, errors in red, warnings in amber.
+- **Persistent session per shell:** variables, functions and the working directory (`cd` / `Set-Location`) persist from one command to the next. PowerShell and CMD have two completely separate sessions.
+- **Stop:** while a command is running, a red **Stop** button appears next to "Clear" at the top (and the Send button also turns into **Stop**). Tapping it kills the command and every process it spawned (the whole process tree); the session then closes and the next command starts a fresh session. You can also leave the app and come back while a command is still running: the output produced so far is shown and the Stop button is available.
+- **Clear:** clears the screen only (it doesn't undo history) and is enabled only when no command is running.
+- **Status line:** above the console, colored by state (Ready / Running / Submitted / Timed out / Cancelled / Error), reflecting each step's result.
+- **Console:** darker than the card (`#06090F`) with JetBrains Mono and forced LTR for commands and output even when the app language is Arabic; the input below is LTR too.
+- If you leave the Terminal tab or close the app, **the command keeps running on the PC**; the app just stops polling and resumes when you come back.
+- **Limits:** command up to **8000 characters**, run time **120 seconds** (the agent then kills the process and reports a timeout), max output **200 KB** (the rest is truncated with a notice). Output is kept until you send the next command.
+- **Interactive commands:** `set /p`, `Read-Host` and anything waiting for stdin will hang until the 120-second timeout — use non-interactive forms (e.g. `set X=1` instead of `set /p`).
+- **Session exit/restart:** typing `exit` in PowerShell or CMD (or `exit /b N` in CMD) closes the session, and the next command opens a new one. Non-zero exit codes show `[exit code: N]`, and stderr errors appear alongside the output.
+- **Multiple commands:** in PowerShell separate with `;` or use one-line `if (...) { ... }`; in CMD use `&` (e.g. `cd /d C:\ & dir`).
+- **In `--dry-run` mode:** commands are not executed at all (no session is opened) and the app tells you it's in dry-run mode.
+- **Security:** anyone with the PIN can run commands with the agent's privileges — read [Security](#4-security).
 
-### اللغة (عربي / English)
+### Language (English / Arabic)
 
-- **الافتراضي حسب لغة الموبايل:** لو لغة الجهاز عربي (أي لهجة عربية: مصر، السعودية، الإمارات... إلخ) التطبيق بيفتح عربي، وأي لغة تانية بيفتح إنجليزي. مش محتاج تظبط حاجة.
-- **التبديل السريع:** على شاشة الدخول فيه زرار صغير فوق مكتوب فيه اسم اللغة التانية (`English` وأنت بالعربي، `العربية` وأنت بالإنجليزي) — ضغطة واحدة بتقلب التطبيق كله على طول: اللوجو، النصوص، التابات، الرسايل، واتجاه الشاشة (من اليمين للشمال في العربي، ومن الشمال لليمين في الإنجليزي).
-- **من الإعدادات:** ⚙ **الإعدادات** → **اللغة** → اختار من تلاتة:
-  - **حسب لغة الهاتف** — الافتراضي (بيرجع يتبع لغة الجهاز).
-  - **العربية** — عربي دايمًا.
-  - **English** — إنجليزي دايمًا.
-- **الاختيار بيتحفظ** في إعدادات التطبيق (SharedPreferences بمفتاح `language_mode`: `system` / `ar` / `en`) وبيفضل زي ما هو بعد قفل التطبيق وفتحه تاني. أول ما تغيّر اللغة، الشاشة الحالية بتتبني من جديد باللغة الجديدة فورًا من غير ما تقفل التطبيق.
-- التغيير بيشمل **كل** حاجة: شاشة الدخول، التابات الخمسة والطرفية، الإحصائيات، العمليات، الأقراص، التحكم، وكل الرسايل الحوارية. نصوص الواجهة كلها في `res/values/strings.xml` (الإنجليزي) و`res/values-ar/strings.xml` (العربي) — نفس المفاتيح بالظبط، وفي اختبار وحدة بيتأكد من التطابق ده.
-- **ملحوظة:** لغة التطبيق (الموبايل) ولغة نافذة الوكيل (ويندوز) كل واحدة مستقلة عن التانية — كل واحدة بتتبع لغة جهازها وليها زرار التبديل بتاعها.
-
----
-
-## 4) الأمان
-
-- **الـ PIN** يتولد تلقائيًا 6 أرقام أول مرة، ومش بيتخزن غير الـ hash بتاعه (SHA-256). لو نسيته، عندك 3 طرق:
-  - من نافذة الوكيل: اضغط **تغيير PIN** → هتلاقي كود عشوائي جديد جاهز → **حفظ وتغيير** (وممكن تكتب غيره). الكود الجديد بيتنسخ تلقائيًا للكليب بورد.
-  - من الطرفية: `run_agent.bat --pin 123456` (أي PIN من 4 لـ 12 رقم).
-  - أو امسح ملف `agent_config.json` اللي جنب الـ exe وهيتولد PIN جديد.
-  تغيير الـ PIN لوحده مش بيخرج جلسة موبايل شغالة دلوقتي؛ أول تسجيل دخول جديد هو اللي بيلغي التوكن القديم.
-- **الجلسة:** بعد تسجيل الدخول الوكيل بيصدر توكن عشوائي (32 بايت) بيتخزن hash بس. **أي تسجيل دخول جديد بيلغي التوكن القديم** (جلسة واحدة نشطة في نفس الوقت).
-- **محاولات غلط:** 5 محاولات PIN غلط متتالية → قفل مؤقت 30 ثانية لنفس الجهاز.
-- **الاتصال مشفّرش** على الشبكة المحلية (HTTP/WS عادي) — ده مقبول على واي فاي البيت الموثوق. **متفتحش البورت على الإنترنت** (Port Forwarding) ومتستخدمهوش على شبكات عامة.
-- **من برا البيت:** استخدم [Tailscale](https://tailscale.com) على الكمبيوتر والموبايل (نفس الحساب) وعنوان الكمبيوتر يبقى `http://100.x.y.z:8765` — الترافيك بيتشفر بالكامل من غير أي إعدادات إضافية. أو حط reverse proxy بـ HTTPS قدام الوكيل.
-- **الطرفية خطيرة بطبيعتها:** صفحة الطرفية بتنفذ أوامر PowerShell/CMD حقيقية على الكمبيوتر بصلاحيات المستخدم اللي مشغّل الوكيل. الـ PIN والتوكن هما خط الدفاع الوحيد — خلي الـ PIN صعب ومتشاركوش، ومتفتحش البورت على الإنترنت. الوكيل مش بيرفع صلاحياته لوحده: لو شغّلته كمستخدم عادي الأوامر هتشتغل بصلاحيات المستخدم العادي، ولو شغّلته **Run as administrator** هتشتغل Administrator. ولو مش عايز المخاطرة، وضع `--dry-run` بيقفل تنفيذ الطرفية خلاص.
-- **حماية العمليات:** الوكيل نفسه (والعمليات الحرجة للنظام وأي PID ≤ 4، و`explorer.exe` وغيرها) محميين ومش بيتقفلوا من التطبيق.
-- `agent_config.json` فيه الـ hashes والإعدادات بس (مفيش PIN أو توكن صريح).
-- **الـ exe مش موقّع رقميًا** (certificate code-signing مدفوع)، فـ SmartScreen ممكن يحذّر أول مرة. لو عايز تتأكد إنه نفس الملف اللي اتبنى من الكود الموجود في `agent/`، ابني نسختك بنفسك بـ `cargo build --release`.
+- **Default follows the phone language:** if the device language is Arabic (any Arabic locale: Egypt, Saudi Arabia, UAE… etc.) the app opens in Arabic; any other language opens in English. Nothing to configure.
+- **Quick switch:** on the login screen there's a small button at the top showing the other language's name (`العربية` while in English, `English` while in Arabic) — one tap flips the whole app immediately: logo, texts, tabs, messages, and layout direction (RTL in Arabic, LTR in English).
+- **From Settings:** ⚙ **Settings** → **Language** → pick one of three:
+  - **System language** — the default (follows the device again).
+  - **العربية** — always Arabic.
+  - **English** — always English.
+- **The choice is saved** in app preferences (SharedPreferences key `language_mode`: `system` / `ar` / `en`) and persists across app restarts. As soon as you change the language, the current screen is rebuilt in the new language immediately without restarting the app.
+- The change covers **everything**: login screen, all five tabs and the terminal, stats, processes, disks, remote, and every dialog message. All UI strings live in `res/values/strings.xml` (English) and `res/values-ar/strings.xml` (Arabic) — with identical keys — and a unit test enforces that parity.
+- **Note:** the app language (phone) and the agent window language (Windows) are independent — each follows its own device language and has its own switch.
 
 ---
 
-## 5) وضع التجربة (بدون تنفيذ فعلي)
+## 4) Security
 
-عايز تجرّب التطبيق من غير ما تخاطر بحاجة على الكمبيوتر؟
+- The **PIN** is generated automatically as 6 digits on first run and only its **SHA-256 hash** is stored. If you forget it, there are 3 ways:
+  - From the agent window: click **Change PIN** → a new random code is ready → **Save & change** (you can type your own). The new code is copied to the clipboard automatically.
+  - From the CLI: `run_agent.bat --pin 123456` (any 4–12 digit PIN).
+  - Or delete `agent_config.json` next to the exe and a new PIN is generated.
+  Changing the PIN alone doesn't sign out an active phone session; the next successful login invalidates the old token.
+- **Session:** after login the agent issues a random token (32 bytes) and stores only its hash. **Any new login invalidates the previous token** (a single active session).
+- **Failed attempts:** 5 consecutive wrong PIN attempts → a 30-second temporary lockout for that device.
+- **Traffic is not encrypted** on the LAN (plain HTTP/WS) — acceptable on a trusted home Wi-Fi. **Do not expose the port to the internet** (port forwarding) and don't use it on public networks.
+- **From outside your home:** use [Tailscale](https://tailscale.com) on both PC and phone (same account) and use the PC's `http://100.x.y.z:8765` address — all traffic is encrypted with no extra setup. Or put an HTTPS reverse proxy in front of the agent.
+- **The terminal is inherently powerful:** it runs real PowerShell/CMD commands on the PC with the privileges of the user running the agent. The PIN and token are the only line of defence — use a strong PIN, don't share it, and don't expose the port to the internet. The agent does not self-elevate: run it as a normal user and commands run as that user; run it **as administrator** and commands run as administrator. If you don't want the risk, `--dry-run` disables terminal execution entirely.
+- **Process protection:** the agent itself (plus critical system processes, any PID ≤ 4, `explorer.exe` and others) is protected and cannot be killed from the app.
+- `agent_config.json` holds only hashes and settings (no plaintext PIN or token).
+- **The exe is not code-signed** (paid certificate), so SmartScreen may warn on first run. To be sure it matches the code in `agent/`, build your own with `cargo build --release`.
+
+---
+
+## 5) Dry-run mode (no real actions)
+
+Want to try the app without risking anything on the PC?
 
 ```
 run_agent.bat --dry-run
 ```
 
-كل حاجة هتشتغل عادي (البث، الإحصائيات، قوائم العمليات والأقراص، وحتى استعلامات الطرفية) لكن **أي أمر تحكم أو إغلاق عملية أو طاقة أو أمر طرفية مش هيتنفذ فعليًا** — بيتحقق منه بس، والتطبيق هيقولك "وضع التجربة شغال". أوامر الطرفية بترجع فورًا `running: false` و`dry_run: true` برسالة "Dry-run mode: the command was not executed." من غير ما تفتح أي جلسة PowerShell أو CMD.
+Everything works normally (streaming, stats, process and disk lists, even terminal polling), but **no control command, process kill, power action or terminal command is actually executed** — they are only validated, and the app tells you dry-run mode is on. Terminal commands immediately return `running: false` and `dry_run: true` with the message "Dry-run mode: the command was not executed.", without opening any PowerShell or CMD session.
 
-### خيارات الوكيل
+### Agent options
 
-| الخيار | المعنى | الافتراضي |
+| Flag | Meaning | Default |
 |---|---|---|
-| `--host` | عنوان الاستماع | `0.0.0.0` (كل الشبكات) |
-| `--port` | البورت | `8765` |
-| `--pin` | تعيين PIN جديد (4–12 رقم) وحفظه | يتولد تلقائيًا أول مرة |
-| `--dry-run` | وضع التجربة | مقفول |
-| `--fps` | عدد إطارات البث في الثانية (1–20) | `10` |
-| `--max-width` | أقصى عرض لبث الشاشة (480–2560) | `1280` |
-| `--quality` | جودة JPEG (25–90) | `60` |
-| `--config` | مسار ملف الإعدادات | `agent_config.json` جنب الـ exe |
-| `--gui` | يفتح **نافذة الواجهة** وممكن معاه أي خيار تاني (مثلاً `--gui --pin 246810 --dry-run`) | النافذة هي الافتراضي لو مفيش أي وسائط خالص |
-| `--cli` | يخلّي الـ exe يشتغل بالطرفية حتى لو من غير أي وسائط (`run_agent.bat --cli`) | — |
-| `--help` / `--version` | عرض المساعدة / رقم النسخة | — |
+| `--host` | Listen address | `0.0.0.0` (all interfaces) |
+| `--port` | Port | `8765` |
+| `--pin` | Set a new PIN (4–12 digits) and save it | generated on first run |
+| `--dry-run` | Dry-run mode | off |
+| `--fps` | Stream frames per second (1–20) | `10` |
+| `--max-width` | Max stream width (480–2560) | `1280` |
+| `--quality` | JPEG quality (25–90) | `60` |
+| `--config` | Config file path | `agent_config.json` next to the exe |
+| `--gui` | Open the **GUI window**, optionally with other flags (e.g. `--gui --pin 246810 --dry-run`) | the window is the default when there are no arguments at all |
+| `--cli` | Force console mode even with no arguments (`run_agent.bat --cli`) | — |
+| `--help` / `--version` | Show help / version | — |
 
-مثال: `run_agent.bat --fps 7 --quality 50 --max-width 960` لشبكة أبطأ أو موبايل أقدم (ده بيشتغل بوضع الطرفية). عايز نفس الإعدادات مع النافذة؟ استخدم `run_agent.bat --gui --fps 7 --quality 50`. عايز الطرفية بالإعدادات المحفوظة من غير أي وسائط؟ `run_agent.bat --cli`.
+Example: `run_agent.bat --fps 7 --quality 50 --max-width 960` for a slower network or older phone (runs in CLI mode). Want the same settings with the window? Use `run_agent.bat --gui --fps 7 --quality 50`. Want the CLI with saved settings and no flags? `run_agent.bat --cli`.
 
-> **إمتى بيفتح النافذة وإمتى بيفتح الطرفية؟** شغّل الـ exe (أو `run_agent.bat`) **من غير أي وسائط** → نافذة الوكيل. أي وسائط (`--port`، `--pin`، `--dry-run`، `--help`، `--version`...) → وضع الطرفية زي الأول. لو عايز النافذة مع وسائط زوّد `--gui`، ولو عايز الطرفية من غير وسائط زوّد `--cli`. في وضع النافذة، أخطاء البدء (زي البورت المشغول) بتظهر في رسالة خطأ، ونفس الرسائل بالظبط بتظهر في الطرفية في وضع الـ CLI.
+> **When does it open the window vs. the console?** Run the exe (or `run_agent.bat`) **with no arguments** → agent window. Any argument (`--port`, `--pin`, `--dry-run`, `--help`, `--version`…) → CLI mode as before. Want the window with flags? Add `--gui`. Want the CLI with no arguments? Add `--cli`. In GUI mode startup errors (e.g. port already in use) appear in an error dialog; the exact same messages appear in the console in CLI mode.
 
-> زي النسخة القديمة بالظبط: القيم اللي بتشغّل بيها (`--host --port --fps --max-width --quality`) بتتسجل في `agent_config.json` أول حفظ للملف (أول تسجيل دخول ناجح أو أول `--pin`). لو عايز إعداد دائم استخدم `--pin` أو خلي التطبيق يسجّل دخول وهو شغال بالإعدادات الجديدة. أما التعديل من **كارت "جودة البث" في النافذة** فبيتحفظ فورًا في `agent_config.json` من غير ما تحتاج تسجيل دخول ولا إعادة تشغيل.
+> Just like the old version: the values you launch with (`--host --port --fps --max-width --quality`) are saved to `agent_config.json` on the first file save (first successful login or first `--pin`). For permanent settings use `--pin` or let the app log in while running with the new settings. Changes made from the **"Stream quality" card in the window** are saved to `agent_config.json` immediately, with no login or restart needed.
 
 ---
 
-## 6) الفايروول والاتصال
+## 6) Firewall and connectivity
 
-- الوكيل محتاج **TCP 8765** داخل بس (Inbound) على الشبكات الخاصة.
-- أول تشغيل عادةً ويندوز بيسأل؛ لو مش ظهر أو مش شغال، افتح PowerShell **كمسؤول** وشغّل:
+- The agent needs **TCP 8765 inbound** on private networks only.
+- Windows usually asks on first run; if it didn't or it doesn't work, open PowerShell **as administrator** and run:
   ```
   netsh advfirewall firewall add rule name="PC Remote Agent" dir=in action=allow protocol=TCP localport=8765 profile=private
   ```
-- اعرف IP الكمبيوتر من نافذة الوكيل (سطر `Phone : ...`)، ولو الشبكة بتتغير استخدم IP ثابت من الراوتر.
-- **مهم:** الموبايل والكمبيوتر لازم يكونوا على نفس الشبكة (نفس الراوتر، ومش شبكة "Guest" معزولة). لو على الموبايل VPN شغال (غير Tailscale) اقفله وقت التجربة.
+- Find the PC's IP in the agent window (the `Phone : ...` line), and use a static IP from your router if the network changes.
+- **Important:** phone and PC must be on the same network (same router, not an isolated "Guest" network). If a VPN is active on the phone (other than Tailscale), turn it off while testing.
 
 ---
 
-## 7) حل المشاكل
+## 7) Troubleshooting
 
-| المشكلة | الحل |
+| Problem | Fix |
 |---|---|
-| "تعذر الاتصال بالكمبيوتر" | اتأكد إن نافذة الوكيل لسه مفتوحة، وإن الـ IP صح، وإن الموبايل على نفس الواي فاي، وإن الفايروول مسموح (TCP 8765). |
-| Windows SmartScreen بيحذّر أول تشغيل | **More info → Run anyway**. لو antivirus شال الـ exe: استرجعه من الحجر أو اعمل استثناء للفولدر، أو ابني الـ exe بنفسك من `agent/`. |
-| "الـ PIN غلط" | راجع الرقم من نافذة الوكيل. لو مش ظاهر (مكتوب "PIN مخفي") اضغط **تغيير PIN** واحفظ الكود العشوائي الجديد، أو شغّل: `run_agent.bat --pin 123456`. |
-| "محاولات غلط كتير" (429) | استنى 30 ثانية وجرب تاني. |
-| "الوكيل رفض الطلب (403): Access denied" عند إغلاق برنامج | ويندوز رفض الإغلاق؛ شغّل الوكيل كمسؤول (Run as administrator) لو محتاج تقفل برامج النظام. |
-| الشاشة سودة أو مش بتظهر | شاشة قفل ويندوز (Lock) مش بتتبث. افتح القفل الأول. |
-| الكتابة بالعربي مش بتتلصق | اضغط على المكان المطلوب على الكمبيوتر الأول (خانة الكتابة) وبعدين ابعت النص. |
-| في بورت 8765 مشغول | شغّل `run_agent.bat --port 9000` (طرفية) أو `run_agent.bat --gui --port 9000` (نافذة) واكتب `IP:9000` في التطبيق. في وضع النافذة هيظهرلك MessageBox إن البورت مشغول. |
-| بعد تغيير الواي فاي التطبيق مش بيوصل | اضغط ⚙ → تغيير الاتصال واكتب الـ IP الجديد. |
-| النافذة فيها عنوان VPN أو شبكة وهمية فوق | العناوين كلها بتظهر زي ما هي؛ استخدم أول عنوان يكون على نفس شبكة الموبايل (غالبًا `192.168.x.x`) ولو مش عارف جرّب كل عنوان بزر نسخ. |
-| مش عايز النافذة وعايز الطرفية بس | `run_agent.bat --cli` — أو أي وسائط زي `--port 8765`. |
-| الطرفية بتقول "وضع التجربة" أو الأوامر مش بتتنفذ | الوكيل شغال بـ `--dry-run` — شغّله من غير `--dry-run`. |
-| أمر في الطرفية واقف ومش بيخلص | لو الأمر تفاعلي (`set /p` / `Read-Host`) هيستنى لحد 120 ثانية وبعدها الوكيل بيقفله؛ اضغط **إيقاف** أو استنى. |
-| الطرفية بترجع "الجلسة مش متاحة" (503) | حصلت مشكلة في تشغيل الشل نفسه — جرّب تاني، ولو فضلت أعد تشغيل الوكيل. |
+| "Could not connect to the PC" | Make sure the agent window is still open, the IP is correct, the phone is on the same Wi-Fi, and the firewall allows TCP 8765. |
+| Windows SmartScreen warns on first run | **More info → Run anyway**. If antivirus removes the exe: restore it from quarantine or exclude the folder, or build the exe yourself from `agent/`. |
+| "Wrong PIN" | Check the number in the agent window. If it's hidden ("PIN hidden"), click **Change PIN** and save the new random code, or run `run_agent.bat --pin 123456`. |
+| "Too many attempts" (429) | Wait 30 seconds and try again. |
+| "Agent rejected the request (403): Access denied" when killing a process | Windows refused the kill; run the agent as administrator if you need to kill system processes. |
+| Screen is black or not showing | The Windows lock screen is not streamed. Unlock first. |
+| Arabic text won't paste | Tap the target field on the PC first, then send the text. |
+| Port 8765 is in use | Run `run_agent.bat --port 9000` (CLI) or `run_agent.bat --gui --port 9000` (window) and enter `IP:9000` in the app. In GUI mode you get a MessageBox saying the port is busy. |
+| App can't connect after switching Wi-Fi | Tap ⚙ → Change connection and enter the new IP. |
+| A VPN or virtual adapter address appears first in the window | All addresses are listed; use the first one on the same network as the phone (usually `192.168.x.x`), or copy and try each one. |
+| Don't want the window, only the console | `run_agent.bat --cli` — or any flag like `--port 8765`. |
+| Terminal says "dry-run" or commands don't run | The agent is running with `--dry-run` — restart it without `--dry-run`. |
+| A terminal command hangs | Interactive commands (`set /p` / `Read-Host`) wait until the 120-second timeout and are then killed; tap **Stop** or wait. |
+| Terminal returns "session unavailable" (503) | The shell failed to start — try again, and restart the agent if it persists. |
 
 ---
 
-## 8) البناء من المصدر
+## 8) Building from source
 
-### الوكيل (Rust)
+### Agent (Rust)
 
-المتطلبات: [Rust](https://rustup.rs) (stable — متجرّب على 1.99) + Visual Studio Build Tools (workload "Desktop development with C++" ومعاه Windows SDK). أول بناء محتاج إنترنت لتنزيل الـ crates.
+Requirements: [Rust](https://rustup.rs) (stable — tested with 1.99) + Visual Studio Build Tools (workload "Desktop development with C++" with the Windows SDK). The first build needs internet to fetch crates.
 
 ```
 cd agent
@@ -248,61 +248,61 @@ cargo build --release
 cargo test
 ```
 
-- الناتج: `agent\target\release\pc-remote-agent.exe` (حوالي **1.34 ميجابايت** — 1,410,048 بايت؛ مع `opt-level = "s"` + LTO + strip + `panic = "abort"`). الـ exe مبني كـ Windows GUI subsystem (عشان النافذة تفتح من غير شاشة سوداء)، وفي وضع الـ CLI بيعمل attach لكونسول الشل اللي شغّله عشان البانر والأخطاء تظهر عادي.
-- الاختبارات: **55 اختبار وحدة** (الإعدادات والهاشات وتنظيف ملف الحفظ المؤقت عند الفشل، حماية محاولات الدخول، الإحصائيات والأقراص والعمليات، حماية العمليات وإغلاقها فعليًا، أوامر الطاقة، التحقق من أوامر التحكم، التقاط الشاشة JPEG وإعادة ضبط الجودة/العرض على الساخن، الكليب بورد، خيارات الـ CLI و`--gui`/`--cli`، عناوين الـ GUI، ودرجات أزرار الجودة/العرض/الإطارات، وحدود الـ FPS والبث — **زائد 11 اختبار للطرفية**: تشغيل CMD و PowerShell فعليًا وحفظ الحالة، الإخراج العربي UTF-8، أكواد الخروج، أخطاء stderr والاستمرار بعد الخطأ، البث الجزئي و`offset` بالبايت، الإلغاء وقتل شجرة العمليات، انتهاء الوقت (120 ثانية)، حد الإخراج (200 كيلوبايت)، وتنظيف العمليات عند الـ Drop — **زائد 5 اختبارات للغة**: اختيار اللغة من لغة عرض ويندوز، أولوية الاختيار المحفوظ في الإعدادات، تغطية الترجمتين (عربي/إنجليزي) للنصوص والدوال الديناميكية، قلب التخطيط بالكامل في الإنجليزي مع سلامة مناطق الضغط وعدم تداخلها، وحفظ `"lang"` الاختياري في `agent_config.json` من غير ما يتكتب في الإعدادات الافتراضية — **زائد اختبار للتيليمتري:** حقول الهاردوير الاختيارية الجديدة في `/api/system`).
-- **تيليمتري الهاردوير الجديدة (اختيارية وإضافية):** `/api/system` بقى بيرجّع كمان `cpu_name` (اسم المعالج من الريجستري)، و`gpu_name` و`gpu_percent` (من عدّادات أداء GPU في ويندوز، لو متاحة)، و`gpu_memory_used` / `gpu_memory_total` (ذاكرة كارت الشاشة). الحقول دي **إضافية** — الوكيل القديم مش بيرسلها والتطبيق بيعرض الجزء الناقص كـ "—" أو يخفي كارت GPU خالص، والـ JSON القديم لسه شغال زي ما هو.
-- المكتبات الأساسية: `axum` + `tokio` (HTTP و WebSocket)، `windows` (Win32 مباشرة: GDI للشاشة وواجهة النافذة، SendInput/Clipboard للإدخال، Toolhelp/PSAPI للعمليات، HiDPI)، `image` (JPEG)، `sha2` + `base64` + `rand` (الأمان)، `clap` (الـ CLI).
-- **الواجهة:** `agent/src/gui.rs` — نافذة Win32 أصلية بـ GDI فقط (من غير egui/tao/WebView/أي crate إضافي): النافذة الرئيسية (كروت PIN والعناوين وجودة البث والحالة) + نافذة تغيير الـ PIN (EDIT أصلي بحقن أرقام فقط)، دبل بافر للرسم، دعم HiDPI، ونسخ للكليب بورد عبر نفس دوال `input.rs`. كارت جودة البث بيعدّل `fps`/`max_width`/`jpeg_quality` في `agent_config.json` ويطبقها على السيرفر فورًا: `screen.rs` بيقرأ العرض والجودة من `AtomicI32` قبل كل إطار، و`server.rs` بيراقب الـ FPS في كل جلسة بث ويعيد ضبط المؤقت لو اتغير.
-- **لغة الواجهة:** `Lang` (`Ar`/`En`) وجدول نصوص `Tr` جوّه `gui.rs` (عربي وإنجليزي لكل ليبل ورسالة، ومنها رسايل نافذة تغيير الـ PIN وتأكيد الإقفال وأخطاء البدء). الافتراضي من `GetUserDefaultUILanguage()` (لغة عرض ويندوز: عربي لو المعرف الأساسي `0x01`، غير كده إنجليزي)، والاختيار اليدوي بيتحفظ في `agent_config.json` (`"lang": "ar"` أو `"en"`، وبيتشاف لو الاختيار مش موجود). التخطيط بيتبني للعربي (RTL) وبعدين بيتقلب أفقيًا بالكامل للإنجليزي (`mirror_rect`) — الكروت والأزرار والمؤشرات ومناطق الضغط — مع محاذاة النص المناسبة لكل اتجاه (`DT_RTLREADING` للعربي بس)، ونافذة الـ PIN بتتظبط على الشمال في الإنجليزي مع الحفاظ على ترتيب أزرارها.
-- **الطرفية:** `agent/src/terminal.rs` — `TerminalManager` بيدير جلسة دائمة واحدة لكل شل (PowerShell و CMD مستقلين)، كل جلسة ليها thread عامل بيملك عملية الشل نفسها والـ HTTP handlers بيتعاملوا مع حالة مشتركة بس (إرسال أمر / قراءة فرق الإخراج / إلغاء). الشل بيتشغل من غير نافذة (`CREATE_NO_WINDOW`):
-  - **CMD:** `cmd.exe /D /Q /K "@echo off"` مع `PROMPT=` فاضي، الأمر بيتبعت + `echo __PCREMOTE_END_<pid>_<seq>__:%ERRORLEVEL%` كعلامة نهاية، والإخراج (stdout + stderr) بيتقرأ أول بأول والعلامة نفسها مش بتظهر في الناتج.
-  - **PowerShell:** `powershell.exe -NoLogo -NoProfile -NoExit -ExecutionPolicy Bypass -EncodedCommand …` بيلوب يقرأ من الـ stdin أسطر JSON (base64) فيها الأمر والعلامة، بينفذ الأمر بـ `[scriptblock]::Create` (فالأوامر متعددة الأسطر، الدوال، `$LASTEXITCODE`، والـ pipelines شغالين)، بيحوّل الترميز لـ UTF-8 عشان العربي، بيلتقط الأخطاء غير القاتلة في `2>&1` والقاتلة في `catch` مع `ERR:`، وبعدين بيطبع العلامة + كود الخروج.
-  - **حدود وأمان:** الأمر لحد 8000 حرف، الإخراج لحد 200 كيلوبايت (الباقي بيتقص و`truncated: true`)، مدة التنفيذ 120 ثانية (بعدها `taskkill /F /T /PID` + إغلاق العملية و`timed_out: true`)، الإلغاء بيقتل الشجرة كلها (`cancelled: true`) والجلسة الجاية بتبدأ من الأول. `Drop` بيقفل الشلل كلها.
-  - **API** (كلها محتاجة توكن `X-Auth-Token` زي باقي الـ REST):
+- Output: `agent\target\release\pc-remote-agent.exe` (about **1.34 MB** — 1,410,048 bytes; built with `opt-level = "s"` + LTO + strip + `panic = "abort"`). The exe is built as a Windows GUI subsystem binary (so the window opens without a console flash); in CLI mode it attaches to the launching shell's console so the banner and errors still show.
+- Tests: **55 unit tests** (config and hashing, cleanup of the temp save file on failure, login rate limiting, stats/disks/processes, process protection and real kills, power commands, control-command validation, JPEG screen capture and live quality/width updates, clipboard, CLI flags and `--gui`/`--cli`, GUI addresses, quality/width/FPS stepper ranges, FPS and streaming limits — **plus 11 terminal tests**: real CMD and PowerShell runs with persistent state, UTF-8 Arabic output, exit codes, stderr errors and continuing after errors, partial streaming and byte offsets, cancellation killing the process tree, the 120-second timeout, the 200 KB output cap, and process cleanup on Drop — **plus 5 language tests**: choosing the language from the Windows display language, priority of the saved preference, coverage of both translations (English/Arabic) for static and dynamic strings, full layout mirroring in English with hit-target integrity and no overlaps, and saving optional `"lang"` in `agent_config.json` without writing it to defaults — **plus telemetry tests** for the new optional hardware fields in `/api/system`).
+- **New hardware telemetry (optional and additive):** `/api/system` now also returns `cpu_name` (CPU name from the registry), `gpu_name` and `gpu_percent` (from Windows GPU performance counters, when available), and `gpu_memory_used` / `gpu_memory_total` (VRAM). These fields are **additive** — an older agent omits them and the app shows missing values as "—" or hides the GPU card entirely, and the old JSON still works unchanged.
+- Main crates: `axum` + `tokio` (HTTP and WebSocket), `windows` (Win32 directly: GDI for the screen and window UI, SendInput/Clipboard for input, Toolhelp/PSAPI for processes, HiDPI), `image` (JPEG), `sha2` + `base64` + `rand` (security), `clap` (CLI).
+- **GUI:** `agent/src/gui.rs` — a native Win32 window using GDI only (no egui/tao/WebView/extra crates): the main window (PIN, addresses, stream quality, status cards) + the Change PIN dialog (native EDIT control accepting digits only), double buffering, HiDPI support, and clipboard copy via the same functions in `input.rs`. The stream-quality card updates `fps`/`max_width`/`jpeg_quality` in `agent_config.json` and applies them to the server immediately: `screen.rs` reads width and quality from `AtomicI32` before each frame, and `server.rs` watches FPS per streaming session and resets the timer when it changes.
+- **GUI language:** `Lang` (`Ar`/`En`) and a `Tr` string table in `gui.rs` (English and Arabic for every label and message, including the Change PIN dialog, quit confirmation and startup errors). The default comes from `GetUserDefaultUILanguage()` (Windows display language: Arabic when the primary ID is `0x01`, otherwise English), and the manual choice is saved in `agent_config.json` (`"lang": "ar"` or `"en"`, consulted when present). The layout is built for Arabic (RTL) and then fully mirrored horizontally for English (`mirror_rect`) — cards, buttons, indicators and hit areas — with the appropriate text alignment per direction (`DT_RTLREADING` for Arabic only), and the PIN dialog aligns left in English while keeping its button order.
+- **Terminal:** `agent/src/terminal.rs` — `TerminalManager` manages one persistent session per shell (PowerShell and CMD are independent); each session has a worker thread that owns the shell process, and HTTP handlers only touch shared state (send command / read output delta / cancel). The shell runs windowless (`CREATE_NO_WINDOW`):
+  - **CMD:** `cmd.exe /D /Q /K "@echo off"` with an empty `PROMPT=`; the command is sent followed by `echo __PCREMOTE_END_<pid>_<seq>__:%ERRORLEVEL%` as an end marker, and output (stdout + stderr) is read incrementally with the marker itself stripped.
+  - **PowerShell:** `powershell.exe -NoLogo -NoProfile -NoExit -ExecutionPolicy Bypass -EncodedCommand …` loops reading base64 JSON lines from stdin carrying the command and marker, executes via `[scriptblock]::Create` (so multi-line commands, functions, `$LASTEXITCODE` and pipelines work), switches encoding to UTF-8 for Arabic, captures non-terminating errors via `2>&1` and terminating ones via `catch` with `ERR:`, then prints the marker + exit code.
+  - **Limits and safety:** command up to 8000 chars, output up to 200 KB (the rest is truncated with `truncated: true`), run time 120 seconds (then `taskkill /F /T /PID` + process close and `timed_out: true`), cancellation kills the whole tree (`cancelled: true`) and the next session starts fresh. `Drop` closes all shells.
+  - **API** (all require the `X-Auth-Token` header like the rest of REST):
 
-    | المسار | الطلب | الرد |
+    | Endpoint | Request | Response |
     |---|---|---|
-    | `POST /api/terminal/exec` | `{"shell": "powershell" \| "cmd", "command": "..."}` | `{"ok": true, "shell", "running": true, "dry_run": false}` — أو 409 لو الشل مشغول بأمر سابق، 422 للتحقق، 503 لو الشل مش متاح |
-    | `GET /api/terminal/poll?shell=cmd&offset=0` | `offset` = إزاحة بالبايت في ناتج الأمر الحالي | `{"shell", "output", "next", "running", "alive", "truncated", "exit_code", "timed_out", "cancelled", "message", "dry_run"}` — لو `offset` عدّى آخر الإخراج بيرجع فاضي و`next` عند الآخر |
-    | `POST /api/terminal/cancel` | `{"shell": "..."}` | `{"ok": true, "shell", "cancelled": true \| false, "dry_run": false}` (`cancelled: false` لو مفيش أمر شغال) |
+    | `POST /api/terminal/exec` | `{"shell": "powershell" \| "cmd", "command": "..."}` | `{"ok": true, "shell", "running": true, "dry_run": false}` — or 409 if the shell is busy with a previous command, 422 on validation, 503 if the shell is unavailable |
+    | `GET /api/terminal/poll?shell=cmd&offset=0` | `offset` = byte offset in the current command's output | `{"shell", "output", "next", "running", "alive", "truncated", "exit_code", "timed_out", "cancelled", "message", "dry_run"}` — if `offset` is past the end, it returns empty output with `next` at the end |
+    | `POST /api/terminal/cancel` | `{"shell": "..."}` | `{"ok": true, "shell", "cancelled": true \| false, "dry_run": false}` (`cancelled: false` when no command is running) |
 
-  - **التحقق:** shell غير معروف أو ناقص → 422 `shell must be 'powershell' or 'cmd'`، أمر مش نص → 422 `command must be a string`، أمر فاضي → 422 `command must not be empty`، أطول من 8000 → 422، JSON غلط → 422 `Invalid JSON body`، `offset` مش رقم صحيح غير سالب → 422 `offset must be a non-negative integer`، شل مشغول → 409 `"<Shell> is still running a command"`.
-  - **وضع `--dry-run`:** الـ exec بيرجع 200 `{"ok": true, "shell", "running": false, "dry_run": true, "message": "Dry-run mode: the command was not executed."}`، والـ poll بيرجع حالة فاضية بـ `dry_run: true`، والـ cancel بيرجع `cancelled: false, dry_run: true` — ومفيش أي عملية شل بتتفتح. التحقق (422) والتوكن (401) لسه شغالين زي العادي.
-- نسخة الـ ZIP: `pc-remote-agent.exe` + `run_agent.bat` + `README.md` (الملف ده).
+  - **Validation:** unknown/missing shell → 422 `shell must be 'powershell' or 'cmd'`, non-string command → 422 `command must be a string`, empty command → 422 `command must not be empty`, longer than 8000 → 422, bad JSON → 422 `Invalid JSON body`, non-integer or negative `offset` → 422 `offset must be a non-negative integer`, busy shell → 409 `"<Shell> is still running a command"`.
+  - **Dry-run:** exec returns 200 `{"ok": true, "shell", "running": false, "dry_run": true, "message": "Dry-run mode: the command was not executed."}`, poll returns an empty state with `dry_run: true`, and cancel returns `cancelled: false, dry_run: true` — and no shell process is spawned. Validation (422) and auth (401) still work as usual.
+- ZIP contents: `pc-remote-agent.exe` + `run_agent.bat` + `README.md` (this file).
 
-### التطبيق (أندرويد)
+### App (Android)
 
-المتطلبات: JDK 17 أو أحدث + Android SDK (Platform 36 و Build-Tools). المشروع بيستخدم Gradle Wrapper (مش محتاج تنزيل Gradle).
+Requirements: JDK 17 or newer + Android SDK (Platform 36 and Build-Tools). The project uses the Gradle Wrapper (no separate Gradle install).
 
 ```
 cd android
 gradlew.bat assembleRelease
 ```
 
-- الناتج: `android\app\build\outputs\apk\release\app-release.apk` (حوالي 453 كيلوبايت — 464,210 بايت) — انسخه لـ `dist\PC-Remote.apk`.
-- لو SDK مش في المكان الافتراضي، عدّل `android\local.properties` (`sdk.dir=...`).
-- التطبيق خفيف عن قصد: **Kotlin + XML Views** من غير AndroidX/Compose/Material؛ المكتبة الخارجية الوحيدة هي OkHttp 4.12 (JSON عبر `org.json` الموجود في النظام).
-- نسخة الـ Release (versionName **1.1.0** / versionCode 3) مصغّرة بـ R8 ومحذوف منها الموارد غير المستخدمة، وموقّعة بمفتاح الـ debug عشان تتثبت مباشرة فوق أي نسخة قديمة. لو هتنشره على Google Play أو توزّعه على نطاق واسع، اعمل keystore خاص بيك وعدّل `signingConfig` في `android/app/build.gradle.kts`.
-- الأذونات: `INTERNET` بس. cleartext مسموح عشان HTTP على الشبكة المحلية.
-- **الخطوط:** `res/font/cairo_{regular,semibold,bold,extrabold}.ttf` و`jbmono_{regular,bold}.ttf` — سبسِت من خطوط Cairo و JetBrains Mono (رخصة SIL Open Font License، النسخ في `android/licenses/`)؛ Cairo مغطّي العربي + اللاتيني والأرقام، و JetBrains Mono للاتيني/الأرقام/الرموز. R8/Resource Shrinker بيشيل الخطوط غير المستعملة (مثلاً ExtraBold) من الـ APK النهائي.
-- **التصميم:** كل الألوان في `res/values/colors.xml`، الستايلات في `res/values/styles.xml`، الخلفيات والأيقونات الخطية في `res/drawable/`، والمودالات المخصّصة في `res/layout/dialog_{settings,language,confirm,keyboard}.xml`؛ شاشة الدخول في `activity_main.xml` والتبويبات في `view_*.xml`.
-- **اللغتين (عربي / English):** كل النصوص في `res/values/strings.xml` (إنجليزي — الافتراضي) و`res/values-ar/strings.xml` (عربي) بنفس المفاتيح (203 نص)، والتخطيطات كلها بتستخدم `@string/...` واتجاه `locale`، والكود بياخد النصوص من `getString(...)` (وكمان `Fmt.uptime` بقى بياخد الموارد). الاختيار (`system` / `ar` / `en`) بيتحفظ في SharedPreferences بمفتاح `language_mode`، و`Lang.wrap` في `MainActivity.attachBaseContext` بيطبّق لغة التطبيق قبل بناء أي واجهة، و`recreate()` بتعيد بناء الشاشة فورًا عند التغيير. الافتراضي `system` = لغة الموبايل (عربي → `ar`، غير كده → `en`).
+- Output: `android\app\build\outputs\apk\release\app-release.apk` (about 453 KB — 464,210 bytes) — copy it to `dist\PC-Remote.apk`.
+- If your SDK isn't in the default location, edit `android\local.properties` (`sdk.dir=...`).
+- The app is intentionally lightweight: **Kotlin + XML Views** with no AndroidX/Compose/Material; the only external library is OkHttp 4.12 (JSON via the platform `org.json`).
+- The Release build (versionName **1.1.0** / versionCode 3) is minified with R8 and stripped of unused resources, and signed with the debug key so it installs right over any older version. For Google Play or wide distribution, create your own keystore and update `signingConfig` in `android/app/build.gradle.kts`.
+- Permissions: `INTERNET` only. Cleartext traffic is allowed for LAN HTTP.
+- **Fonts:** `res/font/cairo_{regular,semibold,bold,extrabold}.ttf` and `jbmono_{regular,bold}.ttf` — subsets of Cairo and JetBrains Mono (SIL Open Font License; texts in `android/licenses/`); Cairo covers Arabic + Latin and digits, JetBrains Mono covers Latin/digits/symbols. R8/Resource Shrinker removes unused fonts (e.g. ExtraBold) from the final APK.
+- **Design:** all colors in `res/values/colors.xml`, styles in `res/values/styles.xml`, backgrounds and line icons in `res/drawable/`, and the custom modals in `res/layout/dialog_{settings,language,confirm,keyboard}.xml`; the login screen lives in `activity_main.xml` and the tabs in `view_*.xml`.
+- **Bilingual (English / Arabic):** all strings live in `res/values/strings.xml` (English — default) and `res/values-ar/strings.xml` (Arabic) with identical keys (203 strings each); all layouts reference `@string/...` and use locale layout direction, and code reads strings via `getString(...)` (even `Fmt.uptime` takes resources now). The choice (`system` / `ar` / `en`) is saved in SharedPreferences under `language_mode`; `Lang.wrap` in `MainActivity.attachBaseContext` applies the app language before any view is built, and `recreate()` rebuilds the screen immediately on change. Default `system` = phone language (Arabic → `ar`, otherwise → `en`).
 
-### الاختبارات
+### Tests
 
-**الوكيل (55 اختبار):**
+**Agent (55 tests):**
 ```
 cd agent
 cargo test
 ```
 
-**التطبيق (JVM، من غير موبايل):**
+**App (JVM, no phone needed):**
 ```
 cd android
 gradlew.bat testDebugUnitTest
 ```
-- 7 اختبارات منطقية (تنسيق الأرقام والوقت بالعربي والإنجليزي، تطبيع العنوان، بناء رابط WebSocket، قراءة ردود الوكيل بما فيها الحقول الاختيارية الجديدة لتيليمتري الهاردوير `cpu_name`/`gpu_name`/`gpu_percent`/`gpu_memory_used`/`gpu_memory_total` وغيابها بأمان مع الوكيل القديم، قراءة ردود الطرفية `exec`/`poll`، اختيار اللغة من الإعداد المحفوظ/لغة النظام والتبديل بينها، وتطابق مفاتيح وplaceholders نصوص `values/strings.xml` مع `values-ar/strings.xml` والتأكد إن كل `@string/` في التخطيطات موجود).
-- اختباران تكامل حقيقيان (اختياريان) بيتشغّلوا لما تحدد عنوان وكيل شغال:
+- 7 logic tests (number/uptime formatting in English and Arabic, address normalization, WebSocket URL building, parsing agent responses including the new optional hardware telemetry fields `cpu_name`/`gpu_name`/`gpu_percent`/`gpu_memory_used`/`gpu_memory_total` and handling their absence with an older agent, parsing terminal `exec`/`poll` responses, language resolution from the saved preference/system locale and switching, and matching keys/placeholders between `values/strings.xml` and `values-ar/strings.xml` plus verifying every `@string/` used in layouts exists).
+- 2 real integration tests (optional) that run when a live agent URL is configured:
   ```
   agent\target\release\pc-remote-agent.exe --host 127.0.0.1 --port 18765 --pin 123456 --dry-run --config "%TEMP%\pcremote_test.json"
   ```
@@ -311,10 +311,10 @@ gradlew.bat testDebugUnitTest
   $env:PC_REMOTE_TEST_PIN='123456'
   gradlew.bat testDebugUnitTest
   ```
-  - **`liveAgentRoundTrip` (ضد وكيل `--dry-run`):** تسجيل دخول (PIN غلط وصح) → إحصائيات → أقراص → عمليات (ترتيب/بحث/حماية) → أمر طاقة تجريبي → رفض إغلاق PID محمي (403) → رفض توكن مزيف (401 و WebSocket 4401) → بث شاشة حقيقي (إطارات JPEG) وإرسال أوامر تحكم → قفل نظيف بكود 1000 → أمر طرفية تجريبي (exec/poll/cancel) ورفض shell غير معروف (422).
-  - **`liveTerminalRoundTrip` (يشتغل ضد الاتنين — dry-run أو وكيل حقيقي):** رفض التوكن المزيف (401) على الثلاث مسارات، ورفض shell غير معروف والأمر الفاضي (422) → في وضع dry-run بيتأكد إن الأمر مش بيتنفذ؛ وضد وكيل حقيقي: أمر CMD وإخراج مباشر لحد الانتهاء → ثبات الحالة بين الأوامر (`set` بعدها `echo %VAR%` = 42) → رفض أمر تاني على شل مشغول (409) → إيقاف أمر طويل (`cancel`) → جلسة CMD جديدة نظيفة بعد الإيقاف → أمر PowerShell مع عربي (`Write-Output 'مرحبا'`). عشان تجرّبه على وكيل حقيقي: شغّل الوكيل من غير `--dry-run` على بورت تاني (مثلاً 18766) وحدد `PC_REMOTE_TEST_URL` عليه — الاختبار ده مش بيلمس الشاشة ولا الطاقة ولا أي حاجة تانية.
+  - **`liveAgentRoundTrip` (against a `--dry-run` agent):** login (wrong and correct PIN) → stats → disks → processes (sort/search/protection) → dry-run power command → protected PID kill rejected (403) → fake token rejected (401 and WebSocket 4401) → real screen stream (JPEG frames) and control commands → clean close with code 1000 → dry-run terminal commands (exec/poll/cancel) and unknown shell rejected (422).
+  - **`liveTerminalRoundTrip` (works against both `--dry-run` and a real agent):** fake token rejected (401) on all three routes, unknown shell and empty command rejected (422) → in dry-run mode it verifies the command isn't executed; against a real agent: a CMD command with live output until completion → state persists between commands (`set` then `echo %VAR%` = 42) → a second command on a busy shell rejected (409) → cancelling a long command (`cancel`) → a fresh clean CMD session after cancel → a PowerShell command with Arabic (`Write-Output 'مرحبا'`). To try it on a real agent, run the agent without `--dry-run` on another port (e.g. 18766) and point `PC_REMOTE_TEST_URL` at it — this test never touches the screen, power or anything else.
 
-**نسخة Python القديمة (مرجع، 33 اختبار):**
+**Legacy Python version (reference, 33 tests):**
 ```
 cd server
 .venv\Scripts\python.exe -m pytest -q
@@ -322,76 +322,77 @@ cd server
 
 ---
 
-## 9) حالة الاختبار وملاحظات
+## 9) Test status and notes
 
-- ✅ **الوكيل Rust (بواجهته الجديدة + تيليمتري الهاردوير):** **55 اختبار وحدة** ناجحين، و**138 فحص بروتوكول حي** على الـ exe النهائي المثبّت (REST، الصلاحيات، تسجيل الدخول والـ 429، الإحصائيات بما فيها حقول الهاردوير الجديدة، الأقراص، العمليات والترتيب والبحث والحماية، الإغلاق التجريبي، الطاقة التجريبية، WebSocket ورفض التوكن 4401، بث 1280×720 ~10 إطار/ث، أوامر التحكم والوضع النظيف، ورفض مسارات الطرفية بدون توكن + فحوصات الطرفية في وضع dry-run)، و**42 فحص CLI/توافق** (النافذة الترحيبية، الـ PIN التلقائي، الأخطاء، وقراءة `agent_config.json` اللي كتبته نسخة Python والتوكن بتاعها). كل دول عدّوا على الـ exe النهائي بعد إضافة صفحة الطرفية واللغتين والتيليمتري.
-- ✅ **فحص حي لتيليمتري الهاردوير على الوكيل المثبّت (بعد إعادة التثبيت):** `/api/system` رجّع `cpu_name: "AMD Ryzen 5 5500"` و`gpu_name: "AMD Radeon RX 6800"` و`gpu_percent: 3.4` و`gpu_memory_used: 1,003,134,976` (~0.93 GiB) و`gpu_memory_total: 17,163,091,968` (~15.98 GiB)، مع 12 خيط / 6 أنوية فعلية / 3593 MHz وذاكرة 54.5% و3 أقراص NTFS (C: و D: و H:) و150 عملية — والتطبيق بيعرض الكروت دي من غير أي قيم وهمية (البطارية مش موجودة على كمبيوتر مكتبي فبتظهر "—" والشارة مخفية).
-- ✅ **الطرفية — اختبار حي على الوكيل النهائي من غير `--dry-run` (766 فحص ناجح):** رفض التوكن على المسارات الثلاثة وتدوير الـ PIN (التوكن القديم بقى 401 والجديد شغال)، التحقق من المدخلات (JSON غلط، shell غلط، أمر ناقص/فاضي/أطول من 8000، `offset` سالب أو مش رقم)، **CMD:** صدى الأمر، ثبات المتغيرات و`cd` بين الأوامر، عربي UTF-8، كود خروج من أمر داخلي (`exit /b 7` → 7)، `exit`/`exit /b` بيقفل الجلسة وجلسة جديدة بعدها، أخطاء stderr (كود 9009) والناتج بيكمل بعد الخطأ، **PowerShell:** متغيرات ودوال و`Set-Location` بين الأوامر، عربي، `if` على سطر واحد، `Write-Host -NoNewline` (إخراج جزئي)، كود خروج native 4 مع stderr، أخطاء cmdlet (نص الخطأ في الإخراج والجلسة حية)، `throw` (`ERR:`) وخطأ syntax من غير قتل الجلسة، pipelines، بث جزئي فعلي أثناء التنفيذ (أسطر بتوصل واحدة واحدة)، `exit` بيقفل الجلسة وجلسة جديدة، **الإشغال والإلغاء:** أمر تاني على شل مشغول → 409، CMD شغال مستقل عن PowerShell المشغول، أمر PowerShell بطيء خلص طبيعي، إلغاء PowerShell أثناء البث (الناتج اللي نزل لحد الإلغاء محفوظ + `cancelled: true` + `alive: false` + مفيش `exit_code`)، إلغاء لما مفيش أمر شغال → `cancelled: false`، إلغاء CMD، جلسة جديدة نظيفة بعد الإلغاء، ومفيش أي عمليات `cmd.exe`/`powershell.exe` يتيمة اتسابت بعد إغلاق الوكيل.
-- ✅ **اختبار الواجهة الرسومية فعليًا على سطح المكتب** (لقطات + رسائل Win32): النافذة الرئيسية بتظهر بالشكل المطلوب (كروت PIN والعناوين وجودة البث والحالة)، زر **نسخ** بينسخ الـ PIN والعنوان للكليب بورد فعليًا وبينكتب "تم النسخ"، **تغيير PIN** بيفتح النافذة الصغيرة بكود عشوائي جاهز، الحفظ بيكتب الـ hash الجديد في `agent_config.json` (الدخول بالـ PIN القديم بقى 401 والجديد 200، والكود الجديد اتنسخ تلقائيًا)، حالة "موبايل متصل الآن — البث شغال" ظهرت مع اتصال WebSocket حقيقي، والإغلاق بيسأل تأكيد وبعدها الوكيل بيقف والبورت بيتقفل. كمان اتأكدنا إن وضع الـ CLI (بـ stdout موجه وبكونسول مباشر) لسه شغال والـ Firewall بيسمح بالاتصال.
-- ✅ **اختبار اللغة في واجهة الوكيل فعليًا (على ويندوز إنجليزي):** النافذة فتحت **إنجليزي افتراضي** من غير أي إعداد (العنوان "PC Remote" والشارة "Agent running" وزرار "العربية" في الهيدر، وكل الكروت والأزرار متقلبة LTR: زرار Copy وChange PIN على اليمين، العنوان URL على الشمال، أعمدة الجودة/العرض/FPS بالترتيب، والعناوين ظاهرة كاملة). ضغطة على زرار "العربية" قلبت النافذة عربي RTL بالكامل (نفس التخطيط الأصلي) وكتبت `"lang": "ar"` في `agent_config.json`؛ وبعد إغلاق الوكيل وإعادة تشغيله بنفس الملف فتح **عربي** على طول (والـ PIN كان مخفي فظهرت الرسالة الصفرا "PIN مخفي — اضغط «تغيير PIN» لعرض كود جديد"). الضغط على "English" رجّعها إنجليزي وكتب `"lang": "en"`. نافذة تغيير الـ PIN اتفتحت بالعنوان الإنجليزي "Change pairing PIN" وبمحاذاة شمال (العنوان/الوصف/الأزرار Random / Cancel / Save & change)، ولما اتدخل PIN غلط ("12ab") ظهرت الرسالة الحمرا "PIN must be 4 to 12 digits (numbers only)" والنافذة فضلت مفتوحة؛ وبالتبديل للعربي النافذة اتفتحت "تغيير كود الربط (PIN)" بمحاذاة يمين ورسالة الخطأ العربي "PIN لازم يكون من 4 لـ 12 رقم (أرقام فقط)". (اللقطات: `lang_en_default.png`، `lang_ar_after_click.png`، `lang_ar_restart.png`، `lang_en_dialog.png`، `lang_en_dialog_invalid.png`، `lang_ar_dialog_invalid.png`.)
-- ✅ **كارت "جودة البث" (تجربة حية أثناء اتصال WebSocket شغال):** الضغط على −/+ غيّر القيم وحفظها في `agent_config.json` فورًا: الجودة 60→40 غيّرت متوسط جدول التكميم (JPEG quantization) من 46.1 لـ 72.1 وحجم الإطار من ~66 كيلوبايت لـ ~35 كيلوبايت؛ الإطارات/ث 10→5→7→10 اتقاست 9.3→4.9→6.4→8.6 إطار/ث (الـ 7 و10 كانوا على عرض 1600 فترميز الإطار نفسه بيحد السرعة شوية)؛ أقصى عرض 1280→1024→1600→1280 غيّر أبعاد الإطارات الجاية فعليًا (1280×720 → 1024×576 → 1600×900 → 1280×720). ولما ملف الإعدادات اتعمل عليه read-only ظهرت رسالة حمرا "تعذّر حفظ الإعدادات" والقيم القديمة فضلت زي ما هي ومفيش ملف `.tmp` اتساب؛ وبعد إلغاء الحماية الحفظ نجح ورجّعنا الافتراضي (1280/60/10).
-- ⚠️ **الواجهة اتختبرت على شاشة 1920×1080 بـ DPI 100%** — ليها دعم HiDPI (بتتحجّم مع إعدادات العرض) بس مش متجربة على مونيتور 4K أو تكبير 150%.
-- ✅ **التطبيق (بالتصميم الجديد Obsidian):** البناء Release ناجح (R8 + Lint، نسخة **1.1.0** / versionCode 3، 464,210 بايت ≈ 453 كيلوبايت، منهم ~303 كيلوبايت خطوط Cairo + JetBrains Mono؛ الـ APK فيه 203 نص عربي + 203 إنجليزي + 32 أيقونة SVG خطية)، و7 اختبارات منطقية ناجحة (منها اختبارات اللغة والترجمات، واختبار قراءة حقول الهاردوير الاختيارية الجديدة)، واختبارات التكامل الحي ناجحة على الـ exe النهائي: `liveAgentRoundTrip` ضد وكيل `--dry-run`، و`liveTerminalRoundTrip` ضد وكيل `--dry-run` وضد وكيل حقيقي (CMD و PowerShell وإلغاء وجلسة جديدة).
-- ✅ **إصلاح الانهيار عند فتح التطبيق:** السبب كان `MainActivity.onCreate` بينادي `setupEdgeToEdge()` (اللي بتلمس `root`) قبل `bindViews()`، فكان بيحصل `UninitializedPropertyAccessException` قبل ما الواجهة تترسم. الترتيب اتعدّل لـ `bindViews()` ثم `setupEdgeToEdge()`.
-- ⚠️ **مفيش اختبار تشغيل فعلي على موبايل حقيقي أو محاكي** (مفيش جهاز أو محاكي متاح وقت البناء)، فالتصميم الجديد كله (كروت شاشة الدخول، الهيدر، التابات، شاشات الرئيسية/العمليات/الأقراص/التحكم/الطرفية، الشيت والمودالات، الإشعار Pill، الألوان والأشرطة المتدرجة، الخطوط Cairo / JetBrains Mono) متأكد منه بالكود والمراجعة والبناء واختبارات الوحدة (تطابق النصوص في اللغتين ومراجع `@string/` والموارد)، لكن **شكل الشاشات فعليًا على موبايل** (أحجام الخطوط، الحواف، كارت GPU على جهاز حقيقي، الإيماءات) محتاج تجربة فعلية منك بعد تثبيت الـ APK. ونفس الكلام على تبديل اللغة والاتجاه RTL/LTR.
-- ⚠️ **صفحة الطرفية في التطبيق:** منطقها (الإرسال، الاستعلام كل 250ms، الإلغاء من زر الإيقاف الجديد أو من زر الإرسال، التبديل بين PowerShell و CMD وحفظ الاختيار، وإعادة المحاولة عند انقطاع الشبكة) مبني ومتأكد منه بالمراجعة وبناء الـ APK واختبارات الـ API الحية على الكمبيوتر، لكن شكل الصفحة والتفاعل بها (الكتابة على الكيبورد، زر الإرسال/الإيقاف، التمرير، زر الإيقاف الجديد) **لسه محتاجين تجربة فعلية على موبايل**.
-- ⚠️ **الإدخال الحقيقي والطاقة الفعلية** (تحريك الماوس، الكتابة، إغلاق برامج حقيقية، إيقاف/قفل الجهاز) مش هننفذها أثناء الاختبار الآلي عشان منلخبطش الكمبيوتر؛ متغطية باختبارات الوحدة (بما فيها قراءة/كتابة الكليب بورد فعليًا وإغلاق عملية تجريبية حقيقية) ووضع `--dry-run`.
+- ✅ **Rust agent (new GUI + hardware telemetry):** **55 unit tests** pass, and **138 live protocol checks** pass against the final installed exe (REST, auth, login and 429, stats including the new hardware fields, disks, processes/sort/search/protection, dry-run kills, dry-run power, WebSocket and 4401 token rejection, 1280×720 @ ~10 fps streaming, control commands and clean close, terminal routes rejecting missing tokens + dry-run terminal checks), plus **42 CLI/compatibility checks** (welcome banner, automatic PIN, errors, and reading an `agent_config.json` written by the Python version along with its token). All of these ran on the final exe after the terminal, bilingual support and telemetry were added.
+- ✅ **Live hardware telemetry check on the installed agent (after reinstall):** `/api/system` returned `cpu_name: "AMD Ryzen 5 5500"`, `gpu_name: "AMD Radeon RX 6800"`, `gpu_percent: 3.4`, `gpu_memory_used: 1,003,134,976` (~0.93 GiB) and `gpu_memory_total: 17,163,091,968` (~15.98 GiB), with 12 threads / 6 physical cores / 3593 MHz, 54.5% memory, 3 NTFS drives (C:, D:, H:) and 150 processes — and the app displays these cards with no fake values (no battery on a desktop PC shows "—" and hides the chip).
+- ✅ **Terminal — live test against the final agent without `--dry-run` (766 checks pass):** token rejection on all three routes and PIN rotation (old token → 401, new token works), input validation (bad JSON, wrong shell, missing/empty/over-8000-char command, negative or non-numeric `offset`), **CMD:** command echo, persistent variables and `cd` between commands, UTF-8 Arabic, internal command exit code (`exit /b 7` → 7), `exit`/`exit /b` closing the session and a fresh session afterwards, stderr errors (code 9009) and output continuing after an error, **PowerShell:** variables, functions and `Set-Location` between commands, Arabic, one-line `if`, `Write-Host -NoNewline` (partial output), native exit code 4 with stderr, cmdlet errors (error text in output, session alive), `throw` (`ERR:`) and syntax errors without killing the session, pipelines, real partial streaming during execution (lines arriving one by one), `exit` closing the session and a fresh session afterwards, **busy and cancel:** second command on a busy shell → 409, CMD working independently of a busy PowerShell, slow PowerShell command finishing normally, cancelling PowerShell mid-stream (output so far kept + `cancelled: true` + `alive: false` + no `exit_code`), cancel with nothing running → `cancelled: false`, cancelling CMD, a fresh clean session after cancel, and no orphan `cmd.exe`/`powershell.exe` processes left after closing the agent.
+- ✅ **GUI tested for real on the desktop** (screenshots + Win32 messages): the main window renders as designed (PIN, address, stream-quality and status cards), the **Copy** button really copies the PIN and address to the clipboard and shows "Copied", **Change PIN** opens the small dialog with a ready random code, saving writes the new hash to `agent_config.json` (login with the old PIN → 401, new PIN → 200, and the new code was copied automatically), the "Phone connected — streaming" status appeared with a real WebSocket connection, and closing asks for confirmation and then stops the agent and closes the port. CLI mode (redirected stdout and a real console) and the firewall rule were also verified.
+- ✅ **Agent language tested for real (on English Windows):** the window opened in **English by default** with no configuration (title "PC Remote", "Agent running" badge, "العربية" button in the header, all cards/buttons mirrored LTR: Copy and Change PIN on the right, URL on the left, quality/width/FPS columns in order, addresses fully visible). Clicking "العربية" flipped the whole window to Arabic RTL (the original layout) and wrote `"lang": "ar"` to `agent_config.json`; after closing and restarting with the same file it opened in **Arabic** right away (the PIN was hidden, showing the yellow "PIN hidden — click «Change PIN» to get a new code" note). Clicking "English" switched it back and wrote `"lang": "en"`. The Change PIN dialog opened in English ("Change pairing PIN", left-aligned: Random / Cancel / Save & change), and entering an invalid PIN ("12ab") showed the red "PIN must be 4 to 12 digits (numbers only)" message while keeping the dialog open; switching to Arabic opened the dialog as "تغيير كود الربط (PIN)" right-aligned with the Arabic error "PIN لازم يكون من 4 لـ 12 رقم (أرقام فقط)". (Screenshots: `lang_en_default.png`, `lang_ar_after_click.png`, `lang_ar_restart.png`, `lang_en_dialog.png`, `lang_en_dialog_invalid.png`, `lang_ar_dialog_invalid.png`.)
+- ✅ **"Stream quality" card (live test during an active WebSocket stream):** tapping −/+ changed values and saved them to `agent_config.json` immediately: quality 60→40 changed the average JPEG quantization table from 46.1 to 72.1 and frame size from ~66 KB to ~35 KB; FPS 10→5→7→10 measured 9.3→4.9→6.4→8.6 fps (7 and 10 were at width 1600, where frame encoding itself caps the rate a little); max width 1280→1024→1600→1280 changed subsequent frame dimensions (1280×720 → 1024×576 → 1600×900 → 1280×720). When the config file was made read-only, a red "Could not save settings" message appeared, the old values stayed, and no `.tmp` file was left behind; after removing the protection the save succeeded and defaults were restored (1280/60/10).
+- ⚠️ **GUI was tested on a 1920×1080 screen at 100% DPI** — HiDPI support exists (it scales with display settings) but wasn't tested on a 4K monitor or 150% scaling.
+- ✅ **App (new Obsidian design):** Release build succeeds (R8 + Lint, version **1.1.0** / versionCode 3, 464,210 bytes ≈ 453 KB, including ~303 KB of Cairo + JetBrains Mono fonts; the APK contains 203 Arabic strings + 203 English strings + 32 line SVG icons), 7 logic tests pass (including language/translation tests and parsing the new optional hardware fields), and the live integration tests pass against the final exe: `liveAgentRoundTrip` against a `--dry-run` agent, and `liveTerminalRoundTrip` against both a `--dry-run` agent and a real agent (CMD, PowerShell, cancel, fresh session).
+- ✅ **Launch-crash fix:** the cause was `MainActivity.onCreate` calling `setupEdgeToEdge()` (which touches `root`) before `bindViews()`, throwing `UninitializedPropertyAccessException` before the UI was laid out. The order was changed to `bindViews()` then `setupEdgeToEdge()`.
+- ⚠️ **No real-device or emulator test** (no phone or emulator was available at build time), so the whole new design (login cards, header, tabs, Home/Processes/Disks/Remote/Terminal screens, sheet and modals, pill toast, colors and gradient bars, Cairo / JetBrains Mono fonts) is verified by code review, the build and unit tests (bilingual string parity, `@string/` references and resources), but **how the screens actually look on a phone** (font sizes, corners, the GPU card on a real machine, gestures) needs a hands-on check after installing the APK. Same for switching the language and RTL/LTR layout.
+- ⚠️ **Terminal page in the app:** its logic (send, 250 ms polling, cancelling from the new Stop button or the Send button, switching between PowerShell and CMD and saving the choice, retrying after network drops) is built and verified by review, the APK build and live API tests on the PC, but the page's look and feel (typing on the keyboard, Send/Stop button, scrolling, the new Stop button) **still needs a hands-on test on a phone**.
+- ⚠️ **Real input and real power actions** (moving the mouse, typing, killing real programs, shutting down/locking the PC) are not executed during automated tests so we don't disturb the PC; they're covered by unit tests (including real clipboard read/write and killing a real test process) and `--dry-run` mode.
 
-### قيود معروفة
+### Known limitations
 
-- التحكم في الإدخال والطاقة بيشتغل على **ويندوز** بس.
-- بيتبث **الشاشة الأساسية** بس (مش إعدادات متعددة الشاشات)، وشاشة القفل مش بتتبث.
-- بث الشاشة JPEG بدون صوت (مش فيديو صوتي).
-- التقاط الشاشة بـ GDI: على شاشات 4K ممكن الـ FPS يقل؛ قلّل **أقصى عرض** أو **الإطارات/ث** من كارت "جودة البث" في نافذة الوكيل (أو بـ `--max-width` / `--fps` في وضع الطرفية).
-- قفل الشاشة / إيقاف التشغيل / إغلاق برامج النظام ممكن يحتاجوا تشغيل الوكيل كمسؤول.
-- مفيش Wake-on-LAN (الكمبيوتر لازم يكون صاحي والوكيل شغال).
-- **الطرفية:** الأوامر اللي بتستنى إدخال من الـ stdin (`set /p`، `Read-Host`، `more`…) هتعلّق لحد الـ 120 ثانية وبعدها الوكيل بيقفلها — استخدم صيغ غير تفاعلية.
-- **الطرفية:** الأمر بيشتغل بصلاحيات الوكيل نفسه (مش Administrator إلا لو شغّلت الوكيل كمسؤول). الإخراج محدود بـ 200 كيلوبايت والأمر بـ 120 ثانية و8000 حرف.
-- **الوكيل مش Service:** بيقفل لما تقفل نافذته. لو عايزه يشتغل تلقائيًا مع ويندوز، اعمل Shortcut لـ `run_agent.bat` في مجلد Startup أو استخدم Task Scheduler.
+- Input and power control work on **Windows** only.
+- Only the **primary monitor** is streamed (no multi-monitor selection), and the lock screen is not streamed.
+- Screen streaming is JPEG with no audio (not video with sound).
+- Screen capture uses GDI: on 4K displays FPS may drop; lower **max width** or **FPS** from the "Stream quality" card in the agent window (or via `--max-width` / `--fps` in CLI mode).
+- Lock screen / shutdown / killing system processes may require running the agent as administrator.
+- No Wake-on-LAN (the PC must be awake and the agent running).
+- **Terminal:** commands that wait for stdin (`set /p`, `Read-Host`, `more`…) hang until the 120-second timeout and are then killed — use non-interactive forms.
+- **Terminal:** commands run with the agent's own privileges (not Administrator unless you run the agent as administrator). Output is capped at 200 KB, commands at 120 seconds and 8000 characters.
+- **The agent is not a Windows service:** it stops when you close its window. To start it with Windows, create a shortcut to `run_agent.bat` in the Startup folder or use Task Scheduler.
 
 ---
 
-## 10) هيكل المشروع
+## 10) Project structure
 
 ```
 agent/
 ├─ Cargo.toml
 └─ src/
-   ├─ main.rs         ← وضع الـ CLI/النافذة + البانر + تشغيل السيرفر
-   ├─ gui.rs          ← نافذة الوكيل (Win32/GDI) + نافذة تغيير الـ PIN + كارت جودة البث
-   ├─ config.rs       ← الإعدادات + hash الـ PIN/التوكن (متوافق مع Python)
-   ├─ security.rs     ← حماية محاولات الدخول (5 محاولات / 30 ثانية)
-   ├─ server.rs       ← مسارات REST و WebSocket (axum)
-   ├─ system_ops.rs   ← الإحصائيات (بما فيها اسم المعالج و GPU/VRAM) والأقراص والعمليات والطاقة (Win32)
-   ├─ input.rs        ← التحقق من أوامر التحكم + ماوس/كيبورد/كليب بورد
-   ├─ screen.rs       ← التقاط الشاشة (GDI) + تصغير + JPEG
-   └─ terminal.rs     ← جلسات PowerShell و CMD الدائمة (exec / poll / cancel + الإلغاء والـ timeout وحدود الإخراج)
+   ├─ main.rs         ← CLI/GUI mode + banner + server startup
+   ├─ gui.rs          ← agent window (Win32/GDI) + Change PIN dialog + stream quality card
+   ├─ config.rs       ← settings + PIN/token hashes (Python-compatible)
+   ├─ security.rs     ← login rate limiting (5 attempts / 30 seconds)
+   ├─ server.rs       ← REST and WebSocket routes (axum)
+   ├─ system_ops.rs   ← stats (including CPU name and GPU/VRAM), disks, processes, power (Win32)
+   ├─ input.rs        ← control-command validation + mouse/keyboard/clipboard
+   ├─ screen.rs       ← screen capture (GDI) + downscale + JPEG
+   └─ terminal.rs     ← persistent PowerShell and CMD sessions (exec / poll / cancel + cancellation, timeout and output limits)
 
-server/               ← النسخة القديمة (Python + FastAPI) — مرجع بس
+server/               ← legacy version (Python + FastAPI) — reference only
 ├─ run_agent.bat
 ├─ requirements.txt
 ├─ pc_remote_agent/
 └─ tests/
 
 android/app/src/main/java/com/pcremote/app/
-├─ MainActivity.kt      ← الشاشات والتبويبات والاتصال + صفحة الطرفية + المودالات المخصّصة والإشعار Pill
-├─ ApiClient.kt         ← REST عبر OkHttp (بما فيها مسارات الطرفية)
-├─ RemoteSession.kt     ← WebSocket + فك ضغط إطارات JPEG وإعادة استخدام البافر
-├─ RemoteScreenView.kt  ← عرض الشاشة + الإيماءات (حواف دائرية وحالة انتظار خطية)
-├─ ProcessAdapter.kt    ← كروت العمليات (الاسم / PID / المستخدم / النسبة / الذاكرة + شارة الحماية)
-├─ Lang.kt              ← اختيار لغة التطبيق (حسب لغة الهاتف / عربي / إنجليزي) ولفّ الـ Context بيها
+├─ MainActivity.kt      ← screens, tabs, connection + terminal page + custom modals and pill toast
+├─ ApiClient.kt         ← REST via OkHttp (including terminal routes)
+├─ RemoteSession.kt     ← WebSocket + JPEG frame decoding with buffer reuse
+├─ RemoteScreenView.kt  ← screen view + gestures (rounded corners and linear loading state)
+├─ ProcessAdapter.kt    ← process cards (name / PID / user / usage / memory + protection badge)
+├─ Lang.kt              ← app language selection (system / Arabic / English) and Context wrapping
 ├─ Models.kt / Format.kt
 android/app/src/main/res/
-├─ values/colors.xml    ← ألوان Obsidian (Design Tokens)
-├─ values/strings.xml + values-ar/strings.xml ← 203 نص لكل لغة
-├─ font/                ← Cairo (4 أوزان) + JetBrains Mono (وزنين) — OFL
-├─ drawable/            ← 32 أيقونة خطية SVG + خلفيات الكروت والأزرار والأشرطة المتدرجة
+├─ values/colors.xml    ← Obsidian design tokens
+├─ values/styles.xml    ← shared styles
+├─ values/strings.xml + values-ar/strings.xml ← 203 strings per language
+├─ font/                ← Cairo (4 weights) + JetBrains Mono (2 weights) — OFL
+├─ drawable/            ← 32 line SVG icons + card/button/gradient-bar backgrounds
 └─ layout/              ← activity_main + view_dashboard/processes/disks/remote/terminal + items + dialog_{settings,language,confirm,keyboard}
 android/licenses/       ← OFL-Cairo.txt + OFL-JetBrainsMono.txt
 ```
 
-> تخطيط صفحة الطرفية في `android/app/src/main/res/layout/view_terminal.xml`، وباقي التبويبات في `view_dashboard.xml` / `view_processes.xml` / `view_disks.xml` / `view_remote.xml`، وكلها بتُحقن جوّه `activity_main.xml`، والمودالات المخصّصة في `dialog_settings.xml` / `dialog_language.xml` / `dialog_confirm.xml` / `dialog_keyboard.xml`. الاختيار بين PowerShell و CMD بيتحفظ في SharedPreferences بمفتاح `terminal_shell`. نصوص التطبيق كلها في `res/values/strings.xml` (إنجليزي — الافتراضي) و`res/values-ar/strings.xml` (عربي)، والتخطيطات بتشاور عليها بـ `@string/...`؛ ولغة التطبيق محفوظة في SharedPreferences بمفتاح `language_mode` (`system` / `ar` / `en`).
+> The Terminal page layout is `android/app/src/main/res/layout/view_terminal.xml`, the other tabs are in `view_dashboard.xml` / `view_processes.xml` / `view_disks.xml` / `view_remote.xml`, all injected into `activity_main.xml`, and the custom modals are in `dialog_settings.xml` / `dialog_language.xml` / `dialog_confirm.xml` / `dialog_keyboard.xml`. The PowerShell/CMD choice is saved in SharedPreferences under `terminal_shell`. All app strings live in `res/values/strings.xml` (English — default) and `res/values-ar/strings.xml` (Arabic), referenced from layouts via `@string/...`; the app language is stored in SharedPreferences under `language_mode` (`system` / `ar` / `en`).
 
-## 11) الوكيل لكمبيوتر تاني
+## 11) Agent for another PC
 
-انسخ `dist\PC-Remote-Agent.zip` للكمبيوتر التاني، فك ضغطه في أي فولدر، ودبل كليك على `run_agent.bat` — مش محتاج Python ولا إنترنت ولا تثبيت. أول تشغيل هيعمل PIN جديد ويحفظه (كـ hash) في `agent_config.json` جنب الـ exe. عايز نفس الـ PIN بتاع جهاز تاني؟ انسخ ملف `agent_config.json` بتاعه جنب الـ exe الجديد. الـ ZIP فيه `README.md` ده كمان.
+Copy `dist\PC-Remote-Agent.zip` to the other PC, extract it anywhere, and double-click `run_agent.bat` — no Python, internet or installation needed. First run generates a new PIN and saves it (as a hash) in `agent_config.json` next to the exe. Want the same PIN as another machine? Copy that machine's `agent_config.json` next to the new exe. The ZIP also contains this `README.md`.
