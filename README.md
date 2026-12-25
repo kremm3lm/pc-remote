@@ -1,43 +1,90 @@
-<div align="center">
+# PC Remote Agent
 
-# 🖥️ PC Remote
+Lightweight, zero-dependency remote PC monitoring and control system — a standalone **Rust** Windows agent paired with a native **Android** app (Kotlin / XML Views).
 
-**Control your Windows PC from your Android phone over local Wi-Fi — lightweight, native, and bilingual.**
-
-[![Version](https://img.shields.io/badge/version-1.1.0-22D3EE?style=flat-square)](https://github.com/kremm3lm/pc-remote)
-[![Agent](https://img.shields.io/badge/agent-Rust%20%E2%80%A2%20~1.35%20MB-10B981?style=flat-square&logo=rust&logoColor=white)](agent/)
-[![Android](https://img.shields.io/badge/Android-8.0%2B%20%E2%80%A2%20~456%20KB-3DDC84?style=flat-square&logo=android&logoColor=white)](android/)
-[![Languages](https://img.shields.io/badge/UI-English%20%7C%20%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A%D8%A9-F59E0B?style=flat-square)](#language-english--arabic)
-[![Platform](https://img.shields.io/badge/Windows-10%2F11%20(64--bit)-0078D6?style=flat-square&logo=windows&logoColor=white)](#requirements)
-
-</div>
-
-A fast, zero-bloat remote control suite pairing a **native Rust Windows agent** (`pc-remote-agent.exe`, ~1.35 MB — no Python, .NET, or runtime required) with a **lightweight Android app** (Kotlin + XML Views, ~456 KB APK including bundled **Cairo** and **JetBrains Mono** fonts).
+> Monitor CPU/GPU temperatures, manage processes, browse storage drives, stream your screen live over WebSocket, and run persistent PowerShell/CMD sessions from your phone over your local network.
 
 ---
 
-## ✨ Key Features
+## 📸 Screenshots
 
-- **Obsidian Dark UI:** Clean dark-navy interface (`#05070B` / `#131A26`) with cyan/emerald accents, gradient progress bars, custom SVG line icons, and zero system-dialog clutter.
-- **Bilingual (English & Arabic):** Both the app and the Windows agent auto-detect your device language and let you switch live with instant RTL/LTR mirroring.
-- **Native Agent GUI:** Lightweight Win32/GDI desktop window (no Electron or WebView) showing the pairing PIN, LAN addresses, live connection status, and real-time stream quality controls.
-- **Live Screen & Input:** JPEG screen streaming (~10 FPS default) over WebSocket with full touch-mouse gestures and keyboard shortcuts (including Arabic text input).
-- **Hardware & Temperature Monitor:** Real-time CPU, GPU, VRAM, RAM, uptime, battery, and hardware temperatures (AMD ADL GPU edge/hotspot + CPU thermal zones when exposed).
-- **Process & Disk Management:** Search, sort, and kill unprotected processes; inspect disk usage across all drives.
-- **Power Controls:** Shut down, restart, lock screen, or cancel a scheduled shutdown — all behind confirmation dialogs.
-- **Persistent Terminal:** Built-in **PowerShell** and **CMD** sessions with live streaming output, persistent working directory/variables, UTF-8 Arabic support, and a kill-tree **Stop** button.
+| Home | Processes | Disks | Remote | Terminal |
+|:---:|:---:|:---:|:---:|:---:|
+| <img src="docs/screenshots/home.jpg" width="180" alt="Home Dashboard" /> | <img src="docs/screenshots/processes.jpg" width="180" alt="Processes" /> | <img src="docs/screenshots/disks.jpg" width="180" alt="Disks" /> | <img src="docs/screenshots/remote.jpeg" width="180" alt="Remote Control" /> | <img src="docs/screenshots/terminal.jpg" width="180" alt="Terminal" /> |
+| System monitor, GPU/CPU temps & power | Search, sort & manage processes | Drive usage & capacity bars | Live screen stream & shortcuts | Persistent PowerShell & CMD |
 
 ---
 
-## 📋 Table of Contents
+## ✨ Features
 
-- [Requirements & Files](#requirements--files)
-- [Quick Start](#quick-start)
-- [Using the App](#using-the-app)
-- [Language (English & Arabic)](#language-english--arabic)
-- [Security](#security)
-- [CLI Options & Dry-Run Mode](#cli-options--dry-run-mode)
-- [Firewall & Connectivity](#firewall--connectivity)
-- [Troubleshooting](#troubleshooting)
-- [API Reference](#api-reference)
-- [Building from Source](#building-from-source
+### 🖥️ System Dashboard (Home)
+* Real-time device status, uptime, and active user info.
+* **CPU** usage, core/thread count, and clock speed.
+* **GPU** usage, VRAM usage, core temperature, and hotspot temperature.
+* **Memory (RAM)** usage and total capacity.
+* Quick **Power actions** (Shut down, Restart, Lock screen, Cancel scheduled action) with confirmation prompts.
+
+### ⚙️ Process Manager
+* Search processes by name or PID.
+* Sort by **Top CPU**, **Top RAM**, or **Name**.
+* One-tap **Kill** action with protection for critical/self processes (`pc-remote-agent.exe`).
+
+### 💾 Storage & Disks
+* Overview of all connected drives with total, used, and free space.
+* Visual capacity bars highlighting high disk usage.
+
+### 📱 Live Remote Control
+* Real-time screen streaming via **WebSocket** (`1280×720 • JPEG`, ~10 FPS).
+* Touch gestures: Tap (left click), Long press (right click), Double-tap (open), Two fingers (scroll).
+* Send text directly from phone to PC.
+* **Quick keys** (`Keyboard`, `Right click`, `Double click`, `Esc`, `Enter`) and **Shortcuts** (`Alt+Tab`, `Win+D`, `Ctrl+C`, `Ctrl+V`, `Ctrl+Z`).
+
+### 💻 Persistent Remote Terminal
+* Switch seamlessly between **PowerShell** and **CMD**.
+* Persistent sessions keep your working directory and variables between commands.
+* Built-in safety limits: `8000` chars input, `120s` timeout per command, `200 KB` output cap.
+
+---
+
+## 🏗️ Architecture
+
+| Component | Stack | Highlights |
+|---|---|---|
+| **Windows Agent** | Rust (Win32 / GDI GUI + CLI) | Single ~1.3 MB executable, no runtime dependencies, SHA-256 PIN/token auth |
+| **Android App** | Kotlin + Raw XML Views | ~235 KB APK (Android 8+), no Compose/AndroidX bloat, dark **Obsidian** UI with Arabic (RTL) & English (LTR) support |
+
+---
+
+## 🚀 Quick Start
+
+### 1. Run the Windows Agent
+1. Launch `pc-remote-agent.exe` on your Windows 10/11 PC.
+2. Note the **Pairing PIN** and local IP address shown in the agent window.
+3. Make sure your phone and PC are on the same local network (or accessible via LAN).
+
+### 2. Connect from the Android App
+1. Install and open the **PC Remote** APK on your Android 8+ device.
+2. Enter your PC's IP address and the Pairing PIN.
+3. Once connected, you can monitor stats, control the screen, and open a remote terminal immediately.
+
+---
+
+## 🔐 Security
+* **SHA-256 PIN/Token authentication** between the mobile client and Windows agent.
+* Process kill protection prevents accidentally terminating the remote agent itself.
+* Always keep pairing PINs and local IPs private if exposing screenshots or logs publicly.
+
+---
+
+## 📁 Project Structure
+
+```text
+├── agent/                  # Rust Windows agent (Win32/GDI GUI + CLI + WebSocket server)
+├── android/                # Native Kotlin + XML Views Android app
+└── docs/
+    └── screenshots/
+        ├── home.jpg
+        ├── processes.jpg
+        ├── disks.jpg
+        ├── remote.jpeg
+        └── terminal.jpg
