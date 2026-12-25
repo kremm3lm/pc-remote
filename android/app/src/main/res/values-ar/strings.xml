@@ -92,6 +92,10 @@
     <string name="dash_gpu_vram">الذاكرة %1$s من %2$s</string>
     <string name="dash_gpu_vram_total">الذاكرة %1$s</string>
     <string name="dash_gpu_vram_used">المستخدم من الذاكرة %1$s</string>
+    <string name="dash_temp_value">%1$s°C</string>
+    <string name="dash_cpu_temp_desc">حرارة المعالج %1$s°C</string>
+    <string name="dash_gpu_temp_desc">حرارة كارت الشاشة %1$s°C</string>
+    <string name="dash_hotspot">النقطة الساخنة %1$s°C</string>
 
     <string name="battery_plugged">%1$s • موصول بالكهرباء</string>
 

@@ -15,6 +15,7 @@ mod screen;
 mod security;
 mod server;
 mod system_ops;
+mod temps;
 mod terminal;
 
 use std::net::SocketAddr;

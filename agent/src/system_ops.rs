@@ -333,10 +333,8 @@ fn gpu_memory_total() -> Option<u64> {
     best
 }
 
-/// Sums a wildcard PDH counter. When `group_by_engine` is set, values are
-/// summed per GPU engine type (3d, copy, video decode...) and the busiest
-/// engine is returned, which mirrors how Task Manager reports GPU usage.
-unsafe fn pdh_array_sum(counter: PDH_HCOUNTER, group_by_engine: bool) -> Option<f64> {
+/// Formatted values of every instance of a wildcard PDH counter.
+unsafe fn pdh_array_entries(counter: PDH_HCOUNTER) -> Option<Vec<(String, f64)>> {
     const PDH_MORE_DATA: u32 = 0x8000_07D2;
     let mut size = 0u32;
     let mut count = 0u32;
@@ -377,21 +375,36 @@ unsafe fn pdh_array_sum(counter: PDH_HCOUNTER, group_by_engine: bool) -> Option<
         buffer.as_ptr() as *const PDH_FMT_COUNTERVALUE_ITEM_W,
         count as usize,
     );
+    let mut entries = Vec::with_capacity(items.len());
+    for item in items {
+        if item.FmtValue.CStatus != 0 {
+            continue;
+        }
+        let value = item.FmtValue.Anonymous.doubleValue;
+        if !value.is_finite() {
+            continue;
+        }
+        let name = if item.szName.is_null() {
+            String::new()
+        } else {
+            item.szName.to_string().unwrap_or_default()
+        };
+        entries.push((name, value));
+    }
+    Some(entries)
+}
+
+/// Sums a wildcard PDH counter. When `group_by_engine` is set, values are
+/// summed per GPU engine type (3d, copy, video decode...) and the busiest
+/// engine is returned, which mirrors how Task Manager reports GPU usage.
+unsafe fn pdh_array_sum(counter: PDH_HCOUNTER, group_by_engine: bool) -> Option<f64> {
+    let entries = pdh_array_entries(counter)?;
     if group_by_engine {
         let mut per_engine: HashMap<String, f64> = HashMap::new();
-        for item in items {
-            if item.FmtValue.CStatus != 0 {
+        for (name, value) in entries {
+            if value <= 0.0 {
                 continue;
             }
-            let value = item.FmtValue.Anonymous.doubleValue;
-            if !value.is_finite() || value <= 0.0 {
-                continue;
-            }
-            let name = if item.szName.is_null() {
-                String::new()
-            } else {
-                item.szName.to_string().unwrap_or_default()
-            };
             let engine = name
                 .rsplit("engtype_")
                 .next()
@@ -406,16 +419,64 @@ unsafe fn pdh_array_sum(counter: PDH_HCOUNTER, group_by_engine: bool) -> Option<
         });
     }
     let mut sum = 0.0;
-    for item in items {
-        if item.FmtValue.CStatus != 0 {
-            continue;
-        }
-        let value = item.FmtValue.Anonymous.doubleValue;
-        if value.is_finite() && value > 0.0 {
+    for (_, value) in entries {
+        if value > 0.0 {
             sum += value;
         }
     }
     Some(sum)
+}
+
+/// CPU temperature reported by firmware thermal zones through PDH, available
+/// without elevation on many laptops. Some desktops expose no thermal zones at
+/// all, in which case this returns None. `High Precision Temperature` is in
+/// tenths of Kelvin; `Temperature` is in Kelvin.
+unsafe fn pdh_thermal_temp() -> Option<f64> {
+    const KELVIN_OFFSET: f64 = 273.15;
+    let mut query = PDH_HQUERY::default();
+    if PdhOpenQueryW(PCWSTR::null(), 0, &mut query) != 0 {
+        return None;
+    }
+    let mut high_precision = PDH_HCOUNTER::default();
+    let mut basic = PDH_HCOUNTER::default();
+    let hp_path = wide("\\Thermal Zone Information(*)\\High Precision Temperature");
+    let basic_path = wide("\\Thermal Zone Information(*)\\Temperature");
+    let hp_ok = PdhAddEnglishCounterW(query, PCWSTR(hp_path.as_ptr()), 0, &mut high_precision) == 0;
+    let basic_ok = PdhAddEnglishCounterW(query, PCWSTR(basic_path.as_ptr()), 0, &mut basic) == 0;
+    let mut temp: Option<f64> = None;
+    if hp_ok || basic_ok {
+        let mut collected = PdhCollectQueryData(query) == 0;
+        if collected {
+            std::thread::sleep(Duration::from_millis(100));
+            collected = PdhCollectQueryData(query) == 0;
+        }
+        if collected {
+            let hottest = |entries: Vec<(String, f64)>, tenths: bool| -> Option<f64> {
+                entries
+                    .into_iter()
+                    .filter(|(name, _)| !name.eq_ignore_ascii_case("_Total"))
+                    .map(|(_, value)| {
+                        if tenths {
+                            value / 10.0 - KELVIN_OFFSET
+                        } else {
+                            value - KELVIN_OFFSET
+                        }
+                    })
+                    .filter(|celsius| celsius.is_finite() && (0.0..=145.0).contains(celsius))
+                    .fold(None, |best: Option<f64>, celsius| {
+                        Some(best.map_or(celsius, |current| current.max(celsius)))
+                    })
+            };
+            if hp_ok {
+                temp = pdh_array_entries(high_precision).and_then(|entries| hottest(entries, true));
+            }
+            if temp.is_none() && basic_ok {
+                temp = pdh_array_entries(basic).and_then(|entries| hottest(entries, false));
+            }
+        }
+    }
+    let _ = PdhCloseQuery(query);
+    temp.map(round1)
 }
 
 struct GpuStats {
@@ -668,6 +729,8 @@ pub fn get_system_info() -> Value {
     let (battery_percent, battery_plugged) = battery_info();
     let (os_name, os_version) = os_info();
     let gpu = gpu_stats();
+    let temps = crate::temps::read_temps();
+    let cpu_temp = temps.cpu.or_else(|| unsafe { pdh_thermal_temp() });
 
     json!({
         "hostname": hostname(),
@@ -683,6 +746,9 @@ pub fn get_system_info() -> Value {
         "gpu_percent": gpu.percent,
         "gpu_memory_used": gpu.memory_used,
         "gpu_memory_total": gpu.memory_total,
+        "cpu_temp_c": cpu_temp,
+        "gpu_temp_c": temps.gpu,
+        "gpu_hotspot_c": temps.gpu_hotspot,
         "memory_total": total,
         "memory_used": used,
         "memory_available": available,
@@ -1384,6 +1450,16 @@ mod tests {
         }
         if !info["gpu_name"].is_null() {
             assert!(!info["gpu_name"].as_str().unwrap().trim().is_empty());
+        }
+        // Temperatures are optional (no sensor / no driver / no thermal zones).
+        for key in ["cpu_temp_c", "gpu_temp_c", "gpu_hotspot_c"] {
+            match info[key].as_f64() {
+                Some(temp) => assert!(
+                    (0.0..=145.0).contains(&temp),
+                    "{key} out of range: {temp}"
+                ),
+                None => assert!(info[key].is_null(), "{key} must be a number or null"),
+            }
         }
     }
 

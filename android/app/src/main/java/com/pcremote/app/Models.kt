@@ -29,7 +29,11 @@ data class SystemInfo(
     val gpuName: String? = null,
     val gpuPercent: Double? = null,
     val gpuMemoryUsed: Long? = null,
-    val gpuMemoryTotal: Long? = null
+    val gpuMemoryTotal: Long? = null,
+    // Optional temperatures in degrees Celsius (agent 1.0.0+); null = unavailable.
+    val cpuTempC: Double? = null,
+    val gpuTempC: Double? = null,
+    val gpuHotspotC: Double? = null
 )
 
 data class DiskInfo(
@@ -113,7 +117,10 @@ object Models {
         gpuName = optText(o, "gpu_name"),
         gpuPercent = optNumber(o, "gpu_percent"),
         gpuMemoryUsed = optLong(o, "gpu_memory_used"),
-        gpuMemoryTotal = optLong(o, "gpu_memory_total")
+        gpuMemoryTotal = optLong(o, "gpu_memory_total"),
+        cpuTempC = optNumber(o, "cpu_temp_c"),
+        gpuTempC = optNumber(o, "gpu_temp_c"),
+        gpuHotspotC = optNumber(o, "gpu_hotspot_c")
     )
 
     private fun optText(o: JSONObject, key: String): String? {

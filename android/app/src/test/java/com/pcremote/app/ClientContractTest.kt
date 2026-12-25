@@ -49,6 +49,9 @@ class ClientContractTest {
         assertEquals("1 d 2 h", Fmt.uptime(86400 + 2 * 3600 + 5, uptimeEn[0], uptimeEn[1], uptimeEn[2], uptimeEn[3]))
         assertEquals("42.5%", Fmt.percent(42.5, 1))
         assertEquals("7%", Fmt.percent(7.0, 0))
+        assertEquals("40", Fmt.temperature(40.0))
+        assertEquals("35", Fmt.temperature(34.96))
+        assertEquals("41.5", Fmt.temperature(41.5))
     }
 
     @Test
@@ -159,6 +162,9 @@ class ClientContractTest {
         assertNull(system.gpuPercent)
         assertNull(system.gpuMemoryUsed)
         assertNull(system.gpuMemoryTotal)
+        assertNull(system.cpuTempC)
+        assertNull(system.gpuTempC)
+        assertNull(system.gpuHotspotC)
 
         val tower = Models.parseSystem(
             JSONObject(
@@ -166,6 +172,7 @@ class ClientContractTest {
                     """"cpu_percent":9.5,"cpu_count":12,"cpu_physical":6,"cpu_freq_mhz":3593.0,""" +
                     """"cpu_name":"AMD Ryzen 5 5500","gpu_name":"AMD Radeon RX 6800","gpu_percent":8.7,""" +
                     """"gpu_memory_used":1445576704,"gpu_memory_total":17163091968,""" +
+                    """"cpu_temp_c":null,"gpu_temp_c":40.0,"gpu_hotspot_c":43.0,""" +
                     """"memory_total":25653329920,"memory_used":14540328842,"memory_available":11113001078,""" +
                     """"memory_percent":56.7,"uptime_seconds":100,"battery_percent":null,"battery_plugged":null}"""
             )
@@ -175,13 +182,24 @@ class ClientContractTest {
         assertEquals(8.7, tower.gpuPercent!!, 0.001)
         assertEquals(1445576704L, tower.gpuMemoryUsed)
         assertEquals(17163091968L, tower.gpuMemoryTotal)
+        assertNull(tower.cpuTempC)
+        assertEquals(40.0, tower.gpuTempC!!, 0.001)
+        assertEquals(43.0, tower.gpuHotspotC!!, 0.001)
         assertNull(tower.batteryPercent)
+
+        val hot = Models.parseSystem(
+            JSONObject("""{"cpu_temp_c":41.5,"gpu_temp_c":72.0,"gpu_hotspot_c":88.5}""")
+        )
+        assertEquals(41.5, hot.cpuTempC!!, 0.001)
+        assertEquals(72.0, hot.gpuTempC!!, 0.001)
+        assertEquals(88.5, hot.gpuHotspotC!!, 0.001)
 
         // Explicit nulls and blank strings are treated as "not reported".
         val blank = Models.parseSystem(
             JSONObject(
                 """{"hostname":"B","cpu_name":"  ","gpu_name":null,"gpu_percent":null,""" +
-                    """"gpu_memory_used":null,"gpu_memory_total":null}"""
+                    """"gpu_memory_used":null,"gpu_memory_total":null,"cpu_temp_c":null,""" +
+                    """"gpu_temp_c":null,"gpu_hotspot_c":null}"""
             )
         )
         assertNull(blank.cpuName)
@@ -189,6 +207,9 @@ class ClientContractTest {
         assertNull(blank.gpuPercent)
         assertNull(blank.gpuMemoryUsed)
         assertNull(blank.gpuMemoryTotal)
+        assertNull(blank.cpuTempC)
+        assertNull(blank.gpuTempC)
+        assertNull(blank.gpuHotspotC)
 
         val laptop = Models.parseSystem(
             JSONObject("""{"hostname":"L","battery_percent":88,"battery_plugged":true}""")

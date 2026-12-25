@@ -2,8 +2,10 @@ package com.pcremote.app
 
 import android.content.res.Resources
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.pow
+import kotlin.math.round
 
 object Fmt {
     fun bytes(value: Long, decimals: Int = 1): String {
@@ -46,4 +48,8 @@ object Fmt {
 
     fun number(value: Double, decimals: Int = 1): String =
         String.format(Locale.US, "%.${decimals}f", value)
+
+    /** Temperature without its unit: whole degrees when close, else one decimal. */
+    fun temperature(celsius: Double): String =
+        if (abs(celsius - round(celsius)) < 0.05) number(celsius, 0) else number(celsius, 1)
 }

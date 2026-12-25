@@ -166,11 +166,17 @@ class MainActivity : Activity() {
     private lateinit var dashCpu: TextView
     private lateinit var dashCpuBar: ProgressBar
     private lateinit var dashCpuSub: TextView
+    private lateinit var dashCpuTempChip: View
+    private lateinit var dashCpuTempIcon: ImageView
+    private lateinit var dashCpuTemp: TextView
     private lateinit var dashGpuCard: View
     private lateinit var dashGpuName: TextView
     private lateinit var dashGpu: TextView
     private lateinit var dashGpuBar: ProgressBar
     private lateinit var dashGpuSub: TextView
+    private lateinit var dashGpuTempChip: View
+    private lateinit var dashGpuTempIcon: ImageView
+    private lateinit var dashGpuTemp: TextView
     private lateinit var dashRam: TextView
     private lateinit var dashRamBar: ProgressBar
     private lateinit var dashRamSub: TextView
@@ -389,11 +395,17 @@ class MainActivity : Activity() {
         dashCpu = findViewById(R.id.dashCpu)
         dashCpuBar = findViewById(R.id.dashCpuBar)
         dashCpuSub = findViewById(R.id.dashCpuSub)
+        dashCpuTempChip = findViewById(R.id.dashCpuTempChip)
+        dashCpuTempIcon = findViewById(R.id.dashCpuTempIcon)
+        dashCpuTemp = findViewById(R.id.dashCpuTemp)
         dashGpuCard = findViewById(R.id.dashGpuCard)
         dashGpuName = findViewById(R.id.dashGpuName)
         dashGpu = findViewById(R.id.dashGpu)
         dashGpuBar = findViewById(R.id.dashGpuBar)
         dashGpuSub = findViewById(R.id.dashGpuSub)
+        dashGpuTempChip = findViewById(R.id.dashGpuTempChip)
+        dashGpuTempIcon = findViewById(R.id.dashGpuTempIcon)
+        dashGpuTemp = findViewById(R.id.dashGpuTemp)
         dashRam = findViewById(R.id.dashRam)
         dashRamBar = findViewById(R.id.dashRamBar)
         dashRamSub = findViewById(R.id.dashRamSub)
@@ -1065,11 +1077,15 @@ class MainActivity : Activity() {
         dashCpu.text = "—"
         dashCpuSub.text = "—"
         dashCpuBar.progress = 0
+        dashCpuTempChip.visibility = View.GONE
+        dashCpuTemp.text = ""
         dashGpuCard.visibility = View.GONE
         dashGpuName.text = "—"
         dashGpu.text = "—"
         dashGpuSub.text = "—"
         dashGpuBar.progress = 0
+        dashGpuTempChip.visibility = View.GONE
+        dashGpuTemp.text = ""
         dashRam.text = "—"
         dashRamSub.text = "—"
         dashRamBar.progress = 0
@@ -1148,10 +1164,15 @@ class MainActivity : Activity() {
         val freq = info.cpuFreqMhz?.takeIf { it > 0 }?.let { " • ${Fmt.number(it / 1000.0, 2)} GHz" }.orEmpty()
         val cores = if (info.cpuPhysical > 0) info.cpuPhysical else info.cpuCount
         dashCpuSub.text = getString(R.string.dash_cores, cores, info.cpuCount, freq)
+        updateTempChip(
+            dashCpuTempChip, dashCpuTempIcon, dashCpuTemp,
+            info.cpuTempC, R.string.dash_cpu_temp_desc, sky = false
+        )
 
         val gpuName = info.gpuName
         val gpuPercent = info.gpuPercent
-        if (gpuName == null && gpuPercent == null) {
+        val gpuTemp = info.gpuTempC
+        if (gpuName == null && gpuPercent == null && gpuTemp == null) {
             dashGpuCard.visibility = View.GONE
         } else {
             dashGpuCard.visibility = View.VISIBLE
@@ -1165,14 +1186,22 @@ class MainActivity : Activity() {
                 dashGpuBar.progressDrawable = getDrawable(levelProgress(gpuPercent, emeraldBase = false))
                 dashGpuBar.progress = gpuPercent.roundToInt().coerceIn(0, 100)
             }
+            updateTempChip(
+                dashGpuTempChip, dashGpuTempIcon, dashGpuTemp,
+                gpuTemp, R.string.dash_gpu_temp_desc, sky = true
+            )
             val vramUsed = info.gpuMemoryUsed
             val vramTotal = info.gpuMemoryTotal
-            dashGpuSub.text = when {
+            val vramText = when {
                 vramTotal != null && vramTotal > 0 ->
                     getString(R.string.dash_gpu_vram, Fmt.bytes(vramUsed ?: 0L), Fmt.bytes(vramTotal))
                 vramUsed != null -> getString(R.string.dash_gpu_vram_used, Fmt.bytes(vramUsed))
-                else -> "—"
+                else -> null
             }
+            val hotspot = info.gpuHotspotC?.let {
+                getString(R.string.dash_hotspot, Fmt.temperature(it))
+            }
+            dashGpuSub.text = listOfNotNull(vramText, hotspot).joinToString(" • ").ifEmpty { "—" }
         }
 
         dashRam.text = Fmt.percent(info.memoryPercent, 1)
@@ -1192,6 +1221,41 @@ class MainActivity : Activity() {
         percent >= 65.0 -> R.drawable.progress_amber
         emeraldBase -> R.drawable.progress_emerald
         else -> R.drawable.progress_cyan
+    }
+
+    /** Shows a temperature pill; hidden when the agent reports no sensor. */
+    private fun updateTempChip(
+        container: View,
+        icon: ImageView,
+        label: TextView,
+        tempC: Double?,
+        descRes: Int,
+        sky: Boolean
+    ) {
+        if (tempC == null) {
+            container.visibility = View.GONE
+            return
+        }
+        val colorRes = when {
+            tempC >= 85.0 -> R.color.danger
+            tempC >= 70.0 -> R.color.warning
+            sky -> R.color.cyan
+            else -> R.color.emerald_bright
+        }
+        val background = when {
+            tempC >= 85.0 -> R.drawable.bg_chip_danger
+            tempC >= 70.0 -> R.drawable.bg_chip_warning
+            sky -> R.drawable.bg_chip_sky
+            else -> R.drawable.bg_chip_emerald
+        }
+        val formatted = Fmt.temperature(tempC)
+        val color = getColor(colorRes)
+        label.text = getString(R.string.dash_temp_value, formatted)
+        label.contentDescription = getString(descRes, formatted)
+        label.setTextColor(color)
+        icon.imageTintList = ColorStateList.valueOf(color)
+        container.setBackgroundResource(background)
+        container.visibility = View.VISIBLE
     }
 
     // ================================================================= POWER ===
