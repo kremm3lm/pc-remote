@@ -10,7 +10,7 @@ Lightweight, zero-dependency remote PC monitoring and control system — a stand
 
 | Home | Processes | Disks | Remote | Terminal |
 |:---:|:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/home.jpg" width="180" alt="Home Dashboard" /> | <img src="docs/screenshots/processes.jpg" width="180" alt="Processes" /> | <img src="docs/screenshots/disks.jpg" width="180" alt="Disks" /> | <img src="docs/screenshots/remote.jpeg" width="180" alt="Remote Control" /> | <img src="docs/screenshots/terminal.jpg" width="180" alt="Terminal" /> |
+| <img src="home.jpg" width="180" alt="Home Dashboard" /> | <img src="processes.jpg" width="180" alt="Processes" /> | <img src="disks.jpg" width="180" alt="Disks" /> | <img src="remote.jpeg" width="180" alt="Remote Control" /> | <img src="terminal.jpg" width="180" alt="Terminal" /> |
 | System monitor, GPU/CPU temps & power | Search, sort & manage processes | Drive usage & capacity bars | Live screen stream & shortcuts | Persistent PowerShell & CMD |
 
 ---
