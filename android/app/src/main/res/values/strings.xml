@@ -1,0 +1,253 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- English (default) strings -->
+<resources>
+    <string name="app_name">PC Remote</string>
+
+    <string name="status_offline">Offline</string>
+    <string name="status_online">Online</string>
+
+    <string name="connecting">Connecting...</string>
+
+    <string name="cancel">Cancel</string>
+
+    <string name="back">Back</string>
+
+    <string name="close">Close</string>
+
+    <string name="send">Send</string>
+
+    <string name="stop">Stop</string>
+
+    <string name="stopping">Stopping…</string>
+
+    <string name="session_expired">Session expired. Sign in again with your PIN.</string>
+
+    <string name="error_agent_rejected">The agent rejected the request (%1$d): %2$s</string>
+
+    <string name="default_host">This PC</string>
+
+    <!-- Login -->
+    <string name="login_tagline">Your PC in your pocket</string>
+    <string name="login_title">Connect to your PC</string>
+    <string name="login_url_label">Agent address</string>
+    <string name="login_pin_label">Pairing code (PIN)</string>
+    <string name="login_connect">Connect</string>
+    <string name="login_help">Start the agent on your PC with run_agent.bat — the address and PIN appear in the agent window. Your phone and PC must be on the same Wi-Fi network.</string>
+    <string name="login_invalid_url">Enter a valid address, e.g. 192.168.1.10 or http://192.168.1.10:8765</string>
+    <string name="login_invalid_pin">The pairing code must be 4 to 12 digits.</string>
+    <string name="login_err_bad_pin">Wrong PIN. Check the code shown in the agent window.</string>
+    <string name="login_err_not_found">No PC Remote agent found at that address. Check the IP and port.</string>
+    <string name="login_err_rate_limited">Too many wrong attempts. Wait 30 seconds and try again.</string>
+    <string name="login_err_unreachable">Could not reach the PC. Make sure the agent is running, the phone and PC are on the same network, and the address is correct.</string>
+    <string name="login_show_pin">Show PIN</string>
+    <string name="login_hide_pin">Hide PIN</string>
+    <string name="login_remember">Remember this PC</string>
+    <string name="login_footer_security">PIN hashed with SHA-256 • locked for 30 seconds after 5 wrong attempts</string>
+    <string name="login_footer_meta">Rust Agent • Android 8+ • ~460 KB APK</string>
+    <string name="login_version_badge">v1.1.0</string>
+
+    <string name="settings_title">Settings</string>
+    <string name="settings_connected">Connected to: %1$s
+%2$s
+
+If you change the connection you will need to enter the PIN again.</string>
+    <string name="settings_change_connection">Change connection (clear session)</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_host_label">Device</string>
+    <string name="settings_address_label">Current address</string>
+    <string name="settings_version_label">App version</string>
+    <string name="settings_version_format">v%1$s</string>
+
+    <string name="language_title">App language</string>
+
+    <string name="lang_system">System default</string>
+    <string name="lang_arabic">العربية</string>
+    <string name="lang_english">English</string>
+
+    <string name="tab_home">Home</string>
+    <string name="tab_processes">Processes</string>
+    <string name="tab_disks">Disks</string>
+    <string name="tab_remote">Remote</string>
+    <string name="tab_terminal">Terminal</string>
+
+    <!-- Dashboard -->
+    <string name="dash_welcome">Welcome</string>
+    <string name="dash_uptime">Uptime</string>
+    <string name="dash_battery">Battery</string>
+    <string name="dash_user">User</string>
+    <string name="dash_cpu">CPU</string>
+    <string name="dash_memory">Memory</string>
+    <string name="dash_gpu">GPU</string>
+    <string name="dash_power_title">Power buttons</string>
+    <string name="dash_power_hint">Pick an action — we will ask for confirmation first.</string>
+
+    <string name="power_shutdown">Shut down</string>
+    <string name="power_restart">Restart</string>
+    <string name="power_lock">Lock screen</string>
+    <string name="power_cancel">Cancel scheduled</string>
+
+    <string name="dash_note">Closing processes from the app ends them immediately without saving, so save your work first.</string>
+    <string name="dash_cores">%1$d cores • %2$d threads%3$s</string>
+    <string name="dash_ram_usage">%1$s of %2$s</string>
+    <string name="dash_gpu_vram">VRAM %1$s of %2$s</string>
+    <string name="dash_gpu_vram_total">VRAM %1$s</string>
+    <string name="dash_gpu_vram_used">VRAM used %1$s</string>
+
+    <string name="battery_plugged">%1$s • plugged in</string>
+
+    <string name="uptime_day_hour">%1$d d %2$d h</string>
+    <string name="uptime_hour_min">%1$d h %2$d min</string>
+    <string name="uptime_minutes">%1$d min</string>
+    <string name="uptime_under_minute">less than a minute</string>
+
+    <string name="power_shutdown_title">Shut down the PC?</string>
+    <string name="power_shutdown_msg">The PC will shut down in two seconds. Make sure all important work is saved first.</string>
+    <string name="power_shutdown_confirm">Shut down</string>
+    <string name="power_restart_title">Restart the PC?</string>
+    <string name="power_restart_msg">The PC will restart in two seconds. Save your work first.</string>
+    <string name="power_restart_confirm">Restart</string>
+    <string name="power_lock_title">Lock the PC screen?</string>
+    <string name="power_lock_msg">The screen will lock immediately and you will need the Windows password to unlock it.</string>
+    <string name="power_lock_confirm">Lock screen</string>
+    <string name="power_cancel_title">Cancel the scheduled shutdown?</string>
+    <string name="power_cancel_msg">Any scheduled shutdown or restart will be cancelled.</string>
+    <string name="power_cancel_confirm">Cancel shutdown</string>
+    <string name="power_dry_run">Dry-run mode — the action was only simulated.</string>
+    <string name="power_shutting_down">Shutting down the PC...</string>
+    <string name="power_restarting">Restarting the PC...</string>
+    <string name="power_locked">PC screen locked.</string>
+    <string name="power_cancelled">Scheduled shutdown cancelled.</string>
+    <string name="power_err_unreachable">Could not reach the PC.</string>
+    <string name="power_err_none_scheduled">No shutdown is scheduled right now.</string>
+    <string name="power_err_failed">Could not run the action: %1$s</string>
+
+    <!-- Processes -->
+    <string name="proc_search_hint">Search by process name or PID</string>
+    <string name="proc_sort_label">Sort:</string>
+    <string name="proc_sort_cpu">Top CPU</string>
+    <string name="proc_sort_memory">Top RAM</string>
+    <string name="proc_sort_name">Name</string>
+    <string name="proc_empty">No processes to show</string>
+    <string name="proc_kill">Kill</string>
+    <string name="proc_protected">Protected process</string>
+    <string name="proc_protected_chip">Protected</string>
+    <string name="proc_kill_desc">Kill %1$s</string>
+    <string name="proc_meta">PID %1$d • %2$s • CPU %3$s • %4$s</string>
+    <string name="proc_count_filtered">%1$d of %2$d</string>
+    <string name="proc_count_total">%1$d processes</string>
+    <string name="proc_empty_search">No results for “%1$s”</string>
+    <string name="proc_load_failed">Could not load processes. Retrying automatically...</string>
+    <string name="proc_protected_toast">This process is protected and cannot be killed.</string>
+    <string name="proc_kill_title">Kill %1$s?</string>
+    <string name="proc_kill_msg">The program will close immediately without saving. Unsaved work will be lost.</string>
+    <string name="proc_kill_confirm">Kill process</string>
+    <string name="proc_killed">Killed %1$s</string>
+    <string name="proc_err_self">This is the agent itself running on the PC — it cannot be closed from here.</string>
+    <string name="proc_err_access">Windows refused to close the process. Run the agent as administrator and try again.</string>
+    <string name="proc_err_protected">This process is protected and cannot be killed.</string>
+    <string name="proc_err_gone">The process has already exited or does not exist.</string>
+    <string name="proc_err_failed">Could not close the process: %1$s</string>
+
+    <!-- Disks -->
+    <string name="disks_title">Storage drives</string>
+    <string name="disks_title_count">Storage drives (%1$d)</string>
+    <string name="disks_loading">Loading disk information...</string>
+    <string name="disks_empty">No disks to show</string>
+
+    <string name="disk_used_placeholder">Used: —</string>
+    <string name="disk_free_placeholder">Free: —</string>
+
+    <string name="disks_load_failed">Could not load disk information.</string>
+    <string name="disks_unreachable">Cannot reach disk information. Retrying automatically...</string>
+    <string name="disks_none">No disks available.</string>
+
+    <string name="disk_fallback">Disk</string>
+    <string name="disk_removable">" • Removable"</string>
+    <string name="disk_removable_chip">Removable</string>
+    <string name="disk_local">Local disk (%1$s)</string>
+    <string name="disk_removable_title">Removable drive (%1$s)</string>
+    <string name="disk_label_used">Used</string>
+    <string name="disk_label_free">Free</string>
+    <string name="disk_label_total">Total</string>
+    <string name="disk_used">Used: %1$s</string>
+    <string name="disk_free_of">Free: %1$s of %2$s</string>
+
+    <string name="disks_summary">Total %1$s • Used %2$s • Free %3$s</string>
+
+    <!-- Remote control -->
+    <string name="remote_title">Remote control</string>
+    <string name="remote_reconnect">Reconnect</string>
+    <string name="remote_screen_desc">PC screen</string>
+    <string name="remote_gesture_hint">Tap: left • Long press: right • Double-tap: open • Two fingers: scroll</string>
+    <string name="remote_keyboard">Keyboard</string>
+    <string name="remote_right_click">Right click</string>
+    <string name="remote_double_click">Double click</string>
+    <string name="remote_quick_keys">Quick keys</string>
+    <string name="remote_shortcuts">Shortcuts</string>
+    <string name="remote_note">Note: the stream shows the primary display only. If the screen is black or missing, make sure the PC is not locked and the agent is still running.</string>
+    <string name="remote_waiting">Waiting for the screen stream...</string>
+    <string name="remote_connecting">Connecting to the screen stream...</string>
+    <string name="remote_streaming">WebSocket • ~10 FPS</string>
+    <string name="remote_connected_dims">WebSocket • ~10 FPS</string>
+    <string name="remote_frame_info">%1$s • JPEG</string>
+    <string name="remote_lost">Stream lost — retrying...</string>
+    <string name="remote_not_ready">The screen stream is still connecting... wait a second and try again.</string>
+    <string name="remote_text_hint">Type text to send to the PC...</string>
+    <string name="remote_send_text">Send text</string>
+
+    <string name="kb_dialog_title">Send text to the PC</string>
+    <string name="kb_dialog_desc">Type text and it will be pasted into the active place on the PC (Arabic and English supported).</string>
+    <string name="kb_dialog_hint">Type here...</string>
+
+    <!-- Terminal -->
+    <string name="term_clear">Clear</string>
+    <string name="term_ready">Ready</string>
+    <string name="term_input_hint">Type a command…</string>
+    <string name="term_ready_shell">Ready • %1$s</string>
+    <string name="term_saved">Saved: %1$s</string>
+    <string name="term_footer">Limits: 8000 chars • 120 seconds • 200 KB output</string>
+    <string name="term_welcome_1">"— Type a PowerShell or CMD command and press Send.
+"</string>
+    <string name="term_welcome_2">"— The session is persistent: variables and the working folder are kept between commands.
+"</string>
+    <string name="term_welcome_3">"— Limits: 120 seconds per command and 200 KB of output.
+"</string>
+    <string name="term_busy">A command is already running — wait for it to finish or press Stop.</string>
+    <string name="term_busy_shell">A command is running — wait for it to finish or press Stop first.</string>
+    <string name="term_clear_busy">Wait for the command to finish or stop it before clearing.</string>
+    <string name="term_switched">"— Switched to %1$s —
+"</string>
+    <string name="term_enter_command">Type a command first.</string>
+    <string name="term_too_long">The command is too long (limit 8000 characters).</string>
+    <string name="term_sending">Sending command…</string>
+    <string name="term_dry_run">"[dry-run] %1$s\n"</string>
+    <string name="term_dry_run_default">The command was not run on the PC.</string>
+    <string name="term_dry_run_status">Dry-run — command not executed</string>
+    <string name="term_running">Running…</string>
+    <string name="term_sent">Sent</string>
+    <string name="term_other_running">"[i] Another command is already running on %1$s — showing its output. Press Stop to cancel it.\n"</string>
+    <string name="term_other_running_status">A command is already running…</string>
+    <string name="term_send_failed">"[x] Could not send the command: %1$s\n"</string>
+    <string name="term_send_failed_status">Could not send the command</string>
+    <string name="term_stopping_status">Stopping the command…</string>
+    <string name="term_cancel_failed">Could not stop the command: %1$s</string>
+    <string name="term_poll_failed">"[!] Could not follow the command: %1$s\n"</string>
+    <string name="term_poll_failed_status">Could not update the terminal status</string>
+    <string name="term_err_unreachable">Could not reach the PC. Make sure the agent is running and the phone is on the same network.</string>
+    <string name="term_err_invalid">Invalid request.</string>
+    <string name="term_err_unavailable">The terminal session is not available on the PC right now.</string>
+    <string name="term_timeout">"The 120 second time limit was reached and the command was stopped — the session will restart with the next command.\n"</string>
+    <string name="term_timeout_status">Time limit reached</string>
+    <string name="term_cancelled">"Command stopped — the session will restart with the next command.\n"</string>
+    <string name="term_cancelled_status">Command stopped</string>
+    <string name="term_start_failed_status">Could not start %1$s</string>
+    <string name="term_exit_code">"[exit code: %1$d]
+"</string>
+    <string name="term_exit_status">Exited with code %1$d</string>
+    <string name="term_session_ended">"— Session ended. The next command will start a new session. —
+"</string>
+    <string name="term_session_ended_status">Done (session ended)</string>
+    <string name="term_done_code">Done (code %1$d)</string>
+    <string name="term_done">Done</string>
+    <string name="term_truncated">"[!] Output was too large and the rest was cut off (limit 200 KB).\n"</string>
+</resources>

@@ -1,0 +1,2347 @@
+//! Native Win32 desktop window for the PC Remote Agent.
+//!
+//! Drawn with plain GDI (no extra UI framework, no WebView) so the agent stays
+//! one small exe. It shows the pairing PIN, the addresses to type in the phone
+//! app, whether a phone is currently streaming, and lets the user copy values
+//! or set a new PIN. Closing the window stops the agent.
+
+use std::ffi::c_void;
+use std::mem::size_of;
+use std::sync::atomic::{AtomicIsize, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use windows::core::{w, PCWSTR};
+use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Graphics::Gdi::{
+    BeginPaint, BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, CreateFontW, CreatePen,
+    CreateSolidBrush, DeleteDC, DeleteObject, DrawTextW, Ellipse, EndPaint, FillRect,
+    InvalidateRect, RoundRect, SelectObject, SetBkMode, SetBkColor, SetTextColor, UpdateWindow,
+    CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET, DEFAULT_PITCH, DRAW_TEXT_FORMAT,
+    DT_CENTER, DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX, DT_RIGHT, DT_RTLREADING, DT_SINGLELINE,
+    DT_VCENTER, FF_DONTCARE, FW_BOLD, FW_NORMAL, FW_SEMIBOLD, HBRUSH, HDC, HFONT, HGDIOBJ,
+    OUT_DEFAULT_PRECIS, PAINTSTRUCT, PS_SOLID, SRCCOPY, TRANSPARENT,
+};
+use windows::Win32::Globalization::GetUserDefaultUILanguage;
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::HiDpi::{
+    AdjustWindowRectExForDpi, GetDpiForSystem, SetProcessDpiAwarenessContext,
+    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    EnableWindow, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetClientRect,
+    GetMessageW, GetSystemMetrics, GetWindowLongPtrW, GetWindowTextW, GetWindowRect,
+    KillTimer, LoadCursorW, LoadIconW, MessageBoxW, PostQuitMessage, RegisterClassExW,
+    SendMessageW, SetCursor, SetForegroundWindow, SetTimer, SetWindowLongPtrW, ShowWindow,
+    TranslateMessage, CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW, ES_AUTOHSCROLL, ES_CENTER, ES_NUMBER,
+    GWLP_USERDATA, GWLP_WNDPROC, IDC_ARROW, IDC_HAND, IDI_APPLICATION, MB_ICONERROR, MB_OK, MSG,
+    SW_SHOWNORMAL, WM_CHAR, WM_CLOSE, WM_CREATE, WM_CTLCOLOREDIT, WM_DESTROY, WM_ERASEBKGND,
+    WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCCREATE, WM_PAINT, WM_SETFOCUS,
+    WM_SETFONT, WM_SETTEXT, WM_TIMER, WNDCLASSEXW, WINDOW_EX_STYLE, WINDOW_STYLE, WS_CAPTION,
+    WS_CHILD, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE,
+};
+
+use crate::config::{new_pin, validate_pin};
+use crate::input::write_clipboard_text;
+use crate::server::{AppState, APP_VERSION};
+
+const MAIN_CLASS: PCWSTR = w!("PcRemoteAgentGui");
+const DIALOG_CLASS: PCWSTR = w!("PcRemoteAgentPinDialog");
+
+const TIMER_STATUS: usize = 1;
+const TIMER_MS: u32 = 300;
+const WM_MOUSELEAVE: u32 = 0x02A3;
+const EM_SETSEL: u32 = 0x00B1;
+const EM_SETLIMITTEXT: u32 = 0x00C5;
+const ES_STYLE: u32 = (ES_NUMBER as u32) | (ES_CENTER as u32) | (ES_AUTOHSCROLL as u32);
+
+// ------------------------------------------------------------------ palette
+
+const fn rgb(r: u32, g: u32, b: u32) -> COLORREF {
+    COLORREF(r | (g << 8) | (b << 16))
+}
+
+const C_BG: COLORREF = rgb(11, 18, 32);
+const C_CARD: COLORREF = rgb(17, 28, 46);
+const C_CARD_BORDER: COLORREF = rgb(31, 45, 68);
+const C_ROW: COLORREF = rgb(12, 22, 38);
+const C_ROW_BORDER: COLORREF = rgb(25, 40, 63);
+const C_TEXT: COLORREF = rgb(241, 245, 249);
+const C_MUTED: COLORREF = rgb(148, 163, 184);
+const C_FAINT: COLORREF = rgb(100, 116, 139);
+const C_ACCENT: COLORREF = rgb(56, 189, 248);
+const C_ACCENT_HOVER: COLORREF = rgb(125, 211, 252);
+const C_ACCENT_TEXT: COLORREF = rgb(8, 30, 44);
+const C_GREEN: COLORREF = rgb(52, 211, 153);
+const C_RED: COLORREF = rgb(248, 113, 113);
+const C_AMBER: COLORREF = rgb(251, 191, 36);
+const C_OK_BG: COLORREF = rgb(13, 36, 31);
+const C_OK_BORDER: COLORREF = rgb(22, 78, 64);
+const C_OK_TEXT: COLORREF = rgb(209, 250, 229);
+const C_BTN: COLORREF = rgb(27, 42, 65);
+const C_BTN_HOVER: COLORREF = rgb(38, 58, 87);
+const C_BTN_BORDER: COLORREF = rgb(47, 70, 102);
+const C_BTN_BORDER_HOVER: COLORREF = rgb(71, 105, 150);
+const C_INPUT_BG: COLORREF = rgb(9, 15, 27);
+
+// ------------------------------------------------------------------ helpers
+
+fn rect(l: i32, t: i32, r: i32, b: i32) -> RECT {
+    RECT { left: l, top: t, right: r, bottom: b }
+}
+
+fn pt_in(rc: &RECT, x: i32, y: i32) -> bool {
+    x >= rc.left && x < rc.right && y >= rc.top && y < rc.bottom
+}
+
+fn mouse_xy(lparam: LPARAM) -> (i32, i32) {
+    let x = (lparam.0 & 0xFFFF) as i16 as i32;
+    let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32;
+    (x, y)
+}
+
+fn wide(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+/// Formats a 6-digit PIN as "482 913" for readability; other lengths stay as-is.
+fn format_pin(pin: &str) -> String {
+    if pin.len() == 6 && pin.bytes().all(|b| b.is_ascii_digit()) {
+        format!("{} {}", &pin[..3], &pin[3..])
+    } else {
+        pin.to_string()
+    }
+}
+
+/// Shows an error dialog (used when the GUI cannot start, e.g. port in use).
+pub fn show_error(message: &str) {
+    unsafe {
+        let text = wide(message);
+        let title = wide("PC Remote Agent");
+        MessageBoxW(
+            None,
+            PCWSTR(text.as_ptr()),
+            PCWSTR(title.as_ptr()),
+            MB_OK | MB_ICONERROR,
+        );
+    }
+}
+
+// ------------------------------------------------------------------- fonts
+
+struct Fonts {
+    title: HFONT,
+    heading: HFONT,
+    body: HFONT,
+    small: HFONT,
+    pin: HFONT,
+    mono: HFONT,
+    btn: HFONT,
+    status: HFONT,
+    input: HFONT,
+}
+
+impl Fonts {
+    unsafe fn new(dpi: u32) -> Self {
+        let k = dpi as f32 / 96.0;
+        let mk = |px: f32, weight: u32, face: PCWSTR| -> HFONT {
+            let h = -((px * k).round().max(1.0) as i32);
+            let pitch = (DEFAULT_PITCH.0 as u32) | (FF_DONTCARE.0 as u32);
+            CreateFontW(
+                h,
+                0,
+                0,
+                0,
+                weight as i32,
+                0,
+                0,
+                0,
+                DEFAULT_CHARSET,
+                OUT_DEFAULT_PRECIS,
+                CLIP_DEFAULT_PRECIS,
+                CLEARTYPE_QUALITY,
+                pitch,
+                face,
+            )
+        };
+        let ui = w!("Segoe UI");
+        Self {
+            title: mk(26.0, FW_BOLD.0, ui),
+            heading: mk(15.0, FW_SEMIBOLD.0, ui),
+            body: mk(14.0, FW_NORMAL.0, ui),
+            small: mk(12.5, FW_NORMAL.0, ui),
+            pin: mk(46.0, FW_BOLD.0, ui),
+            mono: mk(15.0, FW_NORMAL.0, w!("Consolas")),
+            btn: mk(13.5, FW_SEMIBOLD.0, ui),
+            status: mk(15.0, FW_SEMIBOLD.0, ui),
+            input: mk(21.0, FW_SEMIBOLD.0, ui),
+        }
+    }
+}
+
+impl Drop for Fonts {
+    fn drop(&mut self) {
+        unsafe {
+            for font in [
+                self.title, self.heading, self.body, self.small, self.pin, self.mono, self.btn,
+                self.status, self.input,
+            ] {
+                let _ = DeleteObject(HGDIOBJ(font.0));
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ drawing
+
+unsafe fn fill_round(hdc: HDC, rc: &RECT, radius: i32, fill: COLORREF, border: COLORREF) {
+    let brush = CreateSolidBrush(fill);
+    let pen = CreatePen(PS_SOLID, 1, border);
+    let old_brush = SelectObject(hdc, HGDIOBJ(brush.0));
+    let old_pen = SelectObject(hdc, HGDIOBJ(pen.0));
+    let _ = RoundRect(hdc, rc.left, rc.top, rc.right, rc.bottom, radius * 2, radius * 2);
+    SelectObject(hdc, old_brush);
+    SelectObject(hdc, old_pen);
+    let _ = DeleteObject(HGDIOBJ(brush.0));
+    let _ = DeleteObject(HGDIOBJ(pen.0));
+}
+
+unsafe fn fill_circle(hdc: HDC, cx: i32, cy: i32, r: i32, color: COLORREF) {
+    let brush = CreateSolidBrush(color);
+    let pen = CreatePen(PS_SOLID, 1, color);
+    let old_brush = SelectObject(hdc, HGDIOBJ(brush.0));
+    let old_pen = SelectObject(hdc, HGDIOBJ(pen.0));
+    let _ = Ellipse(hdc, cx - r, cy - r, cx + r, cy + r);
+    SelectObject(hdc, old_brush);
+    SelectObject(hdc, old_pen);
+    let _ = DeleteObject(HGDIOBJ(brush.0));
+    let _ = DeleteObject(HGDIOBJ(pen.0));
+}
+
+unsafe fn draw_text(
+    hdc: HDC,
+    text: &str,
+    rc: &RECT,
+    font: HFONT,
+    color: COLORREF,
+    fmt: windows::Win32::Graphics::Gdi::DRAW_TEXT_FORMAT,
+) {
+    let old = SelectObject(hdc, HGDIOBJ(font.0));
+    SetBkMode(hdc, TRANSPARENT);
+    SetTextColor(hdc, color);
+    let mut buffer: Vec<u16> = text.encode_utf16().collect();
+    let mut r = *rc;
+    let _ = DrawTextW(hdc, &mut buffer, &mut r, fmt | DT_NOPREFIX | DT_SINGLELINE | DT_VCENTER);
+    SelectObject(hdc, old);
+}
+
+fn set_window_text(hwnd: HWND, text: &str) {
+    let mut buf = wide(text);
+    unsafe {
+        SendMessageW(
+            hwnd,
+            WM_SETTEXT,
+            None,
+            Some(LPARAM(buf.as_mut_ptr() as isize)),
+        );
+    }
+}
+
+fn get_window_text(hwnd: HWND) -> String {
+    let mut buf = [0u16; 64];
+    let len = unsafe { GetWindowTextW(hwnd, &mut buf) };
+    if len <= 0 {
+        String::new()
+    } else {
+        String::from_utf16_lossy(&buf[..len as usize])
+    }
+}
+
+// ---------------------------------------------------------------- language
+
+/// Languages the agent window can be shown in. Arabic and English are both
+/// built in; unless the user picks one, the Windows display language decides.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Lang {
+    Ar,
+    En,
+}
+
+impl Lang {
+    /// Arabic for Arabic Windows UI languages (primary language id 0x01),
+    /// English for everything else.
+    pub fn from_langid(langid: u16) -> Self {
+        if langid & 0x03ff == 0x01 {
+            Lang::Ar
+        } else {
+            Lang::En
+        }
+    }
+
+    /// The language Windows itself is displayed in.
+    pub fn system() -> Self {
+        Self::from_langid(unsafe { GetUserDefaultUILanguage() })
+    }
+
+    /// Saved choice ("ar" / "en"); anything else follows the Windows language.
+    pub fn from_setting(saved: Option<&str>, system: Lang) -> Self {
+        saved.and_then(parse_lang).unwrap_or(system)
+    }
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Lang::Ar => "ar",
+            Lang::En => "en",
+        }
+    }
+
+    /// The language the header button switches to.
+    pub fn toggled(self) -> Self {
+        match self {
+            Lang::Ar => Lang::En,
+            Lang::En => Lang::Ar,
+        }
+    }
+
+    pub fn is_rtl(self) -> bool {
+        self == Lang::Ar
+    }
+
+    fn tr(self) -> &'static Tr {
+        match self {
+            Lang::Ar => &TR_AR,
+            Lang::En => &TR_EN,
+        }
+    }
+}
+
+fn parse_lang(value: &str) -> Option<Lang> {
+    match value.trim().to_ascii_lowercase().as_str() {
+        "ar" | "arabic" => Some(Lang::Ar),
+        "en" | "english" => Some(Lang::En),
+        _ => None,
+    }
+}
+
+/// Every label drawn in the agent window, in one language.
+struct Tr {
+    title: &'static str,
+    running: &'static str,
+    /// Name of the *other* language, shown on the switch button.
+    switch_label: &'static str,
+    pin_label: &'static str,
+    copy: &'static str,
+    copied: &'static str,
+    change_pin: &'static str,
+    pin_hint_copy: &'static str,
+    pin_hint_hidden: &'static str,
+    addr_title: &'static str,
+    no_lan: &'static str,
+    settings_title: &'static str,
+    settings_note: &'static str,
+    saved: &'static str,
+    save_failed: &'static str,
+    quality: &'static str,
+    max_width: &'static str,
+    fps: &'static str,
+    status_none: &'static str,
+    status_one: &'static str,
+    note_normal: &'static str,
+    note_dry_run: &'static str,
+    // close confirmation
+    close_title: &'static str,
+    close_text: &'static str,
+    // PIN dialog
+    dlg_caption: &'static str,
+    dlg_title: &'static str,
+    dlg_desc: &'static str,
+    dlg_random: &'static str,
+    dlg_save: &'static str,
+    dlg_cancel: &'static str,
+    dlg_new_code: &'static str,
+    dlg_invalid: &'static str,
+}
+
+const TR_AR: Tr = Tr {
+    title: "ريموت الكمبيوتر",
+    running: "الوكيل يعمل",
+    switch_label: "English",
+    pin_label: "كود الربط (PIN) — اكتبه في تطبيق الموبايل",
+    copy: "نسخ",
+    copied: "تم النسخ",
+    change_pin: "تغيير PIN",
+    pin_hint_copy: "اضغط نسخ لنقله بسهولة",
+    pin_hint_hidden: "PIN مخفي — اضغط «تغيير PIN» لعرض كود جديد",
+    addr_title: "العنوان في تطبيق الموبايل",
+    no_lan: "مفيش عنوان شبكة محلي — اتأكد إن الكمبيوتر متصل بالواي فاي",
+    settings_title: "جودة البث",
+    settings_note: "بتتطبق فورًا وبتتحفظ تلقائيًا",
+    saved: "✓ تم الحفظ",
+    save_failed: "تعذّر حفظ الإعدادات — تحقق من صلاحيات الملف",
+    quality: "الجودة",
+    max_width: "أقصى عرض (بكسل)",
+    fps: "الإطارات/ث",
+    status_none: "لا يوجد موبايل متصل دلوقتي",
+    status_one: "موبايل متصل الآن — البث شغال",
+    note_normal: "سيب النافذة مفتوحة طول ما إنت بتستخدم الموبايل — اقفلها لإيقاف الوكيل",
+    note_dry_run: "وضع التجربة (dry-run) شغال — التحكم وإغلاق البرامج والطاقة مش بيتنفذوا",
+    close_title: "إيقاف الوكيل",
+    close_text: "هل تقفل النافذة وتوقف الوكيل؟\nهيتوقف التحكم بالموبايل لحد ما تشغله تاني.",
+    dlg_caption: "تغيير كود الربط (PIN)",
+    dlg_title: "كود ربط جديد",
+    dlg_desc: "اكتب PIN من 4 لـ 12 رقم (أرقام فقط)",
+    dlg_random: "رقم عشوائي",
+    dlg_save: "حفظ وتغيير",
+    dlg_cancel: "إلغاء",
+    dlg_new_code: "كود عشوائي جديد — اضغط «حفظ وتغيير» لتأكيده",
+    dlg_invalid: "PIN لازم يكون من 4 لـ 12 رقم (أرقام فقط)",
+};
+
+const TR_EN: Tr = Tr {
+    title: "PC Remote",
+    running: "Agent running",
+    switch_label: "العربية",
+    pin_label: "Pairing PIN — type it in the phone app",
+    copy: "Copy",
+    copied: "Copied",
+    change_pin: "Change PIN",
+    pin_hint_copy: "Press Copy to move it easily",
+    pin_hint_hidden: "PIN hidden — press Change PIN for a new code",
+    addr_title: "Address for the phone app",
+    no_lan: "No local network address — make sure the PC is connected to Wi-Fi",
+    settings_title: "Stream quality",
+    settings_note: "Applies instantly and saves automatically",
+    saved: "✓ Saved",
+    save_failed: "Could not save — check the file permissions",
+    quality: "Quality",
+    max_width: "Max width (px)",
+    fps: "FPS",
+    status_none: "No phone connected right now",
+    status_one: "Phone connected — streaming",
+    note_normal: "Keep this window open while you use the phone — close it to stop the agent",
+    note_dry_run: "Dry-run mode — control, process kill and power actions are not executed",
+    close_title: "Stop the agent",
+    close_text: "Close the window and stop the agent?\nPhone control will stop until you start it again.",
+    dlg_caption: "Change pairing PIN",
+    dlg_title: "New pairing PIN",
+    dlg_desc: "Enter a 4-12 digit PIN (numbers only)",
+    dlg_random: "Random",
+    dlg_save: "Save & change",
+    dlg_cancel: "Cancel",
+    dlg_new_code: "New random code — press \"Save & change\" to confirm it",
+    dlg_invalid: "PIN must be 4 to 12 digits (numbers only)",
+};
+
+/// Connected-phone status line for the given number of streaming clients.
+fn status_text(lang: Lang, clients: usize) -> String {
+    let tr = lang.tr();
+    match clients {
+        0 => tr.status_none.to_string(),
+        1 => tr.status_one.to_string(),
+        n => match lang {
+            Lang::Ar => format!("{n} أجهزة متصلة الآن — البث شغال"),
+            Lang::En => format!("{n} devices connected — streaming"),
+        },
+    }
+}
+
+fn pin_save_error(lang: Lang, err: &str) -> String {
+    match lang {
+        Lang::Ar => format!("تعذّر حفظ الإعدادات: {err}"),
+        Lang::En => format!("Could not save settings: {err}"),
+    }
+}
+
+/// Startup error shown when the agent cannot listen on its address/port.
+pub fn bind_error(lang: Lang, host: &str, port: u16, err: impl std::fmt::Display) -> String {
+    match lang {
+        Lang::Ar => format!(
+            "تعذّر تشغيل الوكيل على {host}:{port}:\n{err}\n\nممكن يكون البرنامج شغال بالفعل على نفس البورت."
+        ),
+        Lang::En => format!(
+            "Could not start the agent on {host}:{port}:\n{err}\n\nThe program may already be running on the same port."
+        ),
+    }
+}
+
+/// Startup error shown when the listener cannot be prepared.
+pub fn listener_error(lang: Lang, err: impl std::fmt::Display) -> String {
+    match lang {
+        Lang::Ar => format!("تعذّر تجهيز الاتصال: {err}"),
+        Lang::En => format!("Could not prepare the listener: {err}"),
+    }
+}
+
+/// Text alignment toward the reading start (right in Arabic, left in English).
+fn align_start(lang: Lang) -> DRAW_TEXT_FORMAT {
+    if lang.is_rtl() {
+        DT_RIGHT | DT_RTLREADING
+    } else {
+        DT_LEFT
+    }
+}
+
+/// Text alignment toward the reading end (left in Arabic, right in English).
+fn align_end(lang: Lang) -> DRAW_TEXT_FORMAT {
+    if lang.is_rtl() {
+        DT_LEFT | DT_RTLREADING
+    } else {
+        DT_RIGHT
+    }
+}
+
+/// Centred text; Arabic runs get bidi reading order, English runs do not.
+fn align_center(lang: Lang) -> DRAW_TEXT_FORMAT {
+    if lang.is_rtl() {
+        DT_CENTER | DT_RTLREADING
+    } else {
+        DT_CENTER
+    }
+}
+
+// ------------------------------------------------------------------- layout
+
+#[derive(Clone)]
+pub enum AddrEntry {
+    Url { url: String, lan: bool },
+    NoLan,
+}
+
+/// The three stream settings that can be changed live from the window.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum StreamSetting {
+    Quality,
+    Width,
+    Fps,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum StepDir {
+    Down,
+    Up,
+}
+
+/// Preset widths offered by the "max width" stepper.
+const WIDTH_PRESETS: [i32; 9] = [480, 640, 800, 960, 1024, 1280, 1600, 1920, 2560];
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum HitAction {
+    CopyPin,
+    ChangePin,
+    CopyUrl(usize),
+    Step(StreamSetting, StepDir),
+    /// Switches the window between Arabic and English.
+    Language,
+}
+
+/// Mirrors a rectangle horizontally inside a client area `w` pixels wide,
+/// turning the right-to-left layout into the left-to-right one.
+fn mirror_rect(rc: RECT, w: i32) -> RECT {
+    rect(w - rc.right, rc.top, w - rc.left, rc.bottom)
+}
+
+fn step_quality(current: i32, dir: StepDir) -> i32 {
+    match dir {
+        StepDir::Down => (current - 5).max(25),
+        StepDir::Up => (current + 5).min(90),
+    }
+}
+
+fn step_width(current: i32, dir: StepDir) -> i32 {
+    let cur = current.clamp(480, 2560);
+    match dir {
+        StepDir::Down => WIDTH_PRESETS
+            .iter()
+            .rev()
+            .copied()
+            .find(|&value| value < cur)
+            .unwrap_or(WIDTH_PRESETS[0]),
+        StepDir::Up => WIDTH_PRESETS
+            .iter()
+            .copied()
+            .find(|&value| value > cur)
+            .unwrap_or(WIDTH_PRESETS[WIDTH_PRESETS.len() - 1]),
+    }
+}
+
+fn step_fps(current: f64, dir: StepDir) -> f64 {
+    let cur = if current.is_finite() {
+        current.clamp(1.0, 20.0)
+    } else {
+        10.0
+    };
+    match dir {
+        StepDir::Down => (cur.ceil() - 1.0).max(1.0),
+        StepDir::Up => (cur.floor() + 1.0).min(20.0),
+    }
+}
+
+fn format_fps(fps: f64) -> String {
+    if (fps - fps.round()).abs() < 0.05 {
+        format!("{}", fps.round() as i64)
+    } else {
+        format!("{fps:.1}")
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Hit {
+    rect: RECT,
+    action: HitAction,
+}
+
+#[derive(Clone, Copy)]
+struct RowLayout {
+    row: RECT,
+    copy: Option<RECT>,
+}
+
+#[derive(Clone, Copy)]
+struct SettingColumn {
+    label: RECT,
+    minus: RECT,
+    value: RECT,
+    plus: RECT,
+}
+
+impl Default for SettingColumn {
+    fn default() -> Self {
+        let zero = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        Self { label: zero, minus: zero, value: zero, plus: zero }
+    }
+}
+
+#[derive(Default)]
+struct Layout {
+    status_pill: RECT,
+    lang_btn: RECT,
+    title: RECT,
+    subtitle: RECT,
+    pin_card: RECT,
+    pin_label: RECT,
+    pin_value: RECT,
+    pin_hint: RECT,
+    btn_copy_pin: RECT,
+    btn_change_pin: RECT,
+    addr_card: RECT,
+    addr_title: RECT,
+    rows: Vec<RowLayout>,
+    settings_card: RECT,
+    settings_title: RECT,
+    settings_note: RECT,
+    /// Right to left: quality, max width, FPS.
+    settings: [SettingColumn; 3],
+    status_card: RECT,
+    status_text: RECT,
+    status_dot: (i32, i32, i32),
+    status_note: RECT,
+    radius_lg: i32,
+    radius_md: i32,
+    radius_sm: i32,
+    client_w: i32,
+    client_h: i32,
+    pad: i32,
+}
+
+impl Layout {
+    /// Builds the right-to-left (Arabic) layout, then mirrors it horizontally
+    /// for English so the header button, copy buttons, steppers and text
+    /// alignment all follow the reading direction.
+    fn compute(k: f32, entries: &[AddrEntry], lang: Lang) -> Self {
+        let p = |v: i32| -> i32 { ((v as f32) * k).round() as i32 };
+        let w = p(580);
+        let right = w - p(24);
+        let left = p(24);
+
+        let mut l = Layout::default();
+        l.radius_lg = p(14);
+        l.radius_md = p(10);
+        l.radius_sm = p(9);
+        l.pad = p(24);
+        l.client_w = w;
+        l.title = rect(left, p(18), right, p(54));
+        l.subtitle = rect(left, p(52), right, p(72));
+        l.status_pill = rect(left, p(24), left + p(150), p(58));
+        l.lang_btn = rect(l.status_pill.right + p(8), p(24), l.status_pill.right + p(8) + p(92), p(58));
+
+        let pin_top = p(88);
+        l.pin_card = rect(left, pin_top, right, pin_top + p(172));
+        l.pin_label = rect(left + p(18), pin_top + p(12), right - p(18), pin_top + p(34));
+        l.pin_value = rect(left + p(18), pin_top + p(32), right - p(18), pin_top + p(98));
+        let bar_top = pin_top + p(122);
+        let bar_bottom = bar_top + p(34);
+        l.btn_copy_pin = rect(left + p(18), bar_top, left + p(18) + p(88), bar_bottom);
+        l.btn_change_pin = rect(l.btn_copy_pin.right + p(10), bar_top, l.btn_copy_pin.right + p(10) + p(120), bar_bottom);
+        l.pin_hint = rect(l.btn_change_pin.right + p(12), bar_top, right - p(18), bar_bottom);
+
+        let addr_top = l.pin_card.bottom + p(14);
+        let n = entries.len() as i32;
+        let row_h = p(38);
+        let row_step = p(44);
+        let addr_h = p(48) + n * row_step - p(6) + p(14);
+        l.addr_card = rect(left, addr_top, right, addr_top + addr_h);
+        l.addr_title = rect(left + p(18), addr_top + p(12), right - p(18), addr_top + p(34));
+        for i in 0..entries.len() {
+            let y = addr_top + p(48) + i as i32 * row_step;
+            let row = rect(left + p(12), y, right - p(12), y + row_h);
+            let copy = if matches!(entries[i], AddrEntry::Url { .. }) {
+                Some(rect(row.left + p(14), y + p(4), row.left + p(14) + p(86), y + p(4) + p(30)))
+            } else {
+                None
+            };
+            l.rows.push(RowLayout { row, copy });
+        }
+
+        let set_top = l.addr_card.bottom + p(14);
+        l.settings_card = rect(left, set_top, right, set_top + p(106));
+        l.settings_title = rect(right - p(18) - p(120), set_top + p(10), right - p(18), set_top + p(32));
+        l.settings_note = rect(
+            left + p(18),
+            set_top + p(10),
+            right - p(18) - p(120) - p(8),
+            set_top + p(32),
+        );
+        let inner_l = left + p(18);
+        let inner_r = right - p(18);
+        let gap = p(10);
+        let col_w = (inner_r - inner_l - 2 * gap) / 3;
+        let label_top = set_top + p(36);
+        let label_bottom = label_top + p(16);
+        let ctrl_top = set_top + p(56);
+        let ctrl_bottom = ctrl_top + p(34);
+        let btn_w = p(34);
+        for (i, column) in l.settings.iter_mut().enumerate() {
+            let col_right = inner_r - i as i32 * (col_w + gap);
+            let col_left = col_right - col_w;
+            let minus = rect(col_left, ctrl_top, col_left + btn_w, ctrl_bottom);
+            let plus = rect(col_right - btn_w, ctrl_top, col_right, ctrl_bottom);
+            let value = rect(minus.right + p(4), ctrl_top, plus.left - p(4), ctrl_bottom);
+            *column = SettingColumn {
+                label: rect(col_left, label_top, col_right, label_bottom),
+                minus,
+                value,
+                plus,
+            };
+        }
+
+        let status_top = l.settings_card.bottom + p(14);
+        l.status_card = rect(left, status_top, right, status_top + p(80));
+        l.status_text = rect(left + p(18), status_top + p(12), right - p(40), status_top + p(38));
+        l.status_dot = (right - p(26), status_top + p(25), p(5));
+        l.status_note = rect(left + p(18), status_top + p(42), right - p(18), status_top + p(64));
+        l.client_h = l.status_card.bottom + p(24);
+
+        if !lang.is_rtl() {
+            let w = l.client_w;
+            l.status_pill = mirror_rect(l.status_pill, w);
+            l.lang_btn = mirror_rect(l.lang_btn, w);
+            l.title = mirror_rect(l.title, w);
+            l.subtitle = mirror_rect(l.subtitle, w);
+            l.pin_card = mirror_rect(l.pin_card, w);
+            l.pin_label = mirror_rect(l.pin_label, w);
+            l.pin_value = mirror_rect(l.pin_value, w);
+            l.pin_hint = mirror_rect(l.pin_hint, w);
+            l.btn_copy_pin = mirror_rect(l.btn_copy_pin, w);
+            l.btn_change_pin = mirror_rect(l.btn_change_pin, w);
+            l.addr_card = mirror_rect(l.addr_card, w);
+            l.addr_title = mirror_rect(l.addr_title, w);
+            for row in &mut l.rows {
+                row.row = mirror_rect(row.row, w);
+                row.copy = row.copy.map(|rc| mirror_rect(rc, w));
+            }
+            l.settings_card = mirror_rect(l.settings_card, w);
+            l.settings_title = mirror_rect(l.settings_title, w);
+            l.settings_note = mirror_rect(l.settings_note, w);
+            for column in &mut l.settings {
+                column.label = mirror_rect(column.label, w);
+                column.minus = mirror_rect(column.minus, w);
+                column.value = mirror_rect(column.value, w);
+                column.plus = mirror_rect(column.plus, w);
+            }
+            l.status_card = mirror_rect(l.status_card, w);
+            l.status_text = mirror_rect(l.status_text, w);
+            l.status_note = mirror_rect(l.status_note, w);
+            let (dx, dy, dr) = l.status_dot;
+            l.status_dot = (w - dx, dy, dr);
+        }
+        l
+    }
+}
+
+/// Clickable regions of the current layout.
+fn build_hits(layout: &Layout, entries: &[AddrEntry]) -> Vec<Hit> {
+    let mut hits = vec![
+        Hit { rect: layout.btn_copy_pin, action: HitAction::CopyPin },
+        Hit { rect: layout.btn_change_pin, action: HitAction::ChangePin },
+        Hit { rect: layout.lang_btn, action: HitAction::Language },
+    ];
+    for (i, row) in layout.rows.iter().enumerate() {
+        if let Some(copy) = row.copy {
+            if matches!(entries.get(i), Some(AddrEntry::Url { .. })) {
+                hits.push(Hit { rect: copy, action: HitAction::CopyUrl(i) });
+            }
+        }
+    }
+    for (setting, column) in [
+        (StreamSetting::Quality, layout.settings[0]),
+        (StreamSetting::Width, layout.settings[1]),
+        (StreamSetting::Fps, layout.settings[2]),
+    ] {
+        hits.push(Hit { rect: column.minus, action: HitAction::Step(setting, StepDir::Down) });
+        hits.push(Hit { rect: column.plus, action: HitAction::Step(setting, StepDir::Up) });
+    }
+    hits
+}
+
+// ------------------------------------------------------------------- state
+
+/// Everything the main window needs from `main`.
+pub struct GuiOptions {
+    pub state: Arc<AppState>,
+    pub pin: Option<String>,
+    pub dry_run: bool,
+    /// Addresses to show in the "phone app" card, top to bottom.
+    pub entries: Vec<AddrEntry>,
+}
+
+/// Keeps the HTTP server alive until the window is closed.
+pub type Shutdown = tokio::sync::oneshot::Sender<()>;
+
+struct GuiState {
+    hwnd: HWND,
+    hinst: HINSTANCE,
+    state: Arc<AppState>,
+    pin: Option<String>,
+    dry_run: bool,
+    entries: Vec<AddrEntry>,
+    k: f32,
+    dpi: u32,
+    lang: Lang,
+    fonts: Fonts,
+    layout: Layout,
+    hits: Vec<Hit>,
+    hover: Option<HitAction>,
+    tracking: bool,
+    copied: Option<(HitAction, Instant)>,
+    clients: usize,
+    dialog: Option<HWND>,
+    fps: f64,
+    max_width: i32,
+    quality: i32,
+    /// Transient feedback next to the "stream quality" title: (text, until, colour).
+    settings_feedback: Option<(String, Instant, COLORREF)>,
+    shutdown: Option<Shutdown>,
+}
+
+impl GuiState {
+    #[allow(clippy::too_many_arguments)]
+    fn new(
+        state: Arc<AppState>,
+        pin: Option<String>,
+        dry_run: bool,
+        entries: Vec<AddrEntry>,
+        shutdown: Shutdown,
+        k: f32,
+        dpi: u32,
+        hinst: HINSTANCE,
+        lang: Lang,
+    ) -> Self {
+        let layout = Layout::compute(k, &entries, lang);
+        let fonts = unsafe { Fonts::new(dpi) };
+        let hits = build_hits(&layout, &entries);
+        let (max_width, quality) = state.capturer.settings();
+        let fps = {
+            let config = state.config.blocking_read();
+            if config.fps.is_finite() {
+                config.fps.clamp(1.0, 20.0)
+            } else {
+                10.0
+            }
+        };
+        Self {
+            hwnd: HWND(std::ptr::null_mut()),
+            hinst,
+            state,
+            pin,
+            dry_run,
+            entries,
+            k,
+            dpi,
+            lang,
+            fonts,
+            layout,
+            hits,
+            hover: None,
+            tracking: false,
+            copied: None,
+            clients: 0,
+            dialog: None,
+            fps,
+            max_width,
+            quality,
+            settings_feedback: None,
+            shutdown: Some(shutdown),
+        }
+    }
+
+    fn px(&self, v: i32) -> i32 {
+        ((v as f32) * self.k).round() as i32
+    }
+
+    fn invalidate(&self) {
+        unsafe {
+            let _ = InvalidateRect(Some(self.hwnd), None, false);
+        }
+    }
+
+    fn is_copied(&self, action: HitAction) -> bool {
+        matches!(self.copied, Some((a, t)) if a == action && Instant::now() < t)
+    }
+
+    unsafe fn draw_button(
+        &self,
+        hdc: HDC,
+        rc: &RECT,
+        label: &str,
+        primary: bool,
+        hovered: bool,
+    ) {
+        let (fill, border, text) = if primary {
+            if hovered {
+                (C_ACCENT_HOVER, C_ACCENT_HOVER, C_ACCENT_TEXT)
+            } else {
+                (C_ACCENT, C_ACCENT, C_ACCENT_TEXT)
+            }
+        } else if hovered {
+            (C_BTN_HOVER, C_BTN_BORDER_HOVER, C_TEXT)
+        } else {
+            (C_BTN, C_BTN_BORDER, C_TEXT)
+        };
+        fill_round(hdc, rc, self.layout.radius_sm, fill, border);
+        draw_text(hdc, label, rc, self.fonts.btn, text, align_center(self.lang));
+    }
+
+    /// Switches the window between Arabic and English, rebuilds the layout
+    /// in the new reading direction and remembers the choice in the config.
+    fn toggle_language(&mut self) {
+        let next = self.lang.toggled();
+        {
+            let mut config = self.state.config.blocking_write();
+            let mut updated = config.clone();
+            updated.lang = Some(next.id().to_string());
+            if self.state.store.save(&updated).is_ok() {
+                *config = updated;
+            }
+        }
+        self.lang = next;
+        self.layout = Layout::compute(self.k, &self.entries, next);
+        self.hits = build_hits(&self.layout, &self.entries);
+        self.hover = None;
+        self.settings_feedback = None;
+        self.invalidate();
+    }
+
+    // ------------------------------------------------------------- painting
+
+    fn paint(&self) {
+        unsafe {
+            let mut ps = PAINTSTRUCT::default();
+            let hdc = BeginPaint(self.hwnd, &mut ps);
+            let mut rc = rect(0, 0, 0, 0);
+            let _ = GetClientRect(self.hwnd, &mut rc);
+            let mem = CreateCompatibleDC(Some(hdc));
+            let bmp = CreateCompatibleBitmap(hdc, rc.right.max(1), rc.bottom.max(1));
+            let old = SelectObject(mem, HGDIOBJ(bmp.0));
+            let bg = CreateSolidBrush(C_BG);
+            FillRect(mem, &rc, bg);
+            let _ = DeleteObject(HGDIOBJ(bg.0));
+
+            let l = &self.layout;
+            let lang = self.lang;
+            let tr = lang.tr();
+            let start = align_start(lang);
+            let end = align_end(lang);
+            let center = align_center(lang);
+
+            // ---- header
+            draw_text(mem, tr.title, &l.title, self.fonts.title, C_TEXT, start);
+            draw_text(
+                mem,
+                &format!("PC Remote Agent {APP_VERSION}"),
+                &l.subtitle,
+                self.fonts.small,
+                C_MUTED,
+                start,
+            );
+            fill_round(mem, &l.status_pill, self.px(17), C_OK_BG, C_OK_BORDER);
+            let pill = l.status_pill;
+            let cy = (pill.top + pill.bottom) / 2;
+            let dot_x = if lang.is_rtl() { pill.left + self.px(20) } else { pill.right - self.px(20) };
+            fill_circle(mem, dot_x, cy, self.px(4), C_GREEN);
+            let pill_text = if lang.is_rtl() {
+                rect(pill.left + self.px(34), pill.top, pill.right - self.px(12), pill.bottom)
+            } else {
+                rect(pill.left + self.px(12), pill.top, pill.right - self.px(34), pill.bottom)
+            };
+            // The pill text sits next to the dot: left in Arabic, right in English.
+            draw_text(mem, tr.running, &pill_text, self.fonts.btn, C_OK_TEXT, end);
+            self.draw_button(
+                mem,
+                &l.lang_btn,
+                tr.switch_label,
+                false,
+                self.hover == Some(HitAction::Language),
+            );
+
+            // ---- pairing PIN card
+            fill_round(mem, &l.pin_card, l.radius_lg, C_CARD, C_CARD_BORDER);
+            draw_text(
+                mem,
+                tr.pin_label,
+                &l.pin_label,
+                self.fonts.heading,
+                C_MUTED,
+                start,
+            );
+            match &self.pin {
+                Some(pin) => draw_text(
+                    mem,
+                    &format_pin(pin),
+                    &l.pin_value,
+                    self.fonts.pin,
+                    C_ACCENT,
+                    start,
+                ),
+                None => draw_text(mem, "••••••", &l.pin_value, self.fonts.pin, C_FAINT, start),
+            }
+
+            // copy-PIN button (primary when a PIN is shown)
+            let copy_pin_hover =
+                self.pin.is_some() && self.hover == Some(HitAction::CopyPin);
+            let copy_label = if self.is_copied(HitAction::CopyPin) { tr.copied } else { tr.copy };
+            let (fill, border, txt) = if self.pin.is_some() {
+                if copy_pin_hover {
+                    (C_ACCENT_HOVER, C_ACCENT_HOVER, C_ACCENT_TEXT)
+                } else {
+                    (C_ACCENT, C_ACCENT, C_ACCENT_TEXT)
+                }
+            } else {
+                (C_BTN, C_BTN_BORDER, C_FAINT)
+            };
+            fill_round(mem, &l.btn_copy_pin, l.radius_sm, fill, border);
+            draw_text(mem, copy_label, &l.btn_copy_pin, self.fonts.btn, txt, center);
+            self.draw_button(
+                mem,
+                &l.btn_change_pin,
+                tr.change_pin,
+                false,
+                self.hover == Some(HitAction::ChangePin),
+            );
+            let (hint, hint_color) = if self.pin.is_some() {
+                (tr.pin_hint_copy, C_FAINT)
+            } else {
+                (tr.pin_hint_hidden, C_AMBER)
+            };
+            draw_text(
+                mem,
+                hint,
+                &l.pin_hint,
+                self.fonts.small,
+                hint_color,
+                start,
+            );
+
+            // ---- addresses card
+            fill_round(mem, &l.addr_card, l.radius_lg, C_CARD, C_CARD_BORDER);
+            draw_text(
+                mem,
+                tr.addr_title,
+                &l.addr_title,
+                self.fonts.heading,
+                C_MUTED,
+                start,
+            );
+            for (i, entry) in self.entries.iter().enumerate() {
+                let Some(row) = l.rows.get(i) else { continue };
+                fill_round(mem, &row.row, l.radius_md, C_ROW, C_ROW_BORDER);
+                let inner_left = row.row.left + self.px(14);
+                let text_right = row.row.right - self.px(14);
+                match entry {
+                    AddrEntry::Url { url, lan } => {
+                        if let Some(copy_rc) = row.copy {
+                            // The URL sits on the reading-start side of the row's Copy button.
+                            let text_rc = if lang.is_rtl() {
+                                rect(
+                                    copy_rc.right + self.px(12),
+                                    row.row.top,
+                                    text_right,
+                                    row.row.bottom,
+                                )
+                            } else {
+                                rect(
+                                    inner_left,
+                                    row.row.top,
+                                    copy_rc.left - self.px(12),
+                                    row.row.bottom,
+                                )
+                            };
+                            draw_text(
+                                mem,
+                                url,
+                                &text_rc,
+                                self.fonts.mono,
+                                if *lan { C_TEXT } else { C_MUTED },
+                                start | DT_END_ELLIPSIS,
+                            );
+                            let label = if self.is_copied(HitAction::CopyUrl(i)) {
+                                tr.copied
+                            } else {
+                                tr.copy
+                            };
+                            self.draw_button(
+                                mem,
+                                &copy_rc,
+                                label,
+                                false,
+                                self.hover == Some(HitAction::CopyUrl(i)),
+                            );
+                        }
+                    }
+                    AddrEntry::NoLan => {
+                        let text_rc = rect(inner_left, row.row.top, text_right, row.row.bottom);
+                        draw_text(
+                            mem,
+                            tr.no_lan,
+                            &text_rc,
+                            self.fonts.small,
+                            C_MUTED,
+                            start,
+                        );
+                    }
+                }
+            }
+
+            // ---- stream quality card
+            fill_round(mem, &l.settings_card, l.radius_lg, C_CARD, C_CARD_BORDER);
+            draw_text(
+                mem,
+                tr.settings_title,
+                &l.settings_title,
+                self.fonts.heading,
+                C_MUTED,
+                start,
+            );
+            let now = Instant::now();
+            let (note, note_color) = match &self.settings_feedback {
+                Some((text, until, color)) if now < *until => (text.as_str(), *color),
+                _ => (tr.settings_note, C_FAINT),
+            };
+            draw_text(
+                mem,
+                note,
+                &l.settings_note,
+                self.fonts.small,
+                note_color,
+                end | DT_END_ELLIPSIS,
+            );
+            let columns = [
+                (StreamSetting::Quality, tr.quality, self.quality.to_string()),
+                (StreamSetting::Width, tr.max_width, self.max_width.to_string()),
+                (StreamSetting::Fps, tr.fps, format_fps(self.fps)),
+            ];
+            for (i, (setting, label, value)) in columns.iter().enumerate() {
+                let Some(column) = l.settings.get(i) else { continue };
+                draw_text(
+                    mem,
+                    label,
+                    &column.label,
+                    self.fonts.small,
+                    C_MUTED,
+                    center,
+                );
+                fill_round(mem, &column.value, self.px(8), C_ROW, C_ROW_BORDER);
+                draw_text(mem, value, &column.value, self.fonts.btn, C_ACCENT, DT_CENTER);
+                self.draw_button(
+                    mem,
+                    &column.minus,
+                    "−",
+                    false,
+                    self.hover == Some(HitAction::Step(*setting, StepDir::Down)),
+                );
+                self.draw_button(
+                    mem,
+                    &column.plus,
+                    "+",
+                    false,
+                    self.hover == Some(HitAction::Step(*setting, StepDir::Up)),
+                );
+            }
+
+            // ---- status card
+            fill_round(mem, &l.status_card, l.radius_lg, C_CARD, C_CARD_BORDER);
+            let (dx, dy, dr) = l.status_dot;
+            fill_circle(mem, dx, dy, dr, if self.clients > 0 { C_GREEN } else { C_FAINT });
+            let status_line = status_text(lang, self.clients);
+            let status_color = if self.clients > 0 { C_GREEN } else { C_MUTED };
+            draw_text(
+                mem,
+                &status_line,
+                &l.status_text,
+                self.fonts.status,
+                status_color,
+                start,
+            );
+            let (note, note_color) = if self.dry_run {
+                (tr.note_dry_run, C_AMBER)
+            } else {
+                (tr.note_normal, C_FAINT)
+            };
+            draw_text(
+                mem,
+                note,
+                &l.status_note,
+                self.fonts.small,
+                note_color,
+                start,
+            );
+
+            // ---- flush to screen
+            let _ = BitBlt(hdc, 0, 0, rc.right, rc.bottom, Some(mem), 0, 0, SRCCOPY);
+            SelectObject(mem, old);
+            let _ = DeleteObject(HGDIOBJ(bmp.0));
+            let _ = DeleteDC(mem);
+            let _ = EndPaint(self.hwnd, &ps);
+        }
+    }
+
+    // -------------------------------------------------------------- events
+
+    fn on_timer(&mut self) {
+        let mut dirty = false;
+        let clients = self.state.clients.load(Ordering::SeqCst);
+        if clients != self.clients {
+            self.clients = clients;
+            dirty = true;
+        }
+        if let Some((_, until)) = self.copied {
+            if Instant::now() >= until {
+                self.copied = None;
+                dirty = true;
+            }
+        }
+        if let Some((_, until, _)) = &self.settings_feedback {
+            if Instant::now() >= *until {
+                self.settings_feedback = None;
+                dirty = true;
+            }
+        }
+        if dirty {
+            self.invalidate();
+        }
+    }
+
+    fn on_mouse_move(&mut self, x: i32, y: i32) {
+        let hover = self.hits.iter().find(|h| pt_in(&h.rect, x, y)).map(|h| h.action);
+        if hover != self.hover {
+            self.hover = hover;
+            self.invalidate();
+        }
+        unsafe {
+            if !self.tracking {
+                let mut track = TRACKMOUSEEVENT {
+                    cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
+                    dwFlags: TME_LEAVE,
+                    hwndTrack: self.hwnd,
+                    dwHoverTime: 0,
+                };
+                let _ = TrackMouseEvent(&mut track);
+                self.tracking = true;
+            }
+            let cursor = if hover.is_some() {
+                LoadCursorW(None, IDC_HAND)
+            } else {
+                LoadCursorW(None, IDC_ARROW)
+            };
+            if let Ok(cursor) = cursor {
+                SetCursor(Some(cursor));
+            }
+        }
+    }
+
+    fn on_click(&mut self, x: i32, y: i32) {
+        let Some(hit) = self.hits.iter().find(|h| pt_in(&h.rect, x, y)).copied() else {
+            return;
+        };
+        match hit.action {
+            HitAction::ChangePin => self.open_pin_dialog(),
+            HitAction::CopyPin => {
+                if let Some(pin) = self.pin.clone() {
+                    unsafe {
+                        let _ = write_clipboard_text(&pin);
+                    }
+                    self.copied = Some((hit.action, Instant::now() + Duration::from_millis(1600)));
+                    self.invalidate();
+                }
+            }
+            HitAction::CopyUrl(i) => {
+                if let Some(AddrEntry::Url { url, .. }) = self.entries.get(i) {
+                    let url = url.clone();
+                    unsafe {
+                        let _ = write_clipboard_text(&url);
+                    }
+                    self.copied = Some((hit.action, Instant::now() + Duration::from_millis(1600)));
+                    self.invalidate();
+                }
+            }
+            HitAction::Step(setting, dir) => self.step_setting(setting, dir),
+            HitAction::Language => self.toggle_language(),
+        }
+    }
+
+    fn step_setting(&mut self, setting: StreamSetting, dir: StepDir) {
+        let (fps, max_width, quality) = match setting {
+            StreamSetting::Quality => (self.fps, self.max_width, step_quality(self.quality, dir)),
+            StreamSetting::Width => (self.fps, step_width(self.max_width, dir), self.quality),
+            StreamSetting::Fps => (step_fps(self.fps, dir), self.max_width, self.quality),
+        };
+        if (fps - self.fps).abs() < 0.001 && max_width == self.max_width && quality == self.quality
+        {
+            return;
+        }
+        self.apply_stream_settings(fps, max_width, quality);
+    }
+
+    /// Saves new stream settings to the config file, then applies them to the
+    /// running server: JPEG quality / width take effect on the next captured
+    /// frame, and the frame rate is picked up by every open stream.
+    fn apply_stream_settings(&mut self, fps: f64, max_width: i32, quality: i32) {
+        let mut config = self.state.config.blocking_write();
+        let mut next = config.clone();
+        next.fps = fps;
+        next.max_width = max_width;
+        next.jpeg_quality = quality;
+        match self.state.store.save(&next) {
+            Ok(()) => {
+                *config = next;
+                drop(config);
+                self.state.capturer.reconfigure(max_width, quality);
+                self.fps = fps;
+                self.max_width = max_width;
+                self.quality = quality;
+                self.settings_feedback = Some((
+                    self.lang.tr().saved.to_string(),
+                    Instant::now() + Duration::from_millis(1800),
+                    C_GREEN,
+                ));
+            }
+            Err(_) => {
+                drop(config);
+                self.settings_feedback = Some((
+                    self.lang.tr().save_failed.to_string(),
+                    Instant::now() + Duration::from_millis(3500),
+                    C_RED,
+                ));
+            }
+        }
+        self.invalidate();
+    }
+
+    /// Saves a new PIN hash and shows it in the window. Existing sessions stay
+    /// valid; only future logins must use the new PIN.
+    fn change_pin(&mut self, pin: &str) -> Result<(), String> {
+        let mut config = self.state.config.blocking_write();
+        let old_hash = config.pin_hash.clone();
+        config.pin_hash = crate::config::hash_secret(pin);
+        if let Err(err) = self.state.store.save(&config) {
+            config.pin_hash = old_hash;
+            return Err(pin_save_error(self.lang, &err.0));
+        }
+        drop(config);
+        self.pin = Some(pin.to_string());
+        // Put the fresh PIN on the clipboard so it can be pasted into the phone.
+        unsafe {
+            let _ = write_clipboard_text(pin);
+        }
+        self.copied = Some((HitAction::CopyPin, Instant::now() + Duration::from_millis(1800)));
+        self.invalidate();
+        Ok(())
+    }
+
+    fn open_pin_dialog(&mut self) {
+        if self.dialog.is_some() {
+            return;
+        }
+        unsafe {
+            let dialog = PinDialog::new(
+                self.hwnd,
+                self.hinst,
+                self.k,
+                &self.fonts,
+                self as *mut GuiState,
+                gui_save_pin,
+                self.lang,
+            );
+            let ptr = Box::into_raw(dialog);
+            let mut rc = rect(0, 0, (*ptr).layout.client_w, (*ptr).layout.client_h);
+            let style = WINDOW_STYLE(WS_POPUP.0 | WS_CAPTION.0 | WS_SYSMENU.0);
+            let _ = AdjustWindowRectExForDpi(
+                &mut rc,
+                style,
+                false,
+                WINDOW_EX_STYLE(0),
+                self.dpi,
+            );
+            let (ww, wh) = (rc.right - rc.left, rc.bottom - rc.top);
+            let mut owner_rc = rect(0, 0, 0, 0);
+            let _ = GetWindowRect(self.hwnd, &mut owner_rc);
+            let x = (owner_rc.left + owner_rc.right - ww) / 2;
+            let y = (owner_rc.top + owner_rc.bottom - wh) / 2;
+            let title = wide(self.lang.tr().dlg_caption);
+            let created = CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                DIALOG_CLASS,
+                PCWSTR(title.as_ptr()),
+                style,
+                x,
+                y,
+                ww,
+                wh,
+                Some(self.hwnd),
+                None,
+                Some(self.hinst),
+                Some(ptr as *const c_void),
+            );
+            match created {
+                Ok(hwnd) => {
+                    self.dialog = Some(hwnd);
+                    let _ = EnableWindow(self.hwnd, false);
+                    let _ = ShowWindow(hwnd, SW_SHOWNORMAL);
+                    let _ = SetForegroundWindow(hwnd);
+                    let edit = (*ptr).edit;
+                    if !edit.0.is_null() {
+                        let _ = SetFocus(Some(edit));
+                    }
+                }
+                Err(_) => {
+                    drop(Box::from_raw(ptr));
+                }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------- PIN dialog
+
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, VK_ESCAPE, VK_RETURN};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CS_DROPSHADOW, HMENU, SM_CXSCREEN, SM_CYSCREEN,
+};
+
+const EDIT_ID: i32 = 101;
+static DIALOG_PTR: AtomicIsize = AtomicIsize::new(0);
+static EDIT_OLD_PROC: AtomicIsize = AtomicIsize::new(0);
+
+type SaveCallback = fn(*mut GuiState, &str) -> Result<(), String>;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum DlgAction {
+    Generate,
+    Save,
+    Cancel,
+}
+
+struct DialogLayout {
+    client_w: i32,
+    client_h: i32,
+    title: RECT,
+    desc: RECT,
+    edit: RECT,
+    status: RECT,
+    btn_gen: RECT,
+    btn_save: RECT,
+    btn_cancel: RECT,
+    radius_sm: i32,
+}
+
+impl DialogLayout {
+    fn compute(k: f32) -> Self {
+        let p = |v: i32| -> i32 { ((v as f32) * k).round() as i32 };
+        let w = p(400);
+        let left = p(24);
+        let right = w - p(24);
+        let edit_w = p(250);
+        let edit_left = (w - edit_w) / 2;
+        let btn_top = p(184);
+        let btn_bottom = p(218);
+        let btn_save = rect(right - p(124), btn_top, right, btn_bottom);
+        Self {
+            client_w: w,
+            client_h: p(244),
+            title: rect(left, p(20), right, p(48)),
+            desc: rect(left, p(48), right, p(70)),
+            edit: rect(edit_left, p(86), edit_left + edit_w, p(126)),
+            status: rect(left, p(132), right, p(156)),
+            btn_gen: rect(left, btn_top, left + p(124), btn_bottom),
+            btn_save,
+            btn_cancel: rect(btn_save.left - p(10) - p(84), btn_top, btn_save.left - p(10), btn_bottom),
+            radius_sm: p(9),
+        }
+    }
+}
+
+struct PinDialog {
+    hwnd: HWND,
+    owner: HWND,
+    hinst: HINSTANCE,
+    k: f32,
+    lang: Lang,
+    fonts: *const Fonts,
+    layout: DialogLayout,
+    edit: HWND,
+    edit_brush: HBRUSH,
+    bg_brush: HBRUSH,
+    hover: Option<DlgAction>,
+    tracking: bool,
+    status: String,
+    status_color: COLORREF,
+    edit_old_proc: isize,
+    owner_ctx: *mut GuiState,
+    on_save: SaveCallback,
+}
+
+impl PinDialog {
+    unsafe fn new(
+        owner: HWND,
+        hinst: HINSTANCE,
+        k: f32,
+        fonts: *const Fonts,
+        owner_ctx: *mut GuiState,
+        on_save: SaveCallback,
+        lang: Lang,
+    ) -> Box<Self> {
+        Box::new(Self {
+            hwnd: HWND(std::ptr::null_mut()),
+            owner,
+            hinst,
+            k,
+            lang,
+            fonts,
+            layout: DialogLayout::compute(k),
+            edit: HWND(std::ptr::null_mut()),
+            edit_brush: CreateSolidBrush(C_INPUT_BG),
+            bg_brush: CreateSolidBrush(C_BG),
+            hover: None,
+            tracking: false,
+            status: String::new(),
+            status_color: C_MUTED,
+            edit_old_proc: 0,
+            owner_ctx,
+            on_save,
+        })
+    }
+
+    fn px(&self, v: i32) -> i32 {
+        ((v as f32) * self.k).round() as i32
+    }
+
+    fn set_status(&mut self, text: impl Into<String>, color: COLORREF) {
+        self.status = text.into();
+        self.status_color = color;
+        self.invalidate();
+    }
+
+    fn invalidate(&self) {
+        unsafe {
+            let _ = InvalidateRect(Some(self.hwnd), None, false);
+            if !self.owner.0.is_null() {
+                let _ = InvalidateRect(Some(self.owner), None, false);
+            }
+        }
+    }
+
+    fn hit(&self, x: i32, y: i32) -> Option<DlgAction> {
+        let l = &self.layout;
+        for (rc, action) in [
+            (&l.btn_gen, DlgAction::Generate),
+            (&l.btn_save, DlgAction::Save),
+            (&l.btn_cancel, DlgAction::Cancel),
+        ] {
+            if pt_in(rc, x, y) {
+                return Some(action);
+            }
+        }
+        None
+    }
+
+    fn generate(&mut self) {
+        let pin = new_pin();
+        unsafe {
+            set_window_text(self.edit, &pin);
+            let _ = SetFocus(Some(self.edit));
+            SendMessageW(self.edit, EM_SETSEL, Some(WPARAM(0)), Some(LPARAM(-1)));
+        }
+        self.set_status(self.lang.tr().dlg_new_code, C_MUTED);
+    }
+
+    fn save(&mut self) {
+        let raw = get_window_text(self.edit);
+        let clean = match validate_pin(&raw) {
+            Ok(pin) => pin,
+            Err(_) => {
+                self.set_status(self.lang.tr().dlg_invalid, C_RED);
+                unsafe {
+                    let _ = SetFocus(Some(self.edit));
+                }
+                return;
+            }
+        };
+        match (self.on_save)(self.owner_ctx, &clean) {
+            Ok(()) => {
+                unsafe {
+                    let _ = DestroyWindow(self.hwnd);
+                }
+            }
+            Err(err) => {
+                self.set_status(err, C_RED);
+            }
+        }
+    }
+
+    unsafe fn draw_button(&self, hdc: HDC, rc: &RECT, label: &str, primary: bool, hovered: bool) {
+        let (fill, border, text) = if primary {
+            if hovered {
+                (C_ACCENT_HOVER, C_ACCENT_HOVER, C_ACCENT_TEXT)
+            } else {
+                (C_ACCENT, C_ACCENT, C_ACCENT_TEXT)
+            }
+        } else if hovered {
+            (C_BTN_HOVER, C_BTN_BORDER_HOVER, C_TEXT)
+        } else {
+            (C_BTN, C_BTN_BORDER, C_TEXT)
+        };
+        fill_round(hdc, rc, self.layout.radius_sm, fill, border);
+        draw_text(hdc, label, rc, (*self.fonts).btn, text, align_center(self.lang));
+    }
+
+    unsafe fn paint(&self) {
+        let mut ps = PAINTSTRUCT::default();
+        let hdc = BeginPaint(self.hwnd, &mut ps);
+        let mut rc = rect(0, 0, 0, 0);
+        let _ = GetClientRect(self.hwnd, &mut rc);
+        let mem = CreateCompatibleDC(Some(hdc));
+        let bmp = CreateCompatibleBitmap(hdc, rc.right.max(1), rc.bottom.max(1));
+        let old = SelectObject(mem, HGDIOBJ(bmp.0));
+        FillRect(mem, &rc, self.bg_brush);
+
+        let l = &self.layout;
+        let f = &*self.fonts;
+        let tr = self.lang.tr();
+        let start = align_start(self.lang);
+        draw_text(mem, tr.dlg_title, &l.title, f.heading, C_TEXT, start);
+        draw_text(mem, tr.dlg_desc, &l.desc, f.small, C_MUTED, start);
+
+        // frame behind the native EDIT control, coloured by focus state
+        let focused = GetFocus() == self.edit;
+        let er = l.edit;
+        let frame = rect(er.left - self.px(3), er.top - 1, er.right + self.px(3), er.bottom + 1);
+        fill_round(
+            mem,
+            &frame,
+            l.radius_sm,
+            C_INPUT_BG,
+            if focused { C_ACCENT } else { C_BTN_BORDER },
+        );
+
+        if !self.status.is_empty() {
+            draw_text(
+                mem,
+                &self.status,
+                &l.status,
+                f.small,
+                self.status_color,
+                start,
+            );
+        }
+
+        self.draw_button(
+            mem,
+            &l.btn_gen,
+            tr.dlg_random,
+            false,
+            self.hover == Some(DlgAction::Generate),
+        );
+        self.draw_button(
+            mem,
+            &l.btn_save,
+            tr.dlg_save,
+            true,
+            self.hover == Some(DlgAction::Save),
+        );
+        self.draw_button(
+            mem,
+            &l.btn_cancel,
+            tr.dlg_cancel,
+            false,
+            self.hover == Some(DlgAction::Cancel),
+        );
+
+        let _ = BitBlt(hdc, 0, 0, rc.right, rc.bottom, Some(mem), 0, 0, SRCCOPY);
+        SelectObject(mem, old);
+        let _ = DeleteObject(HGDIOBJ(bmp.0));
+        let _ = DeleteDC(mem);
+        let _ = EndPaint(self.hwnd, &ps);
+    }
+
+    fn on_mouse_move(&mut self, x: i32, y: i32) {
+        let hover = self.hit(x, y);
+        if hover != self.hover {
+            self.hover = hover;
+            self.invalidate();
+        }
+        unsafe {
+            if !self.tracking {
+                let mut track = TRACKMOUSEEVENT {
+                    cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
+                    dwFlags: TME_LEAVE,
+                    hwndTrack: self.hwnd,
+                    dwHoverTime: 0,
+                };
+                let _ = TrackMouseEvent(&mut track);
+                self.tracking = true;
+            }
+            let cursor = if hover.is_some() {
+                LoadCursorW(None, IDC_HAND)
+            } else {
+                LoadCursorW(None, IDC_ARROW)
+            };
+            if let Ok(cursor) = cursor {
+                SetCursor(Some(cursor));
+            }
+        }
+    }
+}
+
+unsafe extern "system" fn edit_subclass(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    let old = EDIT_OLD_PROC.load(Ordering::SeqCst);
+    let old_fn: Option<unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT> =
+        if old != 0 { std::mem::transmute(old) } else { None };
+    match msg {
+        WM_KEYDOWN => {
+            let vk = wp.0 as u16;
+            if vk == VK_RETURN.0 {
+                let ptr = DIALOG_PTR.load(Ordering::SeqCst) as *mut PinDialog;
+                if !ptr.is_null() {
+                    (*ptr).save();
+                }
+                return LRESULT(0);
+            }
+            if vk == VK_ESCAPE.0 {
+                let ptr = DIALOG_PTR.load(Ordering::SeqCst) as *mut PinDialog;
+                if !ptr.is_null() {
+                    let _ = DestroyWindow((*ptr).hwnd);
+                }
+                return LRESULT(0);
+            }
+        }
+        WM_CHAR => {
+            // swallow Enter/Esc characters so the edit control does not beep
+            if wp.0 == 13 || wp.0 == 27 {
+                return LRESULT(0);
+            }
+        }
+        WM_SETFOCUS | WM_KILLFOCUS => {
+            let result = match old_fn {
+                Some(f) => f(hwnd, msg, wp, lp),
+                None => DefWindowProcW(hwnd, msg, wp, lp),
+            };
+            let ptr = DIALOG_PTR.load(Ordering::SeqCst) as *mut PinDialog;
+            if !ptr.is_null() {
+                let _ = InvalidateRect(Some((*ptr).owner), None, false);
+            }
+            return result;
+        }
+        _ => {}
+    }
+    match old_fn {
+        Some(f) => f(hwnd, msg, wp, lp),
+        None => DefWindowProcW(hwnd, msg, wp, lp),
+    }
+}
+
+unsafe extern "system" fn dialog_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut PinDialog;
+    match msg {
+        WM_NCCREATE => {
+            let cs = &*(lp.0 as *const CREATESTRUCTW);
+            let data = cs.lpCreateParams as *mut PinDialog;
+            if !data.is_null() {
+                (*data).hwnd = hwnd;
+                SetWindowLongPtrW(hwnd, GWLP_USERDATA, data as isize);
+            }
+            return DefWindowProcW(hwnd, msg, wp, lp);
+        }
+        WM_CREATE => {
+            if !ptr.is_null() {
+                let d = &mut *ptr;
+                let l = &d.layout;
+                let width = l.edit.right - l.edit.left;
+                let height = l.edit.bottom - l.edit.top;
+                let edit = CreateWindowExW(
+                    WINDOW_EX_STYLE(0),
+                    w!("EDIT"),
+                    w!(""),
+                    WINDOW_STYLE(WS_CHILD.0 | WS_VISIBLE.0 | WS_TABSTOP.0 | ES_STYLE),
+                    l.edit.left,
+                    l.edit.top,
+                    width,
+                    height,
+                    Some(hwnd),
+                    Some(HMENU(EDIT_ID as *mut c_void)),
+                    Some(d.hinst),
+                    None,
+                );
+                if let Ok(edit) = edit {
+                    d.edit = edit;
+                    let font = (*d.fonts).input;
+                    SendMessageW(
+                        edit,
+                        WM_SETFONT,
+                        Some(WPARAM(font.0 as usize)),
+                        Some(LPARAM(1)),
+                    );
+                    SendMessageW(edit, EM_SETLIMITTEXT, Some(WPARAM(12)), None);
+                    let old = SetWindowLongPtrW(
+                        edit,
+                        GWLP_WNDPROC,
+                        edit_subclass as *const () as usize as isize,
+                    );
+                    d.edit_old_proc = old;
+                    EDIT_OLD_PROC.store(old, Ordering::SeqCst);
+                    // Start with a fresh random PIN selected, ready to save (or type over).
+                    let fresh = new_pin();
+                    set_window_text(edit, &fresh);
+                    SendMessageW(edit, EM_SETSEL, Some(WPARAM(0)), Some(LPARAM(-1)));
+                }
+                DIALOG_PTR.store(ptr as isize, Ordering::SeqCst);
+                let _ = SetFocus(Some(edit.unwrap_or(d.edit)));
+            }
+            LRESULT(0)
+        }
+        WM_ERASEBKGND => LRESULT(1),
+        WM_PAINT => {
+            if !ptr.is_null() {
+                (*ptr).paint();
+            } else {
+                return DefWindowProcW(hwnd, msg, wp, lp);
+            }
+            LRESULT(0)
+        }
+        WM_CTLCOLOREDIT => {
+            if ptr.is_null() {
+                return DefWindowProcW(hwnd, msg, wp, lp);
+            }
+            let d = &*ptr;
+            let hdc = HDC(wp.0 as *mut c_void);
+            SetBkMode(hdc, TRANSPARENT);
+            SetBkColor(hdc, C_INPUT_BG);
+            SetTextColor(hdc, C_ACCENT);
+            LRESULT(d.edit_brush.0 as isize)
+        }
+        WM_MOUSEMOVE => {
+            if !ptr.is_null() {
+                let (x, y) = mouse_xy(lp);
+                (*ptr).on_mouse_move(x, y);
+            }
+            LRESULT(0)
+        }
+        WM_MOUSELEAVE => {
+            if !ptr.is_null() {
+                let d = &mut *ptr;
+                d.tracking = false;
+                if d.hover.take().is_some() {
+                    d.invalidate();
+                }
+            }
+            LRESULT(0)
+        }
+        WM_LBUTTONUP => {
+            if !ptr.is_null() {
+                let d = &mut *ptr;
+                let (x, y) = mouse_xy(lp);
+                match d.hit(x, y) {
+                    Some(DlgAction::Generate) => d.generate(),
+                    Some(DlgAction::Save) => d.save(),
+                    Some(DlgAction::Cancel) => {
+                        let _ = DestroyWindow(hwnd);
+                    }
+                    None => {}
+                }
+            }
+            LRESULT(0)
+        }
+        WM_KEYDOWN => {
+            if !ptr.is_null() {
+                let d = &mut *ptr;
+                let vk = wp.0 as u16;
+                if vk == VK_RETURN.0 {
+                    d.save();
+                } else if vk == VK_ESCAPE.0 {
+                    let _ = DestroyWindow(hwnd);
+                }
+            }
+            LRESULT(0)
+        }
+        WM_CLOSE => {
+            let _ = DestroyWindow(hwnd);
+            LRESULT(0)
+        }
+        WM_DESTROY => {
+            if !ptr.is_null() {
+                let d = &mut *ptr;
+                DIALOG_PTR.store(0, Ordering::SeqCst);
+                EDIT_OLD_PROC.store(0, Ordering::SeqCst);
+                d.edit_old_proc = 0;
+                let _ = DeleteObject(HGDIOBJ(d.edit_brush.0));
+                let _ = DeleteObject(HGDIOBJ(d.bg_brush.0));
+                d.edit_brush = HBRUSH(std::ptr::null_mut());
+                d.bg_brush = HBRUSH(std::ptr::null_mut());
+                if !d.owner_ctx.is_null() {
+                    (*d.owner_ctx).dialog = None;
+                    (*d.owner_ctx).invalidate();
+                }
+                let _ = EnableWindow(d.owner, true);
+                let _ = SetForegroundWindow(d.owner);
+            }
+            LRESULT(0)
+        }
+        WM_NCDESTROY => {
+            if !ptr.is_null() {
+                SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+                let _ = Box::from_raw(ptr);
+            }
+            DefWindowProcW(hwnd, msg, wp, lp)
+        }
+        _ => DefWindowProcW(hwnd, msg, wp, lp),
+    }
+}
+
+fn gui_save_pin(ctx: *mut GuiState, pin: &str) -> Result<(), String> {
+    let gui = unsafe { &mut *ctx };
+    gui.change_pin(pin)
+}
+
+// ------------------------------------------------------------- main window
+
+use windows::Win32::UI::WindowsAndMessaging::{IDYES, MB_ICONQUESTION, MB_YESNO, WM_NCDESTROY};
+
+unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut GuiState;
+    match msg {
+        WM_NCCREATE => {
+            let cs = &*(lp.0 as *const CREATESTRUCTW);
+            let data = cs.lpCreateParams as *mut GuiState;
+            if !data.is_null() {
+                (*data).hwnd = hwnd;
+                SetWindowLongPtrW(hwnd, GWLP_USERDATA, data as isize);
+            }
+            DefWindowProcW(hwnd, msg, wp, lp)
+        }
+        WM_CREATE => {
+            if !ptr.is_null() {
+                SetTimer(Some(hwnd), TIMER_STATUS, TIMER_MS, None);
+                let g = &mut *ptr;
+                g.clients = g.state.clients.load(Ordering::SeqCst);
+            }
+            LRESULT(0)
+        }
+        WM_ERASEBKGND => LRESULT(1),
+        WM_PAINT => {
+            if !ptr.is_null() {
+                (*ptr).paint();
+            } else {
+                return DefWindowProcW(hwnd, msg, wp, lp);
+            }
+            LRESULT(0)
+        }
+        WM_TIMER => {
+            if !ptr.is_null() && wp.0 == TIMER_STATUS {
+                (*ptr).on_timer();
+            }
+            LRESULT(0)
+        }
+        WM_MOUSEMOVE => {
+            if !ptr.is_null() {
+                let (x, y) = mouse_xy(lp);
+                (*ptr).on_mouse_move(x, y);
+            }
+            LRESULT(0)
+        }
+        WM_MOUSELEAVE => {
+            if !ptr.is_null() {
+                let g = &mut *ptr;
+                g.tracking = false;
+                if g.hover.take().is_some() {
+                    g.invalidate();
+                }
+            }
+            LRESULT(0)
+        }
+        WM_LBUTTONUP => {
+            if !ptr.is_null() {
+                let (x, y) = mouse_xy(lp);
+                (*ptr).on_click(x, y);
+            }
+            LRESULT(0)
+        }
+        WM_CLOSE => {
+            let lang = if ptr.is_null() { Lang::En } else { unsafe { (*ptr).lang } };
+            let tr = lang.tr();
+            let text = wide(tr.close_text);
+            let title = wide(tr.close_title);
+            let res = MessageBoxW(
+                Some(hwnd),
+                PCWSTR(text.as_ptr()),
+                PCWSTR(title.as_ptr()),
+                MB_YESNO | MB_ICONQUESTION,
+            );
+            if res.0 == IDYES.0 {
+                let _ = DestroyWindow(hwnd);
+            }
+            LRESULT(0)
+        }
+        WM_DESTROY => {
+            if !ptr.is_null() {
+                let _ = KillTimer(Some(hwnd), TIMER_STATUS);
+                let g = &mut *ptr;
+                if let Some(tx) = g.shutdown.take() {
+                    let _ = tx.send(());
+                }
+            }
+            PostQuitMessage(0);
+            LRESULT(0)
+        }
+        WM_NCDESTROY => {
+            if !ptr.is_null() {
+                SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+                let _ = Box::from_raw(ptr);
+            }
+            DefWindowProcW(hwnd, msg, wp, lp)
+        }
+        _ => DefWindowProcW(hwnd, msg, wp, lp),
+    }
+}
+
+/// Creates the main window and runs the Win32 message loop on the calling
+/// thread. Returns when the window has been closed and destroyed.
+pub fn run_gui(options: GuiOptions, shutdown: Shutdown) -> Result<(), String> {
+    unsafe {
+        let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        let dpi = match GetDpiForSystem() {
+            0 => 96,
+            d => d,
+        };
+        let k = dpi as f32 / 96.0;
+
+        let module = GetModuleHandleW(None).map_err(|e| format!("GetModuleHandleW: {e}"))?;
+        let hinst = HINSTANCE(module.0);
+        let bg_brush = CreateSolidBrush(C_BG);
+        let icon = LoadIconW(None, IDI_APPLICATION).unwrap_or_default();
+        let cursor = LoadCursorW(None, IDC_ARROW).unwrap_or_default();
+
+        let main_class = WNDCLASSEXW {
+            cbSize: size_of::<WNDCLASSEXW>() as u32,
+            style: CS_HREDRAW | CS_VREDRAW,
+            lpfnWndProc: Some(main_proc),
+            cbClsExtra: 0,
+            cbWndExtra: 0,
+            hInstance: hinst,
+            hIcon: icon,
+            hCursor: cursor,
+            hbrBackground: bg_brush,
+            lpszMenuName: PCWSTR::null(),
+            lpszClassName: MAIN_CLASS,
+            hIconSm: icon,
+        };
+        let dialog_class = WNDCLASSEXW {
+            lpszClassName: DIALOG_CLASS,
+            lpfnWndProc: Some(dialog_proc),
+            style: CS_HREDRAW | CS_VREDRAW | CS_DROPSHADOW,
+            ..main_class
+        };
+        if RegisterClassExW(&main_class) == 0 || RegisterClassExW(&dialog_class) == 0 {
+            let _ = DeleteObject(HGDIOBJ(bg_brush.0));
+            return Err("Could not register the window class".to_string());
+        }
+
+        let lang = {
+            let saved = options.state.config.blocking_read().lang.clone();
+            Lang::from_setting(saved.as_deref(), Lang::system())
+        };
+        let entries = options.entries;
+        let layout = Layout::compute(k, &entries, lang);
+        let style = WINDOW_STYLE(WS_CAPTION.0 | WS_SYSMENU.0 | WS_MINIMIZEBOX.0);
+        let mut wrc = rect(0, 0, layout.client_w, layout.client_h);
+        AdjustWindowRectExForDpi(&mut wrc, style, false, WINDOW_EX_STYLE(0), dpi)
+            .map_err(|e| format!("AdjustWindowRectExForDpi: {e}"))?;
+        let ww = wrc.right - wrc.left;
+        let wh = wrc.bottom - wrc.top;
+        let x = ((GetSystemMetrics(SM_CXSCREEN) - ww) / 2).max(0);
+        let y = ((GetSystemMetrics(SM_CYSCREEN) - wh) / 2).max(0);
+
+        let state = Box::new(GuiState::new(
+            options.state,
+            options.pin,
+            options.dry_run,
+            entries,
+            shutdown,
+            k,
+            dpi,
+            hinst,
+            lang,
+        ));
+        let state_ptr = Box::into_raw(state);
+        let title = wide("PC Remote Agent");
+        let created = CreateWindowExW(
+            WINDOW_EX_STYLE(0),
+            MAIN_CLASS,
+            PCWSTR(title.as_ptr()),
+            style,
+            x,
+            y,
+            ww,
+            wh,
+            None,
+            None,
+            Some(hinst),
+            Some(state_ptr as *const c_void),
+        );
+        let hwnd = match created {
+            Ok(hwnd) => hwnd,
+            Err(_) => {
+                drop(Box::from_raw(state_ptr));
+                let _ = DeleteObject(HGDIOBJ(bg_brush.0));
+                return Err("Could not create the agent window".to_string());
+            }
+        };
+
+        let _ = ShowWindow(hwnd, SW_SHOWNORMAL);
+        let _ = UpdateWindow(hwnd);
+
+        let mut msg = MSG::default();
+        loop {
+            let ret = GetMessageW(&mut msg, None, 0, 0);
+            if ret.0 <= 0 {
+                break;
+            }
+            let _ = TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+
+        let _ = DeleteObject(HGDIOBJ(bg_brush.0));
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quality_steps_by_five_within_bounds() {
+        assert_eq!(step_quality(60, StepDir::Up), 65);
+        assert_eq!(step_quality(60, StepDir::Down), 55);
+        assert_eq!(step_quality(88, StepDir::Up), 90);
+        assert_eq!(step_quality(28, StepDir::Down), 25);
+        assert_eq!(step_quality(90, StepDir::Up), 90);
+        assert_eq!(step_quality(25, StepDir::Down), 25);
+    }
+
+    #[test]
+    fn width_steps_through_presets() {
+        assert_eq!(step_width(1280, StepDir::Up), 1600);
+        assert_eq!(step_width(1280, StepDir::Down), 1024);
+        assert_eq!(step_width(900, StepDir::Up), 960);
+        assert_eq!(step_width(900, StepDir::Down), 800);
+        assert_eq!(step_width(480, StepDir::Down), 480);
+        assert_eq!(step_width(2560, StepDir::Up), 2560);
+        assert_eq!(step_width(1600, StepDir::Down), 1280);
+    }
+
+    #[test]
+    fn fps_steps_by_whole_numbers_within_bounds() {
+        assert_eq!(step_fps(10.0, StepDir::Up), 11.0);
+        assert_eq!(step_fps(10.0, StepDir::Down), 9.0);
+        assert_eq!(step_fps(7.5, StepDir::Up), 8.0);
+        assert_eq!(step_fps(7.5, StepDir::Down), 7.0);
+        assert_eq!(step_fps(20.0, StepDir::Up), 20.0);
+        assert_eq!(step_fps(1.0, StepDir::Down), 1.0);
+        assert_eq!(step_fps(f64::NAN, StepDir::Up), 11.0);
+        assert_eq!(format_fps(10.0), "10");
+        assert_eq!(format_fps(7.5), "7.5");
+    }
+
+    #[test]
+    fn system_language_detection_uses_primary_language_id() {
+        assert_eq!(Lang::from_langid(0x0401), Lang::Ar); // ar-SA
+        assert_eq!(Lang::from_langid(0x0801), Lang::Ar); // ar-IQ
+        assert_eq!(Lang::from_langid(0xC001), Lang::Ar); // ar-EG
+        assert_eq!(Lang::from_langid(0x0409), Lang::En); // en-US
+        assert_eq!(Lang::from_langid(0x0809), Lang::En); // en-GB
+        assert_eq!(Lang::from_langid(0x0407), Lang::En); // de-DE
+        assert_eq!(Lang::from_langid(0), Lang::En);
+    }
+
+    #[test]
+    fn saved_language_overrides_only_when_valid() {
+        assert_eq!(Lang::from_setting(Some("ar"), Lang::En), Lang::Ar);
+        assert_eq!(Lang::from_setting(Some("en"), Lang::Ar), Lang::En);
+        assert_eq!(Lang::from_setting(Some(" AR "), Lang::En), Lang::Ar);
+        assert_eq!(Lang::from_setting(Some("English"), Lang::Ar), Lang::En);
+        assert_eq!(Lang::from_setting(None, Lang::Ar), Lang::Ar);
+        assert_eq!(Lang::from_setting(Some("system"), Lang::Ar), Lang::Ar);
+        assert_eq!(Lang::from_setting(Some("fr"), Lang::En), Lang::En);
+        assert_eq!(Lang::Ar.toggled(), Lang::En);
+        assert_eq!(Lang::En.toggled(), Lang::Ar);
+        assert_eq!(Lang::Ar.id(), "ar");
+        assert_eq!(Lang::En.id(), "en");
+        assert!(Lang::Ar.is_rtl());
+        assert!(!Lang::En.is_rtl());
+        // The header button always names the language it switches to.
+        assert_eq!(Lang::Ar.tr().switch_label, "English");
+        assert_eq!(Lang::En.tr().switch_label, "العربية");
+    }
+
+    #[test]
+    fn translations_cover_both_languages() {
+        fn has_arabic(s: &str) -> bool {
+            s.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c))
+        }
+        let ar = Lang::Ar.tr();
+        let en = Lang::En.tr();
+        let ar_fields = [
+            ar.title, ar.running, ar.pin_label, ar.copy, ar.copied, ar.change_pin,
+            ar.pin_hint_copy, ar.pin_hint_hidden, ar.addr_title, ar.no_lan,
+            ar.settings_title, ar.settings_note, ar.saved, ar.save_failed, ar.quality,
+            ar.max_width, ar.fps, ar.status_none, ar.status_one, ar.note_normal,
+            ar.note_dry_run, ar.close_title, ar.close_text, ar.dlg_caption, ar.dlg_title,
+            ar.dlg_desc, ar.dlg_random, ar.dlg_save, ar.dlg_cancel, ar.dlg_new_code,
+            ar.dlg_invalid,
+        ];
+        for field in ar_fields {
+            assert!(has_arabic(field), "Arabic table field is not Arabic: {field:?}");
+        }
+        let en_fields = [
+            en.title, en.running, en.pin_label, en.copy, en.copied, en.change_pin,
+            en.pin_hint_copy, en.pin_hint_hidden, en.addr_title, en.no_lan,
+            en.settings_title, en.settings_note, en.saved, en.save_failed, en.quality,
+            en.max_width, en.fps, en.status_none, en.status_one, en.note_normal,
+            en.note_dry_run, en.close_title, en.close_text, en.dlg_caption, en.dlg_title,
+            en.dlg_desc, en.dlg_random, en.dlg_save, en.dlg_cancel, en.dlg_new_code,
+            en.dlg_invalid,
+        ];
+        for field in en_fields {
+            assert!(!has_arabic(field), "English table field contains Arabic: {field:?}");
+            assert!(field.chars().any(|c| c.is_ascii_alphabetic()), "empty English field");
+        }
+        for lang in [Lang::Ar, Lang::En] {
+            assert_eq!(status_text(lang, 0), lang.tr().status_none);
+            assert_eq!(status_text(lang, 1), lang.tr().status_one);
+            let three = status_text(lang, 3);
+            assert!(three.contains('3'));
+            assert_eq!(has_arabic(&three), lang == Lang::Ar);
+            assert!(pin_save_error(lang, "disk full").contains("disk full"));
+            let bind = bind_error(lang, "0.0.0.0", 8765, "address in use");
+            assert!(bind.contains("0.0.0.0:8765") && bind.contains("address in use"));
+            assert_eq!(has_arabic(&bind), lang == Lang::Ar);
+            let listen = listener_error(lang, "boom");
+            assert!(listen.contains("boom"));
+            assert_eq!(has_arabic(&listen), lang == Lang::Ar);
+        }
+    }
+
+    #[test]
+    fn english_layout_mirrors_arabic_and_keeps_hits_valid() {
+        let entries = vec![
+            AddrEntry::Url { url: "http://192.168.1.10:8765".to_string(), lan: true },
+            AddrEntry::NoLan,
+        ];
+        let ar = Layout::compute(1.0, &entries, Lang::Ar);
+        let en = Layout::compute(1.0, &entries, Lang::En);
+        assert_eq!(ar.client_w, 580);
+        assert_eq!(en.client_w, 580);
+        assert_eq!(ar.client_h, en.client_h);
+        let w = 580;
+        for (a, e) in [
+            (ar.pin_card, en.pin_card),
+            (ar.addr_card, en.addr_card),
+            (ar.settings_card, en.settings_card),
+            (ar.status_card, en.status_card),
+            (ar.status_pill, en.status_pill),
+            (ar.lang_btn, en.lang_btn),
+            (ar.title, en.title),
+            (ar.pin_label, en.pin_label),
+            (ar.pin_value, en.pin_value),
+            (ar.btn_copy_pin, en.btn_copy_pin),
+            (ar.btn_change_pin, en.btn_change_pin),
+            (ar.pin_hint, en.pin_hint),
+            (ar.addr_title, en.addr_title),
+            (ar.settings_title, en.settings_title),
+            (ar.settings_note, en.settings_note),
+            (ar.status_text, en.status_text),
+            (ar.status_note, en.status_note),
+            (ar.rows[0].row, en.rows[0].row),
+            (ar.rows[0].copy.unwrap(), en.rows[0].copy.unwrap()),
+        ] {
+            assert_eq!(e, mirror_rect(a, w), "rectangle was not mirrored for English");
+        }
+        for i in 0..3 {
+            assert_eq!(en.settings[i].minus, mirror_rect(ar.settings[i].minus, w));
+            assert_eq!(en.settings[i].plus, mirror_rect(ar.settings[i].plus, w));
+            assert_eq!(en.settings[i].label, mirror_rect(ar.settings[i].label, w));
+            assert_eq!(en.settings[i].value, mirror_rect(ar.settings[i].value, w));
+        }
+        assert_eq!(en.status_dot.0, w - ar.status_dot.0);
+        // The copy-PIN button is on the left in Arabic and on the right in English.
+        assert!(ar.btn_copy_pin.right <= w / 2);
+        assert!(en.btn_copy_pin.left >= w / 2);
+        // Status pill and language button sit on the right in English.
+        assert!(en.status_pill.left >= w / 2);
+        assert!(en.lang_btn.right <= en.status_pill.left);
+        // Settings keep the same column order (quality, max width, fps), just mirrored.
+        assert!(ar.settings[0].minus.left > ar.settings[2].minus.left);
+        assert!(en.settings[0].minus.left < en.settings[2].minus.left);
+
+        for lang in [Lang::Ar, Lang::En] {
+            let layout = Layout::compute(1.0, &entries, lang);
+            let hits = build_hits(&layout, &entries);
+            assert!(hits
+                .iter()
+                .any(|h| h.action == HitAction::Language && h.rect == layout.lang_btn));
+            assert_eq!(hits.iter().filter(|h| matches!(h.action, HitAction::CopyUrl(_))).count(), 1);
+            assert_eq!(hits.len(), 10);
+            for hit in &hits {
+                assert!(
+                    hit.rect.left >= 0
+                        && hit.rect.top >= 0
+                        && hit.rect.right <= layout.client_w
+                        && hit.rect.bottom <= layout.client_h,
+                    "hit outside window: {:?} {:?}",
+                    hit.action,
+                    hit.rect
+                );
+            }
+            for (i, a) in hits.iter().enumerate() {
+                for b in &hits[i + 1..] {
+                    let overlap = a.rect.left < b.rect.right
+                        && b.rect.left < a.rect.right
+                        && a.rect.top < b.rect.bottom
+                        && b.rect.top < a.rect.bottom;
+                    assert!(!overlap, "overlapping hits: {:?} and {:?}", a.action, b.action);
+                }
+            }
+        }
+    }
+}

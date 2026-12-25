@@ -1,0 +1,28 @@
+# Android
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/local.properties
+*.iml
+.idea/
+
+# Python agent (legacy)
+server/.venv/
+server/agent_config.json
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Rust agent
+agent/target/
+agent/agent_config.json
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Built release artifacts (uploaded as GitHub Release assets)
+dist/
+*.apk
+*.zip

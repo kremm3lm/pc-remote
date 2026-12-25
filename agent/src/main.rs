@@ -1,0 +1,508 @@
+//! PC Remote Agent (Rust) — control this Windows PC from an Android phone.
+//!
+//! Lightweight native replacement for the earlier Python agent. Serves the
+//! same REST + WebSocket protocol, so the Android app needs no changes.
+//!
+//! Started with no arguments it opens a small native desktop window (PIN,
+//! addresses, connected-phone status). Started with CLI arguments it behaves
+//! like a classic console program (banner, `--help`, Ctrl+C to stop).
+#![cfg_attr(not(test), windows_subsystem = "windows")]
+
+mod config;
+mod gui;
+mod input;
+mod screen;
+mod security;
+mod server;
+mod system_ops;
+mod terminal;
+
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::process::ExitCode;
+use std::sync::Arc;
+
+use clap::Parser;
+use tokio::net::TcpListener;
+
+use crate::config::{AgentConfig, ConfigError, ConfigStore};
+use crate::gui::AddrEntry;
+use crate::server::{router, AppState, APP_NAME, APP_VERSION};
+use crate::system_ops::get_lan_urls;
+
+/// PC Remote Agent - control this Windows PC from your Android phone.
+#[derive(Debug, Parser)]
+#[command(name = "pc-remote-agent", version = APP_VERSION, about)]
+struct Cli {
+    /// Bind address (default: 0.0.0.0)
+    #[arg(long)]
+    host: Option<String>,
+
+    /// Port (default: 8765)
+    #[arg(long)]
+    port: Option<i32>,
+
+    /// Set a new 4-12 digit pairing PIN and save it (e.g. --pin 246810)
+    #[arg(long)]
+    pin: Option<String>,
+
+    /// Path to config file (default: agent_config.json next to the exe)
+    #[arg(long)]
+    config: Option<PathBuf>,
+
+    /// Safe demo mode: stream screen and show stats, but do not control input, close processes or power off
+    #[arg(long = "dry-run")]
+    dry_run: bool,
+
+    /// Screen stream FPS (default: 10)
+    #[arg(long)]
+    fps: Option<f64>,
+
+    /// Max stream width in pixels (default: 1280)
+    #[arg(long = "max-width")]
+    max_width: Option<i32>,
+
+    /// JPEG quality 25-90 (default: 60)
+    #[arg(long)]
+    quality: Option<i32>,
+
+    /// Open the desktop window (this is already the default when no arguments are given)
+    #[arg(long)]
+    gui: bool,
+
+    /// Stay in console mode even when no other argument is given
+    #[arg(long)]
+    cli: bool,
+}
+
+/// Configuration after merging saved settings with command-line overrides.
+struct Prepared {
+    store: ConfigStore,
+    config: AgentConfig,
+    shown_pin: Option<String>,
+    dry_run: bool,
+}
+
+fn prepare(cli: &Cli) -> Result<Prepared, (String, u8)> {
+    let store = ConfigStore::new(cli.config.clone());
+    let (mut config, shown_pin) = store
+        .prepare(cli.pin.as_deref())
+        .map_err(|ConfigError(message)| (format!("Configuration error: {message}"), 2))?;
+
+    if let Some(host) = &cli.host {
+        config.host = host.trim().to_string();
+    }
+    if let Some(port) = cli.port {
+        if !(1..=65535).contains(&port) {
+            return Err(("Port must be between 1 and 65535".to_string(), 2));
+        }
+        config.port = port as u16;
+    }
+    if let Some(fps) = cli.fps {
+        if fps.is_finite() {
+            config.fps = fps.clamp(1.0, 20.0);
+        }
+    }
+    if let Some(max_width) = cli.max_width {
+        config.max_width = max_width.clamp(480, 2560);
+    }
+    if let Some(quality) = cli.quality {
+        config.jpeg_quality = quality.clamp(25, 90);
+    }
+
+    Ok(Prepared {
+        store,
+        config,
+        shown_pin,
+        dry_run: cli.dry_run,
+    })
+}
+
+/// Addresses to list in the window's "phone app" card, top to bottom.
+fn build_entries(config: &AgentConfig) -> Vec<AddrEntry> {
+    let port = config.port;
+    let host = config.host.trim();
+    let wildcard = matches!(host, "0.0.0.0" | "::" | "");
+    if wildcard {
+        let mut entries: Vec<AddrEntry> = get_lan_urls(port)
+            .into_iter()
+            .map(|url| AddrEntry::Url { url, lan: true })
+            .collect();
+        if entries.is_empty() {
+            entries.push(AddrEntry::NoLan);
+        }
+        entries.push(AddrEntry::Url {
+            url: format!("http://127.0.0.1:{port}"),
+            lan: false,
+        });
+        entries
+    } else if host.starts_with("127.") || host.eq_ignore_ascii_case("localhost") {
+        vec![AddrEntry::Url {
+            url: format!("http://{host}:{port}"),
+            lan: false,
+        }]
+    } else {
+        vec![AddrEntry::Url {
+            url: format!("http://{host}:{port}"),
+            lan: true,
+        }]
+    }
+}
+
+fn print_banner(config: &AgentConfig, shown_pin: Option<&str>, dry_run: bool) {
+    let line = "=".repeat(62);
+    println!("{line}");
+    println!("  {APP_NAME} {APP_VERSION}");
+    println!("{line}");
+    match shown_pin {
+        Some(pin) => {
+            println!("  Pairing PIN : {pin}");
+            println!("  (Write this PIN down. Only its hash is stored on disk.)");
+        }
+        None => {
+            println!("  Pairing PIN : unchanged (use  --pin 1234  to set a new one)");
+        }
+    }
+    println!();
+    println!("  Enter this address in the phone app:");
+    println!("    Local : http://127.0.0.1:{}", config.port);
+    if matches!(config.host.as_str(), "0.0.0.0" | "::" | "") {
+        let urls = get_lan_urls(config.port);
+        if urls.is_empty() {
+            println!("    Phone : (no LAN address found - check Wi-Fi / network)");
+        } else {
+            for url in urls {
+                println!("    Phone : {url}");
+            }
+        }
+    } else if !config.host.starts_with("127.") {
+        println!("    Phone : http://{}:{}", config.host, config.port);
+    }
+    println!();
+    if dry_run {
+        println!("  !! DRY-RUN MODE: no input, process closing or power action is executed.");
+        println!();
+    }
+    println!("  Keep this window open while using the phone app. Press Ctrl+C to stop.");
+    println!("{line}");
+    use std::io::Write;
+    let _ = std::io::stdout().flush();
+}
+
+async fn shutdown_signal() {
+    let _ = tokio::signal::ctrl_c().await;
+}
+
+/// Classic console mode. Because the exe is built for the Windows GUI
+/// subsystem, attach to the console of the shell that started us so the
+/// banner / `--help` / errors show up where the user expects them.
+#[cfg(all(windows, not(test)))]
+fn attach_parent_console() {
+    use windows::Win32::System::Console::{
+        AllocConsole, AttachConsole, GetStdHandle, ATTACH_PARENT_PROCESS, STD_OUTPUT_HANDLE,
+    };
+    unsafe {
+        // stdout already redirected to a pipe/file (tests, scripts) or inherited:
+        // leave those handles alone.
+        if let Ok(handle) = GetStdHandle(STD_OUTPUT_HANDLE) {
+            if !handle.is_invalid() && !handle.0.is_null() {
+                return;
+            }
+        }
+        if AttachConsole(ATTACH_PARENT_PROCESS).is_err() {
+            // Started from Explorer while passing arguments: give the CLI its own console.
+            let _ = AllocConsole();
+        }
+    }
+}
+
+fn main() -> ExitCode {
+    let raw: Vec<std::ffi::OsString> = std::env::args_os().collect();
+    let is_help_or_version = raw.iter().skip(1).any(|arg| {
+        matches!(
+            arg.to_str(),
+            Some("--help" | "-h" | "--version" | "-V")
+        )
+    });
+    let has_gui_flag = raw.iter().skip(1).any(|arg| arg.to_str() == Some("--gui"));
+    let has_cli_flag = raw.iter().skip(1).any(|arg| arg.to_str() == Some("--cli"));
+    let gui_mode = !is_help_or_version && !has_cli_flag && (raw.len() <= 1 || has_gui_flag);
+
+    if gui_mode {
+        return run_gui_mode();
+    }
+
+    #[cfg(all(windows, not(test)))]
+    attach_parent_console();
+
+    let runtime = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(err) => {
+            eprintln!("Could not start the async runtime: {err}");
+            return ExitCode::from(1);
+        }
+    };
+    runtime.block_on(run_cli())
+}
+
+async fn run_cli() -> ExitCode {
+    let cli = Cli::parse();
+
+    let prepared = match prepare(&cli) {
+        Ok(prepared) => prepared,
+        Err((message, code)) => {
+            eprintln!("{message}");
+            return ExitCode::from(code);
+        }
+    };
+    let config = prepared.config;
+
+    let bind_host = config.host.clone();
+    let bind_port = config.port;
+    let listener = match TcpListener::bind((bind_host.as_str(), bind_port)).await {
+        Ok(listener) => listener,
+        Err(err) => {
+            eprintln!("Could not bind to {bind_host}:{bind_port}: {err}");
+            return ExitCode::from(1);
+        }
+    };
+
+    let state = Arc::new(AppState::new(
+        prepared.store,
+        config.clone(),
+        prepared.dry_run,
+    ));
+    let app = router(state);
+
+    print_banner(&config, prepared.shown_pin.as_deref(), prepared.dry_run);
+
+    let service = app.into_make_service_with_connect_info::<SocketAddr>();
+    if let Err(err) = axum::serve(listener, service)
+        .with_graceful_shutdown(shutdown_signal())
+        .await
+    {
+        eprintln!("Server error: {err}");
+        return ExitCode::from(1);
+    }
+    println!("Agent stopped.");
+    ExitCode::SUCCESS
+}
+
+fn run_gui_mode() -> ExitCode {
+    let cli = match Cli::try_parse() {
+        Ok(cli) => cli,
+        Err(err) => {
+            gui::show_error(&err.to_string());
+            return ExitCode::from(2);
+        }
+    };
+    let prepared = match prepare(&cli) {
+        Ok(prepared) => prepared,
+        Err((message, code)) => {
+            gui::show_error(&message);
+            return ExitCode::from(code);
+        }
+    };
+    let config = prepared.config;
+    let lang = gui::Lang::from_setting(config.lang.as_deref(), gui::Lang::system());
+    let bind_host = config.host.clone();
+    let bind_port = config.port;
+
+    let std_listener = match std::net::TcpListener::bind((bind_host.as_str(), bind_port)) {
+        Ok(listener) => listener,
+        Err(err) => {
+            gui::show_error(&gui::bind_error(lang, &bind_host, bind_port, err));
+            return ExitCode::from(1);
+        }
+    };
+    if let Err(err) = std_listener.set_nonblocking(true) {
+        gui::show_error(&gui::listener_error(lang, err));
+        return ExitCode::from(1);
+    }
+
+    let entries = build_entries(&config);
+    let state = Arc::new(AppState::new(
+        prepared.store,
+        config,
+        prepared.dry_run,
+    ));
+    let app = router(state.clone());
+
+    let runtime = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(err) => {
+            gui::show_error(&format!("Could not start the async runtime: {err}"));
+            return ExitCode::from(1);
+        }
+    };
+    let listener = {
+        let _guard = runtime.enter();
+        match tokio::net::TcpListener::from_std(std_listener) {
+            Ok(listener) => listener,
+            Err(err) => {
+                gui::show_error(&format!("Could not start the listener: {err}"));
+                return ExitCode::from(1);
+            }
+        }
+    };
+
+    let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel::<()>();
+    let server = std::thread::Builder::new()
+        .name("agent-http".to_string())
+        .spawn(move || -> Result<(), String> {
+            runtime.block_on(async move {
+                let service = app.into_make_service_with_connect_info::<SocketAddr>();
+                axum::serve(listener, service)
+                    .with_graceful_shutdown(async move {
+                        let _ = shutdown_rx.await;
+                    })
+                    .await
+                    .map_err(|err| format!("Server error: {err}"))
+            })
+        });
+    let server = match server {
+        Ok(handle) => handle,
+        Err(err) => {
+            gui::show_error(&format!("Could not start the agent thread: {err}"));
+            return ExitCode::from(1);
+        }
+    };
+
+    let options = gui::GuiOptions {
+        state,
+        pin: prepared.shown_pin,
+        dry_run: prepared.dry_run,
+        entries,
+    };
+    let gui_result = gui::run_gui(options, shutdown_tx);
+    let server_result = server
+        .join()
+        .unwrap_or_else(|_| Err("The agent thread stopped unexpectedly".to_string()));
+
+    if let Err(err) = gui_result {
+        gui::show_error(&err);
+        return ExitCode::from(1);
+    }
+    match server_result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) => {
+            gui::show_error(&err);
+            ExitCode::from(1)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::hash_secret;
+    use clap::CommandFactory;
+
+    #[test]
+    fn cli_definition_is_valid() {
+        Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn cli_parses_all_python_agent_options() {
+        let cli = Cli::try_parse_from([
+            "pc-remote-agent",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "18765",
+            "--pin",
+            "123456",
+            "--config",
+            "C:\\temp\\cfg.json",
+            "--dry-run",
+            "--fps",
+            "5",
+            "--max-width",
+            "640",
+            "--quality",
+            "50",
+        ])
+        .unwrap();
+        assert_eq!(cli.host.as_deref(), Some("127.0.0.1"));
+        assert_eq!(cli.port, Some(18765));
+        assert_eq!(cli.pin.as_deref(), Some("123456"));
+        assert_eq!(cli.config, Some(PathBuf::from("C:\\temp\\cfg.json")));
+        assert!(cli.dry_run);
+        assert_eq!(cli.fps, Some(5.0));
+        assert_eq!(cli.max_width, Some(640));
+        assert_eq!(cli.quality, Some(50));
+        assert!(!cli.gui);
+    }
+
+    #[test]
+    fn defaults_are_absent_so_config_wins() {
+        let cli = Cli::try_parse_from(["pc-remote-agent"]).unwrap();
+        assert!(cli.host.is_none() && cli.port.is_none() && cli.pin.is_none());
+        assert!(!cli.dry_run);
+    }
+
+    #[test]
+    fn gui_flag_can_be_combined_with_normal_options() {
+        let cli =
+            Cli::try_parse_from(["pc-remote-agent", "--gui", "--port", "9000", "--pin", "246810"])
+                .unwrap();
+        assert!(cli.gui);
+        assert!(!cli.cli);
+        assert_eq!(cli.port, Some(9000));
+        assert_eq!(cli.pin.as_deref(), Some("246810"));
+    }
+
+    #[test]
+    fn cli_flag_forces_console_mode() {
+        let cli = Cli::try_parse_from(["pc-remote-agent", "--cli"]).unwrap();
+        assert!(cli.cli);
+        assert!(!cli.gui);
+    }
+
+    #[test]
+    fn hash_format_is_stable_for_docs() {
+        assert_eq!(
+            hash_secret("123456"),
+            "2effd9670ea413d60113921d7ddeb97b377ebed1614644b4868b8f1998cd446f"
+        );
+    }
+
+    #[test]
+    fn entries_for_loopback_show_a_single_local_url() {
+        let mut config = AgentConfig::default();
+        config.host = "127.0.0.1".to_string();
+        config.port = 8123;
+        let entries = build_entries(&config);
+        assert_eq!(entries.len(), 1);
+        match &entries[0] {
+            AddrEntry::Url { url, lan } => {
+                assert_eq!(url, "http://127.0.0.1:8123");
+                assert!(!lan);
+            }
+            _ => panic!("expected a URL entry"),
+        }
+    }
+
+    #[test]
+    fn entries_for_wildcard_include_local_url_last() {
+        let mut config = AgentConfig::default();
+        config.host = "0.0.0.0".to_string();
+        config.port = 8765;
+        let entries = build_entries(&config);
+        assert!(entries.len() >= 2);
+        match entries.last().unwrap() {
+            AddrEntry::Url { url, lan } => {
+                assert_eq!(url, "http://127.0.0.1:8765");
+                assert!(!lan);
+            }
+            _ => panic!("expected the local URL last"),
+        }
+    }
+}

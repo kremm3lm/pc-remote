@@ -1,0 +1,7 @@
+fastapi>=0.115
+uvicorn[standard]>=0.30
+psutil>=6.0
+pillow>=10.0
+pyautogui>=0.9.54
+mss>=9.0
+pyperclip>=1.9

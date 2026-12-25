@@ -1,0 +1,253 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Arabic strings -->
+<resources>
+    <string name="app_name">PC Remote</string>
+
+    <string name="status_offline">غير متصل</string>
+    <string name="status_online">متصل</string>
+
+    <string name="connecting">جاري الاتصال...</string>
+
+    <string name="cancel">إلغاء</string>
+
+    <string name="back">رجوع</string>
+
+    <string name="close">إغلاق</string>
+
+    <string name="send">إرسال</string>
+
+    <string name="stop">إيقاف</string>
+
+    <string name="stopping">إيقاف…</string>
+
+    <string name="session_expired">انتهت الجلسة. سجّل الدخول تاني بالـ PIN.</string>
+
+    <string name="error_agent_rejected">الوكيل رفض الطلب (%1$d): %2$s</string>
+
+    <string name="default_host">الكمبيوتر</string>
+
+    <!-- Login -->
+    <string name="login_tagline">ريموت الكمبيوتر في جيبك</string>
+    <string name="login_title">الاتصال بالكمبيوتر</string>
+    <string name="login_url_label">عنوان الوكيل</string>
+    <string name="login_pin_label">كود الربط (PIN)</string>
+    <string name="login_connect">اتصال</string>
+    <string name="login_help">شغّل الوكيل على الكمبيوتر من ملف run_agent.bat، وهتلاقي العنوان والـ PIN في نافذة الوكيل. الموبايل والكمبيوتر لازم يكونوا على نفس شبكة الواي فاي.</string>
+    <string name="login_invalid_url">اكتب عنوان صحيح، مثال: 192.168.1.10 أو http://192.168.1.10:8765</string>
+    <string name="login_invalid_pin">كود الربط لازم يكون من 4 لـ 12 رقم.</string>
+    <string name="login_err_bad_pin">الـ PIN غلط. راجع الرقم اللي ظاهر في نافذة الوكيل.</string>
+    <string name="login_err_not_found">مفيش وكيل PC Remote على العنوان ده. راجع الـ IP والـ Port.</string>
+    <string name="login_err_rate_limited">محاولات غلط كتير. استنى نص دقيقة وجرب تاني.</string>
+    <string name="login_err_unreachable">تعذر الاتصال بالكمبيوتر. اتأكد إن الوكيل شغال، وإن الموبايل والكمبيوتر على نفس الشبكة، وإن العنوان مكتوب صح.</string>
+    <string name="login_show_pin">إظهار الـ PIN</string>
+    <string name="login_hide_pin">إخفاء الـ PIN</string>
+    <string name="login_remember">تذكر هذا الكمبيوتر</string>
+    <string name="login_footer_security">PIN مشفر بـ SHA-256 • قفل 30 ثانية بعد 5 محاولات خاطئة</string>
+    <string name="login_footer_meta">Rust Agent • أندرويد 8+ • حوالي 460 كيلوبايت</string>
+    <string name="login_version_badge">v1.1.0</string>
+
+    <string name="settings_title">الإعدادات</string>
+    <string name="settings_connected">متصل بـ: %1$s
+%2$s
+
+لو غيّرت الاتصال، هتحتاج تدخل الـ PIN تاني.</string>
+    <string name="settings_change_connection">تغيير الاتصال (مسح الجلسة)</string>
+    <string name="settings_language">اللغة</string>
+    <string name="settings_host_label">الجهاز</string>
+    <string name="settings_address_label">العنوان الحالي</string>
+    <string name="settings_version_label">إصدار التطبيق</string>
+    <string name="settings_version_format">الإصدار %1$s</string>
+
+    <string name="language_title">لغة التطبيق</string>
+
+    <string name="lang_system">حسب لغة الهاتف</string>
+    <string name="lang_arabic">العربية</string>
+    <string name="lang_english">English</string>
+
+    <string name="tab_home">الرئيسية</string>
+    <string name="tab_processes">العمليات</string>
+    <string name="tab_disks">الأقراص</string>
+    <string name="tab_remote">التحكم</string>
+    <string name="tab_terminal">الطرفية</string>
+
+    <!-- Dashboard -->
+    <string name="dash_welcome">أهلًا بيك</string>
+    <string name="dash_uptime">مدة التشغيل</string>
+    <string name="dash_battery">البطارية</string>
+    <string name="dash_user">المستخدم</string>
+    <string name="dash_cpu">المعالج</string>
+    <string name="dash_memory">الذاكرة</string>
+    <string name="dash_gpu">كرت الشاشة</string>
+    <string name="dash_power_title">أزرار الطاقة</string>
+    <string name="dash_power_hint">اختار العملية، وهنطلب تأكيد قبل التنفيذ.</string>
+
+    <string name="power_shutdown">إيقاف تشغيل</string>
+    <string name="power_restart">إعادة تشغيل</string>
+    <string name="power_lock">قفل الشاشة</string>
+    <string name="power_cancel">إلغاء المجدول</string>
+
+    <string name="dash_note">إغلاق البرامج من التطبيق بيقفلها فورًا من غير حفظ، فاحفظ شغلك المهم الأول.</string>
+    <string name="dash_cores">%1$d نواة • %2$d خيط%3$s</string>
+    <string name="dash_ram_usage">%1$s من %2$s</string>
+    <string name="dash_gpu_vram">الذاكرة %1$s من %2$s</string>
+    <string name="dash_gpu_vram_total">الذاكرة %1$s</string>
+    <string name="dash_gpu_vram_used">المستخدم من الذاكرة %1$s</string>
+
+    <string name="battery_plugged">%1$s • موصول بالكهرباء</string>
+
+    <string name="uptime_day_hour">%1$d يوم و %2$d ساعة</string>
+    <string name="uptime_hour_min">%1$d ساعة و %2$d دقيقة</string>
+    <string name="uptime_minutes">%1$d دقيقة</string>
+    <string name="uptime_under_minute">أقل من دقيقة</string>
+
+    <string name="power_shutdown_title">إيقاف تشغيل الكمبيوتر؟</string>
+    <string name="power_shutdown_msg">الكمبيوتر هيتقفل خلال ثانيتين. اتأكد إن كل شغلك المهم اتحفظ الأول.</string>
+    <string name="power_shutdown_confirm">إيقاف التشغيل</string>
+    <string name="power_restart_title">إعادة تشغيل الكمبيوتر؟</string>
+    <string name="power_restart_msg">الكمبيوتر هيعمل إعادة تشغيل خلال ثانيتين. احفظ شغلك الأول.</string>
+    <string name="power_restart_confirm">إعادة التشغيل</string>
+    <string name="power_lock_title">قفل شاشة الكمبيوتر؟</string>
+    <string name="power_lock_msg">هيتم قفل الشاشة فورًا، وهتحتاج الباسورد بتاع ويندوز لفتحها.</string>
+    <string name="power_lock_confirm">قفل الشاشة</string>
+    <string name="power_cancel_title">إلغاء الإيقاف المجدول؟</string>
+    <string name="power_cancel_msg">لو فيه إيقاف تشغيل أو إعادة تشغيل مجدولة، هتتلغي.</string>
+    <string name="power_cancel_confirm">إلغاء الإيقاف</string>
+    <string name="power_dry_run">وضع التجربة شغال — العملية اتنفذت تجريبيًا بس.</string>
+    <string name="power_shutting_down">جاري إيقاف تشغيل الكمبيوتر...</string>
+    <string name="power_restarting">جاري إعادة تشغيل الكمبيوتر...</string>
+    <string name="power_locked">تم قفل شاشة الكمبيوتر.</string>
+    <string name="power_cancelled">تم إلغاء الإيقاف المجدول.</string>
+    <string name="power_err_unreachable">تعذر الاتصال بالكمبيوتر.</string>
+    <string name="power_err_none_scheduled">مفيش عملية إيقاف مجدولة دلوقتي.</string>
+    <string name="power_err_failed">تعذر تنفيذ العملية: %1$s</string>
+
+    <!-- Processes -->
+    <string name="proc_search_hint">ابحث باسم البرنامج أو الـ PID</string>
+    <string name="proc_sort_label">ترتيب:</string>
+    <string name="proc_sort_cpu">الأعلى CPU</string>
+    <string name="proc_sort_memory">الأعلى RAM</string>
+    <string name="proc_sort_name">الاسم</string>
+    <string name="proc_empty">مفيش برامج ظاهرة</string>
+    <string name="proc_kill">إغلاق</string>
+    <string name="proc_protected">عملية محمية</string>
+    <string name="proc_protected_chip">محمي</string>
+    <string name="proc_kill_desc">إغلاق %1$s</string>
+    <string name="proc_meta">PID %1$d • %2$s • CPU %3$s • %4$s</string>
+    <string name="proc_count_filtered">%1$d من %2$d</string>
+    <string name="proc_count_total">%1$d عملية</string>
+    <string name="proc_empty_search">مفيش نتائج لـ “%1$s”</string>
+    <string name="proc_load_failed">تعذر تحميل العمليات. هنجرب تاني تلقائيًا...</string>
+    <string name="proc_protected_toast">العملية دي محمية ومينفعش تتقفل.</string>
+    <string name="proc_kill_title">إغلاق %1$s؟</string>
+    <string name="proc_kill_msg">البرنامج هيتقفل فورًا من غير حفظ. لو فيه شغل مش متحفظ هيتفقد.</string>
+    <string name="proc_kill_confirm">إغلاق البرنامج</string>
+    <string name="proc_killed">تم إغلاق %1$s</string>
+    <string name="proc_err_self">ده الوكيل نفسه اللي شغال على الكمبيوتر، مش هينفع يتقفل من هنا.</string>
+    <string name="proc_err_access">ويندوز رفض يقفل البرنامج. شغّل الوكيل كمسؤول (Run as administrator) وجرب تاني.</string>
+    <string name="proc_err_protected">العملية دي محمية ومينفعش تتقفل.</string>
+    <string name="proc_err_gone">البرنامج قفل خلاص أو مش موجود.</string>
+    <string name="proc_err_failed">تعذر إغلاق البرنامج: %1$s</string>
+
+    <!-- Disks -->
+    <string name="disks_title">وحدات التخزين</string>
+    <string name="disks_title_count">وحدات التخزين المتصلة (%1$d)</string>
+    <string name="disks_loading">جاري تحميل بيانات الأقراص...</string>
+    <string name="disks_empty">مفيش أقراص ظاهرة</string>
+
+    <string name="disk_used_placeholder">المستخدم: —</string>
+    <string name="disk_free_placeholder">المتاح: —</string>
+
+    <string name="disks_load_failed">تعذر تحميل بيانات الأقراص.</string>
+    <string name="disks_unreachable">مش قادر أوصل لبيانات الأقراص. هنجرب تلقائيًا كل شوية...</string>
+    <string name="disks_none">مفيش أقراص متاحة.</string>
+
+    <string name="disk_fallback">قرص</string>
+    <string name="disk_removable">" • محمول"</string>
+    <string name="disk_removable_chip">محمول</string>
+    <string name="disk_local">قرص محلي (%1$s)</string>
+    <string name="disk_removable_title">قرص محمول (%1$s)</string>
+    <string name="disk_label_used">المستخدم</string>
+    <string name="disk_label_free">المتاح</string>
+    <string name="disk_label_total">الإجمالي</string>
+    <string name="disk_used">المستخدم: %1$s</string>
+    <string name="disk_free_of">المتاح: %1$s من %2$s</string>
+
+    <string name="disks_summary">الإجمالي %1$s • مستخدم %2$s • متاح %3$s</string>
+
+    <!-- Remote control -->
+    <string name="remote_title">التحكم عن بعد</string>
+    <string name="remote_reconnect">إعادة الاتصال</string>
+    <string name="remote_screen_desc">شاشة الكمبيوتر</string>
+    <string name="remote_gesture_hint">ضغطة: يسار • مطولة: يمين • دبل كليك: فتح • إصبعين: تمرير</string>
+    <string name="remote_keyboard">لوحة المفاتيح</string>
+    <string name="remote_right_click">كليك يمين</string>
+    <string name="remote_double_click">دبل كليك</string>
+    <string name="remote_quick_keys">أزرار سريعة</string>
+    <string name="remote_shortcuts">اختصارات</string>
+    <string name="remote_note">ملاحظة: البث بيظهر الشاشة الأساسية بس. لو الشاشة سودة أو مش ظاهرة، اتأكد إن الكمبيوتر مش مقفول (Lock) وإن الوكيل لسه شغال.</string>
+    <string name="remote_waiting">بانتظار بث الشاشة...</string>
+    <string name="remote_connecting">جاري الاتصال ببث الشاشة...</string>
+    <string name="remote_streaming">WebSocket • ~10 FPS</string>
+    <string name="remote_connected_dims">WebSocket • ~10 FPS</string>
+    <string name="remote_frame_info">%1$s • JPEG</string>
+    <string name="remote_lost">انقطع البث — جاري إعادة المحاولة...</string>
+    <string name="remote_not_ready">بث الشاشة لسه بيتصل... استنى ثانية وجرب تاني.</string>
+    <string name="remote_text_hint">اكتب نص لإرساله للكمبيوتر...</string>
+    <string name="remote_send_text">إرسال النص</string>
+
+    <string name="kb_dialog_title">إرسال نص للكمبيوتر</string>
+    <string name="kb_dialog_desc">اكتب النص وهيتلصق في المكان النشط على الكمبيوتر (يدعم العربي والإنجليزي).</string>
+    <string name="kb_dialog_hint">اكتب هنا...</string>
+
+    <!-- Terminal -->
+    <string name="term_clear">مسح</string>
+    <string name="term_ready">جاهز</string>
+    <string name="term_input_hint">اكتب أمر…</string>
+    <string name="term_ready_shell">جاهز • %1$s</string>
+    <string name="term_saved">محفوظ: %1$s</string>
+    <string name="term_footer">الحد: 8000 حرف • 120 ثانية • 200KB إخراج</string>
+    <string name="term_welcome_1">"— اكتب أمر PowerShell أو CMD واضغط «إرسال».
+"</string>
+    <string name="term_welcome_2">"— الجلسة دائمة: المتغيرات والمجلد الحالي محفوظين بين الأوامر.
+"</string>
+    <string name="term_welcome_3">"— أقصى مدة للأمر 120 ثانية، وأقصى حجم للإخراج 200 كيلوبايت.
+"</string>
+    <string name="term_busy">فيه أمر شغال حاليًا — استنى يخلص أو اضغط «إيقاف».</string>
+    <string name="term_busy_shell">فيه أمر حاليًا — استنى يخلص أو اضغط «إيقاف» الأول.</string>
+    <string name="term_clear_busy">استنى الأمر يخلص أو أوقفه الأول قبل المسح.</string>
+    <string name="term_switched">"— تم التحويل إلى %1$s —
+"</string>
+    <string name="term_enter_command">اكتب أمر الأول.</string>
+    <string name="term_too_long">الأمر طويل جدًا (الحد 8000 حرف).</string>
+    <string name="term_sending">جاري إرسال الأمر…</string>
+    <string name="term_dry_run">"[dry-run] %1$s\n"</string>
+    <string name="term_dry_run_default">الأمر لم يُنفَّذ على الكمبيوتر.</string>
+    <string name="term_dry_run_status">وضع التجربة — الأمر لم يُنفَّذ</string>
+    <string name="term_running">Running…</string>
+    <string name="term_sent">تم الإرسال</string>
+    <string name="term_other_running">"[i] Another command is already running on %1$s — showing its output. Press Stop to cancel it.\n"</string>
+    <string name="term_other_running_status">A command is already running…</string>
+    <string name="term_send_failed">"[x] Could not send the command: %1$s\n"</string>
+    <string name="term_send_failed_status">Could not send the command</string>
+    <string name="term_stopping_status">جاري إيقاف الأمر…</string>
+    <string name="term_cancel_failed">تعذّر إيقاف الأمر: %1$s</string>
+    <string name="term_poll_failed">"[!] Could not follow the command: %1$s\n"</string>
+    <string name="term_poll_failed_status">Could not update the terminal status</string>
+    <string name="term_err_unreachable">تعذّر الاتصال بالكمبيوتر. اتأكد إن الوكيل شغال والموبايل على نفس الشبكة.</string>
+    <string name="term_err_invalid">طلب غير صالح.</string>
+    <string name="term_err_unavailable">جلسة الطرفية مش متاحة حاليًا على الكمبيوتر.</string>
+    <string name="term_timeout">"The 120 second time limit was reached and the command was stopped — the session will restart with the next command.\n"</string>
+    <string name="term_timeout_status">Time limit reached</string>
+    <string name="term_cancelled">"Command stopped — the session will restart with the next command.\n"</string>
+    <string name="term_cancelled_status">Command stopped</string>
+    <string name="term_start_failed_status">Could not start %1$s</string>
+    <string name="term_exit_code">"[exit code: %1$d]
+"</string>
+    <string name="term_exit_status">Exited with code %1$d</string>
+    <string name="term_session_ended">"— انتهت الجلسة. الأمر الجاي هيفتح جلسة جديدة. —
+"</string>
+    <string name="term_session_ended_status">Done (session ended)</string>
+    <string name="term_done_code">Done (code %1$d)</string>
+    <string name="term_done">Done</string>
+    <string name="term_truncated">"[!] Output was too large and the rest was cut off (limit 200 KB).\n"</string>
+</resources>
