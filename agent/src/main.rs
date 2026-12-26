@@ -62,7 +62,7 @@ struct Cli {
     #[arg(long)]
     fps: Option<f64>,
 
-    /// Max stream width in pixels (default: 1280)
+    /// Max stream width in pixels (256-7680; default: 1280 = 720p)
     #[arg(long = "max-width")]
     max_width: Option<i32>,
 
@@ -122,7 +122,7 @@ fn prepare(cli: &Cli) -> Result<Prepared, (String, u8)> {
         }
     }
     if let Some(max_width) = cli.max_width {
-        config.max_width = max_width.clamp(480, 2560);
+        config.max_width = crate::screen::clamp_max_width(max_width);
     }
     if let Some(quality) = cli.quality {
         config.jpeg_quality = quality.clamp(25, 90);

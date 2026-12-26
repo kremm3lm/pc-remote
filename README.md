@@ -104,7 +104,7 @@ PC-Remote/
 3. **The agent window** has 6 cards:
    - **Pairing code (PIN):** the big number you type in the app. **Copy** copies it; **Change PIN** opens a small dialog with a fresh random PIN (keep it or type your own, 4–12 digits) and saves it as a hash in `agent_config.json`. After a restart the old PIN is no longer shown ("PIN hidden"): click **Change PIN** to set a new one.
    - **Phone address:** the PC's LAN addresses (e.g. `http://192.168.1.2:8765`), each with a **Copy** button. Use the one on the same network as the phone.
-   - **Stream quality:** **Quality** (25–90, steps of 5), **Max width** (480–2560 presets), and **FPS** (1–20). Changes apply to the live stream immediately and are saved automatically.
+   - **Stream quality:** **Quality** (25–90, steps of 5), **Resolution** (standard 144p–4320p presets), and **FPS** (1–20). The resolution stepper shows both the quality name and pixel dimensions: `144p` (256×144), `240p` (426×240), `360p` (640×360), `480p (SD)` (854×480), `720p (HD)` (1280×720), `1080p (Full HD/FHD)` (1920×1080), `1440p (2K/QHD)` (2560×1440), `2160p (4K/UHD)` (3840×2160), and `4320p (8K/UHD)` (7680×4320). The stream keeps the monitor's aspect ratio and never upscales above the native screen size; older custom `--max-width` values are shown as pixels until you step to a preset. Changes apply to the live stream immediately and are saved automatically.
    - **Phone connection status:** "Phone connected — streaming" while the phone streams, otherwise "No phone connected". Dry-run mode shows an amber warning.
    - **Online (Telegram bot):** shows either the 8-digit pairing code to send to the bot, or the linked Telegram account; amber "Connecting…" when the relay is unreachable. This card is independent of Local mode.
    - **Software update:** shows the result of the last check and a **Update / تحديث** button. It checks the relay's update endpoint, downloads a newer agent build, verifies its SHA-256, replaces the running exe, restarts the agent, and leaves `agent_config.json` untouched. The button is disabled while checking/downloading/installing.
@@ -277,7 +277,7 @@ Want to try things safely? Start the agent with `--dry-run` (or `run_agent.bat -
 | `--pin` | Set a new PIN (4–12 digits) and save it | generated on first run |
 | `--dry-run` | Dry-run mode | off |
 | `--fps` | Stream frames per second (1–20) | `10` |
-| `--max-width` | Max stream width (480–2560) | `1280` |
+| `--max-width` | Max stream width in pixels (256–7680; GUI presets 144p–4320p) | `1280` (720p) |
 | `--quality` | JPEG quality (25–90) | `60` |
 | `--relay` | Override the Online relay base URL for this run only | built-in `DEFAULT_RELAY_URL` |
 | `--update` | Download, verify, install the latest agent build in place, then start it (no server needed) | off |
@@ -287,7 +287,7 @@ Want to try things safely? Start the agent with `--dry-run` (or `run_agent.bat -
 | `--cli` | Force console mode even with no arguments | — |
 | `--help` / `--version` | Show help / version | — |
 
-Examples: `run_agent.bat --fps 7 --quality 50 --max-width 960` (CLI), `run_agent.bat --gui --dry-run`, `run_agent.bat --check-update`, or `run_agent.bat --cli`. Launch-time flags (`--host`, `--port`, `--fps`, `--max-width`, `--quality`) are saved to `agent_config.json` on the first save; `--relay` is never saved (use the `PC_REMOTE_RELAY_URL` environment variable or `"relay_url"` in the config for a persistent override). `--update` and `--check-update` take their update base from the same relay choice; set `PC_REMOTE_UPDATE_URL` to use a different update host.
+Examples: `run_agent.bat --fps 7 --quality 50 --max-width 1920` (CLI, 1080p cap), `run_agent.bat --gui --dry-run`, `run_agent.bat --check-update`, or `run_agent.bat --cli`. Launch-time flags (`--host`, `--port`, `--fps`, `--max-width`, `--quality`) are saved to `agent_config.json` on the first save; `--relay` is never saved (use the `PC_REMOTE_RELAY_URL` environment variable or `"relay_url"` in the config for a persistent override). `--update` and `--check-update` take their update base from the same relay choice; set `PC_REMOTE_UPDATE_URL` to use a different update host.
 
 ---
 
@@ -342,7 +342,7 @@ cargo test
 ```
 
 - Output: `agent\target\release\pc-remote-agent.exe` (~2.0 MB; `opt-level = "s"` + LTO + strip + `panic = "abort"`, Windows GUI subsystem with console attachment in CLI mode).
-- **76 unit tests** cover config/security, login rate limiting, hardware stats/disks/processes (including paged listing), network info (local IP, Wi-Fi SSID, link speeds), power actions, input validation, screen capture/JPEG quality/monitor enumeration, terminal (CMD/PowerShell persistence, UTF-8, timeouts, cancel, output caps), GUI layout/translations/update card, Online mode (pairing code/credentials, URL normalization/encoding, error mapping, status transitions), and the self-updater (manifest parsing, version comparison, HTTPS/loopback URL rules, SHA-256, download + atomic exe swap, checksum rejection).
+- **78 unit tests** cover config/security, login rate limiting, hardware stats/disks/processes (including paged listing), network info (local IP, Wi-Fi SSID, link speeds), power actions, input validation, screen capture/JPEG quality/monitor enumeration/resolution width clamping, terminal (CMD/PowerShell persistence, UTF-8, timeouts, cancel, output caps), GUI layout/translations/resolution presets/update card, Online mode (pairing code/credentials, URL normalization/encoding, error mapping, status transitions), and the self-updater (manifest parsing, version comparison, HTTPS/loopback URL rules, SHA-256, download + atomic exe swap, checksum rejection).
 - Main crates: `axum` + `tokio` (HTTP/WebSocket), `tokio-tungstenite` with `native-tls` (Windows SChannel for the Online tunnel), `reqwest` with `native-tls` (blocking HTTPS downloads for self-update), `windows` (Win32 GDI/input/process/network APIs), `image` (JPEG), `sha2` + `base64` + `rand`, `clap`.
 - Sources: `online.rs` (relay tunnel + request handlers + update base URL), `updater.rs` (self-update manifest, download, verify, swap, restart helper), `gui.rs` (Win32 GUI + Online + Software update cards), `server.rs` (LAN REST/WS), `terminal.rs`, `system_ops.rs`, `temps.rs`, `netinfo.rs`, `screen.rs`, `input.rs`, `security.rs`, `config.rs`.
 
@@ -395,7 +395,7 @@ Installed agents and apps then pick up the new build from their **Update / App u
 ## ⚠️ Known Limitations
 
 - Input, screen control, and power actions work on **Windows** only; only the primary monitor is streamed and the lock screen is not.
-- Screen streaming is JPEG video without audio; on 4K displays FPS may drop — lower max width or FPS in the agent's Stream quality card.
+- Screen streaming is JPEG video without audio; on 4K displays FPS may drop — lower the resolution or FPS in the agent's Stream quality card. Resolution presets cap the stream width and keep the monitor aspect ratio (they do not upscale above the native screen size).
 - No Wake-on-LAN; the PC must be awake with the agent running.
 - The agent is not a Windows service — it stops when closed. Put a shortcut to `run_agent.bat` in your Startup folder to launch it at login.
 - Some sensors depend on hardware/drivers: GPU temperatures need AMD ADL (`atiadlxx.dll`); CPU temperatures need firmware thermal zones or an AMD APU sensor.

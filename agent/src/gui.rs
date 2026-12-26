@@ -53,6 +53,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use crate::config::{new_pin, validate_pin};
 use crate::input::write_clipboard_text;
 use crate::online::{OnlineSnapshot, OnlineStatus};
+use crate::screen::clamp_max_width;
 use crate::server::{AppState, APP_VERSION};
 use crate::updater::{UpdateState, Updater};
 
@@ -364,7 +365,7 @@ struct Tr {
     saved: &'static str,
     save_failed: &'static str,
     quality: &'static str,
-    max_width: &'static str,
+    resolution: &'static str,
     fps: &'static str,
     status_none: &'static str,
     status_one: &'static str,
@@ -414,7 +415,7 @@ const TR_AR: Tr = Tr {
     saved: "✓ تم الحفظ",
     save_failed: "تعذّر حفظ الإعدادات — تحقق من صلاحيات الملف",
     quality: "الجودة",
-    max_width: "أقصى عرض (بكسل)",
+    resolution: "الدقة",
     fps: "الإطارات/ث",
     status_none: "لا يوجد موبايل متصل دلوقتي",
     status_one: "موبايل متصل الآن — البث شغال",
@@ -460,7 +461,7 @@ const TR_EN: Tr = Tr {
     saved: "✓ Saved",
     save_failed: "Could not save — check the file permissions",
     quality: "Quality",
-    max_width: "Max width (px)",
+    resolution: "Resolution",
     fps: "FPS",
     status_none: "No phone connected right now",
     status_one: "Phone connected — streaming",
@@ -612,7 +613,7 @@ pub enum AddrEntry {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum StreamSetting {
     Quality,
-    Width,
+    Resolution,
     Fps,
 }
 
@@ -622,8 +623,48 @@ enum StepDir {
     Up,
 }
 
-/// Preset widths offered by the "max width" stepper.
-const WIDTH_PRESETS: [i32; 9] = [480, 640, 800, 960, 1024, 1280, 1600, 1920, 2560];
+/// A standard resolution offered by the "Resolution" stepper. The stream keeps
+/// the monitor's aspect ratio; `width` is the max-width cap saved to config and
+/// `height` is the nominal 16:9 height shown in the window.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct ResolutionPreset {
+    width: i32,
+    height: i32,
+    label: &'static str,
+}
+
+const RESOLUTION_PRESETS: [ResolutionPreset; 9] = [
+    ResolutionPreset { width: 256, height: 144, label: "144p" },
+    ResolutionPreset { width: 426, height: 240, label: "240p" },
+    ResolutionPreset { width: 640, height: 360, label: "360p" },
+    ResolutionPreset { width: 854, height: 480, label: "480p (SD)" },
+    ResolutionPreset { width: 1280, height: 720, label: "720p (HD)" },
+    ResolutionPreset { width: 1920, height: 1080, label: "1080p (Full HD/FHD)" },
+    ResolutionPreset { width: 2560, height: 1440, label: "1440p (2K/QHD)" },
+    ResolutionPreset { width: 3840, height: 2160, label: "2160p (4K/UHD)" },
+    ResolutionPreset { width: 7680, height: 4320, label: "4320p (8K/UHD)" },
+];
+
+fn resolution_for_width(width: i32) -> Option<ResolutionPreset> {
+    RESOLUTION_PRESETS.iter().copied().find(|preset| preset.width == width)
+}
+
+/// Label above the resolution value, e.g. `Resolution · 720p (HD)`.
+fn resolution_label(tr: &Tr, width: i32) -> String {
+    match resolution_for_width(width) {
+        Some(preset) => format!("{} · {}", tr.resolution, preset.label),
+        None => tr.resolution.to_string(),
+    }
+}
+
+/// Pixel dimensions shown in the resolution value box. Non-preset widths from
+/// older configs or `--max-width` are still displayed honestly in pixels.
+fn resolution_value(width: i32) -> String {
+    match resolution_for_width(width) {
+        Some(preset) => format!("{}×{}", preset.width, preset.height),
+        None => format!("{width} px"),
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum HitAction {
@@ -651,19 +692,19 @@ fn step_quality(current: i32, dir: StepDir) -> i32 {
 }
 
 fn step_width(current: i32, dir: StepDir) -> i32 {
-    let cur = current.clamp(480, 2560);
+    let cur = clamp_max_width(current);
     match dir {
-        StepDir::Down => WIDTH_PRESETS
+        StepDir::Down => RESOLUTION_PRESETS
             .iter()
             .rev()
-            .copied()
-            .find(|&value| value < cur)
-            .unwrap_or(WIDTH_PRESETS[0]),
-        StepDir::Up => WIDTH_PRESETS
+            .find(|preset| preset.width < cur)
+            .map(|preset| preset.width)
+            .unwrap_or(RESOLUTION_PRESETS[0].width),
+        StepDir::Up => RESOLUTION_PRESETS
             .iter()
-            .copied()
-            .find(|&value| value > cur)
-            .unwrap_or(WIDTH_PRESETS[WIDTH_PRESETS.len() - 1]),
+            .find(|preset| preset.width > cur)
+            .map(|preset| preset.width)
+            .unwrap_or(RESOLUTION_PRESETS[RESOLUTION_PRESETS.len() - 1].width),
     }
 }
 
@@ -732,7 +773,7 @@ struct Layout {
     settings_card: RECT,
     settings_title: RECT,
     settings_note: RECT,
-    /// Right to left: quality, max width, FPS.
+    /// Right to left: quality, resolution, FPS.
     settings: [SettingColumn; 3],
     status_card: RECT,
     status_text: RECT,
@@ -892,24 +933,34 @@ impl Layout {
         let inner_l = left + p(18);
         let inner_r = right - p(18);
         let gap = p(10);
-        let col_w = (inner_r - inner_l - 2 * gap) / 3;
+        // The resolution column gets about half the width so both its label
+        // ("Resolution · 1080p (Full HD/FHD)") and pixel dimensions
+        // ("1920×1080") fit even at the 480px minimum; quality and FPS share
+        // the rest.
+        let avail = (inner_r - inner_l - 2 * gap).max(0);
+        let side_w = (avail * 24) / 100;
+        let res_w = avail - 2 * side_w;
+        let widths = [side_w, res_w, side_w];
         let label_top = set_top + p(36);
         let label_bottom = label_top + p(16);
         let ctrl_top = set_top + p(56);
         let ctrl_bottom = ctrl_top + p(34);
-        let btn_w = p(34);
+        let btn_w = p(30);
+        let btn_gap = p(2);
+        let mut col_right = inner_r;
         for (i, column) in l.settings.iter_mut().enumerate() {
-            let col_right = inner_r - i as i32 * (col_w + gap);
+            let col_w = widths[i];
             let col_left = col_right - col_w;
             let minus = rect(col_left, ctrl_top, col_left + btn_w, ctrl_bottom);
             let plus = rect(col_right - btn_w, ctrl_top, col_right, ctrl_bottom);
-            let value = rect(minus.right + p(4), ctrl_top, plus.left - p(4), ctrl_bottom);
+            let value = rect(minus.right + btn_gap, ctrl_top, plus.left - btn_gap, ctrl_bottom);
             *column = SettingColumn {
                 label: rect(col_left, label_top, col_right, label_bottom),
                 minus,
                 value,
                 plus,
             };
+            col_right = col_left - gap;
         }
 
         let status_top = l.settings_card.bottom + p(14);
@@ -1002,7 +1053,7 @@ fn build_hits(layout: &Layout, entries: &[AddrEntry]) -> Vec<Hit> {
     }
     for (setting, column) in [
         (StreamSetting::Quality, layout.settings[0]),
-        (StreamSetting::Width, layout.settings[1]),
+        (StreamSetting::Resolution, layout.settings[1]),
         (StreamSetting::Fps, layout.settings[2]),
     ] {
         hits.push(Hit { rect: column.minus, action: HitAction::Step(setting, StepDir::Down) });
@@ -1471,9 +1522,17 @@ impl GuiState {
                 end | DT_END_ELLIPSIS,
             );
             let columns = [
-                (StreamSetting::Quality, tr.quality, self.quality.to_string()),
-                (StreamSetting::Width, tr.max_width, self.max_width.to_string()),
-                (StreamSetting::Fps, tr.fps, format_fps(self.fps)),
+                (
+                    StreamSetting::Quality,
+                    tr.quality.to_string(),
+                    self.quality.to_string(),
+                ),
+                (
+                    StreamSetting::Resolution,
+                    resolution_label(tr, self.max_width),
+                    resolution_value(self.max_width),
+                ),
+                (StreamSetting::Fps, tr.fps.to_string(), format_fps(self.fps)),
             ];
             for (i, (setting, label, value)) in columns.iter().enumerate() {
                 let Some(column) = l.settings.get(i) else { continue };
@@ -1483,7 +1542,7 @@ impl GuiState {
                     &column.label,
                     self.fonts.small,
                     C_MUTED,
-                    center,
+                    center | DT_END_ELLIPSIS,
                 );
                 fill_round(mem, &column.value, self.px(8), C_ROW, C_ROW_BORDER);
                 draw_text(mem, value, &column.value, self.fonts.btn, C_ACCENT, DT_CENTER);
@@ -1748,7 +1807,7 @@ impl GuiState {
     fn step_setting(&mut self, setting: StreamSetting, dir: StepDir) {
         let (fps, max_width, quality) = match setting {
             StreamSetting::Quality => (self.fps, self.max_width, step_quality(self.quality, dir)),
-            StreamSetting::Width => (self.fps, step_width(self.max_width, dir), self.quality),
+            StreamSetting::Resolution => (self.fps, step_width(self.max_width, dir), self.quality),
             StreamSetting::Fps => (step_fps(self.fps, dir), self.max_width, self.quality),
         };
         if (fps - self.fps).abs() < 0.001 && max_width == self.max_width && quality == self.quality
@@ -2715,14 +2774,58 @@ mod tests {
     }
 
     #[test]
-    fn width_steps_through_presets() {
-        assert_eq!(step_width(1280, StepDir::Up), 1600);
-        assert_eq!(step_width(1280, StepDir::Down), 1024);
-        assert_eq!(step_width(900, StepDir::Up), 960);
-        assert_eq!(step_width(900, StepDir::Down), 800);
-        assert_eq!(step_width(480, StepDir::Down), 480);
-        assert_eq!(step_width(2560, StepDir::Up), 2560);
-        assert_eq!(step_width(1600, StepDir::Down), 1280);
+    fn resolution_steps_through_standard_presets() {
+        assert_eq!(step_width(1280, StepDir::Up), 1920);
+        assert_eq!(step_width(1280, StepDir::Down), 854);
+        assert_eq!(step_width(900, StepDir::Up), 1280);
+        assert_eq!(step_width(900, StepDir::Down), 854);
+        assert_eq!(step_width(256, StepDir::Down), 256);
+        assert_eq!(step_width(7680, StepDir::Up), 7680);
+        assert_eq!(step_width(1920, StepDir::Down), 1280);
+        assert_eq!(step_width(3840, StepDir::Up), 7680);
+        assert_eq!(step_width(10, StepDir::Up), 426);
+        assert_eq!(step_width(99999, StepDir::Down), 3840);
+    }
+
+    #[test]
+    fn resolution_presets_match_documented_dimensions() {
+        let expected = [
+            (256, 144, "144p"),
+            (426, 240, "240p"),
+            (640, 360, "360p"),
+            (854, 480, "480p (SD)"),
+            (1280, 720, "720p (HD)"),
+            (1920, 1080, "1080p (Full HD/FHD)"),
+            (2560, 1440, "1440p (2K/QHD)"),
+            (3840, 2160, "2160p (4K/UHD)"),
+            (7680, 4320, "4320p (8K/UHD)"),
+        ];
+        assert_eq!(RESOLUTION_PRESETS.len(), expected.len());
+        for (preset, (width, height, label)) in RESOLUTION_PRESETS.iter().zip(expected) {
+            assert_eq!((preset.width, preset.height, preset.label), (width, height, label));
+            assert_eq!(resolution_for_width(width), Some(*preset));
+        }
+        assert_eq!(resolution_for_width(960), None);
+    }
+
+    #[test]
+    fn resolution_labels_show_preset_name_and_pixel_dimensions() {
+        assert_eq!(resolution_label(&TR_EN, 720), "Resolution");
+        assert_eq!(resolution_value(720), "720 px");
+        assert_eq!(resolution_label(&TR_EN, 1280), "Resolution · 720p (HD)");
+        assert_eq!(resolution_value(1280), "1280×720");
+        assert_eq!(resolution_label(&TR_EN, 1920), "Resolution · 1080p (Full HD/FHD)");
+        assert_eq!(resolution_value(1920), "1920×1080");
+        assert_eq!(resolution_label(&TR_EN, 2560), "Resolution · 1440p (2K/QHD)");
+        assert_eq!(resolution_label(&TR_EN, 3840), "Resolution · 2160p (4K/UHD)");
+        assert_eq!(resolution_label(&TR_EN, 256), "Resolution · 144p");
+        assert_eq!(resolution_value(256), "256×144");
+        assert_eq!(resolution_label(&TR_EN, 7680), "Resolution · 4320p (8K/UHD)");
+        assert_eq!(resolution_value(7680), "7680×4320");
+        assert_eq!(resolution_label(&TR_AR, 1920), "الدقة · 1080p (Full HD/FHD)");
+        assert_eq!(resolution_value(1920), "1920×1080");
+        assert_eq!(resolution_label(&TR_AR, 720), "الدقة");
+        assert_eq!(resolution_value(720), "720 px");
     }
 
     #[test]
@@ -2780,7 +2883,8 @@ mod tests {
             ar.title, ar.running, ar.pin_label, ar.copy, ar.copied, ar.change_pin,
             ar.pin_hint_copy, ar.pin_hint_hidden, ar.addr_title, ar.no_lan,
             ar.settings_title, ar.settings_note, ar.saved, ar.save_failed, ar.quality,
-            ar.max_width, ar.fps, ar.status_none, ar.status_one, ar.note_normal,
+            ar.resolution,
+            ar.fps, ar.status_none, ar.status_one, ar.note_normal,
             ar.note_dry_run, ar.close_title, ar.close_text, ar.dlg_caption, ar.dlg_title,
             ar.dlg_desc, ar.dlg_random, ar.dlg_save, ar.dlg_cancel, ar.dlg_new_code,
             ar.dlg_invalid, ar.update_title, ar.update_idle, ar.update_btn, ar.update_busy,
@@ -2793,7 +2897,8 @@ mod tests {
             en.title, en.running, en.pin_label, en.copy, en.copied, en.change_pin,
             en.pin_hint_copy, en.pin_hint_hidden, en.addr_title, en.no_lan,
             en.settings_title, en.settings_note, en.saved, en.save_failed, en.quality,
-            en.max_width, en.fps, en.status_none, en.status_one, en.note_normal,
+            en.resolution,
+            en.fps, en.status_none, en.status_one, en.note_normal,
             en.note_dry_run, en.close_title, en.close_text, en.dlg_caption, en.dlg_title,
             en.dlg_desc, en.dlg_random, en.dlg_save, en.dlg_cancel, en.dlg_new_code,
             en.dlg_invalid, en.update_title, en.update_idle, en.update_btn, en.update_busy,
@@ -2913,9 +3018,18 @@ mod tests {
         // Status pill and language button sit on the right in English.
         assert!(en.status_pill.left >= w / 2);
         assert!(en.lang_btn.right <= en.status_pill.left);
-        // Settings keep the same column order (quality, max width, fps), just mirrored.
+        // Settings keep the same column order (quality, resolution, fps), just mirrored.
         assert!(ar.settings[0].minus.left > ar.settings[2].minus.left);
         assert!(en.settings[0].minus.left < en.settings[2].minus.left);
+        // The resolution column gets extra width for its label/dimensions.
+        for layout in [&ar, &en] {
+            let width = |i: usize| {
+                let c = layout.settings[i];
+                c.plus.right.max(c.minus.right) - c.plus.left.min(c.minus.left)
+            };
+            assert!(width(1) > width(0));
+            assert_eq!(width(0), width(2));
+        }
         // The update button sits on the reading-end side: left in Arabic, right in English.
         assert!(ar.update_btn.right <= w / 2);
         assert!(en.update_btn.left >= w / 2);
@@ -2979,6 +3093,11 @@ mod tests {
         assert_eq!(narrow.client_w, 480);
         assert_eq!(narrow.pin_card.left, 24);
         assert_eq!(narrow.pin_card.right, 456);
+        // Even at the narrowest layout the pixel dimensions (e.g. 1920×1080)
+        // have a wide enough value box.
+        let resolution_value_w =
+            narrow.settings[1].value.right - narrow.settings[1].value.left;
+        assert!(resolution_value_w >= 88, "resolution value too narrow: {resolution_value_w}");
 
         // Scrolling shifts every row and status dot up, keeping virtual height.
         let top = Layout::compute_in(1.0, &entries, Lang::Ar, 600, 0);

@@ -50,9 +50,19 @@ pub struct ScreenCapturer {
     quality: Arc<AtomicI32>,
 }
 
+/// Width range accepted by the screen capturer. The GUI exposes standard
+/// 144p (256x144) through 4320p (7680x4320) resolution presets; CLI/config
+/// values are clamped to the same range.
+pub const MIN_MAX_WIDTH: i32 = 256;
+pub const MAX_MAX_WIDTH: i32 = 7680;
+
+pub fn clamp_max_width(max_width: i32) -> i32 {
+    max_width.clamp(MIN_MAX_WIDTH, MAX_MAX_WIDTH)
+}
+
 fn clamp_settings(max_width: i32, jpeg_quality: i32) -> (u32, u8) {
     (
-        max_width.clamp(480, 2560) as u32,
+        clamp_max_width(max_width) as u32,
         jpeg_quality.clamp(25, 90) as u8,
     )
 }
@@ -345,9 +355,11 @@ mod tests {
 
     #[test]
     fn max_width_and_quality_are_clamped() {
-        assert_eq!(clamp_settings(10, 500), (480, 90));
-        assert_eq!(clamp_settings(99999, 1), (2560, 25));
+        assert_eq!(clamp_settings(10, 500), (256, 90));
+        assert_eq!(clamp_settings(99999, 1), (7680, 25));
         assert_eq!(clamp_settings(1280, 60), (1280, 60));
+        assert_eq!(clamp_settings(256, 60), (256, 60));
+        assert_eq!(clamp_settings(7680, 60), (7680, 60));
     }
 
     #[test]
@@ -357,18 +369,18 @@ mod tests {
         capturer.reconfigure(960, 45);
         assert_eq!(capturer.settings(), (960, 45));
         capturer.reconfigure(10, 500);
-        assert_eq!(capturer.settings(), (480, 90));
+        assert_eq!(capturer.settings(), (256, 90));
 
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
             .unwrap();
-        let big = runtime.block_on(capturer.grab()).expect("frame at 480");
+        let big = runtime.block_on(capturer.grab()).expect("frame at 256");
         let big_width = image::load_from_memory(&big).expect("valid JPEG").width();
-        assert!(big_width <= 480, "unexpected width {big_width}");
+        assert!(big_width <= 256, "unexpected width {big_width}");
 
         // Switching back to a large size is picked up by the next capture
-        // (only when the physical screen is wider than 480).
+        // (only when the physical screen is wider than 256).
         let (screen_w, _) = screen_size().expect("screen size");
         if screen_w > 640 {
             capturer.reconfigure(640, 30);
