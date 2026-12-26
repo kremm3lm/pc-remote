@@ -4,7 +4,7 @@
 
 **Control your Windows PC from your Android phone — on your local Wi-Fi or from anywhere with a Telegram bot. Lightweight, native, and bilingual.**
 
-[![Version](https://img.shields.io/badge/version-1.2.0-22D3EE?style=flat-square)](https://github.com/kremm3lm/pc-remote/releases/tag/v1.2.0)
+[![Version](https://img.shields.io/badge/version-1.2.1-22D3EE?style=flat-square)](https://github.com/kremm3lm/pc-remote/releases/tag/v1.2.1)
 [![Agent](https://img.shields.io/badge/agent-Rust%20%E2%80%A2%20~1.5%20MB-10B981?style=flat-square&logo=rust&logoColor=white)](agent/)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20%E2%80%A2%20~460%20KB-3DDC84?style=flat-square&logo=android&logoColor=white)](android/)
 [![Relay](https://img.shields.io/badge/relay-Cloudflare%20free-F38020?style=flat-square&logo=cloudflare&logoColor=white)](cloudflare/)
@@ -24,7 +24,7 @@ A fast, zero-bloat remote control suite pairing a **native Rust Windows agent** 
 
 - **Obsidian Dark UI:** Clean dark-navy interface (`#05070B` / `#131A26`) with cyan/emerald accents, gradient progress bars, custom SVG line icons, and zero system-dialog clutter.
 - **Bilingual (English & Arabic):** Both the app and the Windows agent auto-detect your device language and let you switch live with instant RTL/LTR mirroring. All **218** UI strings are mirrored key-for-key in both languages.
-- **Native Agent GUI:** Lightweight Win32/GDI desktop window (no Electron or WebView) showing the LAN pairing PIN, LAN addresses, live connection status, stream quality controls, and the new **Online** card (pairing code or linked Telegram account).
+- **Native Agent GUI:** Lightweight Win32/GDI desktop window (no Electron or WebView) showing the LAN pairing PIN, LAN addresses, live connection status, stream quality controls, and the new **Online** card (pairing code or linked Telegram account). The window is freely resizable and maximizable; the content column stays centered and scrolls vertically when the window is short.
 - **Live Screen & Input (Local):** JPEG screen streaming (~10 FPS default) over WebSocket with full touch-mouse gestures and keyboard shortcuts (including Arabic text input).
 - **Hardware & Temperature Monitor:** Real-time CPU, GPU, VRAM, RAM, uptime, battery, and hardware temperatures (AMD ADL GPU edge/hotspot + CPU thermal zones when exposed; missing sensors stay hidden, never faked).
 - **Process & Disk Management:** Search, sort, and kill unprotected processes; inspect disk usage across all drives.
@@ -41,7 +41,7 @@ A fast, zero-bloat remote control suite pairing a **native Rust Windows agent** 
 | <img src="home.jpg" width="180" alt="Home Dashboard" /> | <img src="processes.jpg" width="180" alt="Processes" /> | <img src="disks.jpg" width="180" alt="Disks" /> | <img src="remote.jpeg" width="180" alt="Remote Control" /> | <img src="terminal.jpg" width="180" alt="Terminal" /> |
 | System monitor, GPU/CPU temps & power | Search, sort & manage processes | Drive usage & capacity bars | Live screen stream & shortcuts | Persistent PowerShell & CMD |
 
-> Screenshots show the Local-mode tabs; the Telegram **Online** card appears on the login screen in v1.2.0.
+> Screenshots show the Local-mode tabs; the Telegram **Online** card appears on the login screen since v1.2.0.
 
 ---
 
@@ -67,7 +67,7 @@ A fast, zero-bloat remote control suite pairing a **native Rust Windows agent** 
 ```
 PC-Remote/
 ├─ dist/
-│  ├─ PC-Remote.apk            ← the app (version 1.2.0, versionCode 4 — ready to install)
+│  ├─ PC-Remote.apk            ← the app (version 1.2.1, versionCode 5 — ready to install)
 │  └─ PC-Remote-Agent.zip      ← the agent (ready to run on any Windows PC)
 │                                  ZIP contents: pc-remote-agent.exe + run_agent.bat + README.md
 ├─ agent/                      ← Rust agent (LAN server + GUI + Online relay client)
@@ -390,7 +390,7 @@ android/app/src/main/res/
 ├─ font/                ← Cairo + JetBrains Mono (OFL)
 └─ layout/              ← activity_main, view_{dashboard,processes,disks,remote,terminal}, items, dialogs
 
-docs/PC-Remote-App-Design.md ← single-file Android visual design snapshot (v1.2.0)
+docs/PC-Remote-App-Design.md ← single-file Android visual design snapshot (v1.2.1)
 ```
 
 ---

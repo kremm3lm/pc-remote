@@ -24,6 +24,7 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::Globalization::GetUserDefaultUILanguage;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::Controls::SetScrollInfo;
 use windows::Win32::UI::HiDpi::{
     AdjustWindowRectExForDpi, GetDpiForSystem, SetProcessDpiAwarenessContext,
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
@@ -36,12 +37,17 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetMessageW, GetSystemMetrics, GetWindowLongPtrW, GetWindowTextW, GetWindowRect,
     KillTimer, LoadCursorW, LoadIconW, MessageBoxW, PostQuitMessage, RegisterClassExW,
     SendMessageW, SetCursor, SetForegroundWindow, SetTimer, SetWindowLongPtrW, ShowWindow,
-    TranslateMessage, CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW, ES_AUTOHSCROLL, ES_CENTER, ES_NUMBER,
-    GWLP_USERDATA, GWLP_WNDPROC, IDC_ARROW, IDC_HAND, IDI_APPLICATION, MB_ICONERROR, MB_OK, MSG,
-    SW_SHOWNORMAL, WM_CHAR, WM_CLOSE, WM_CREATE, WM_CTLCOLOREDIT, WM_DESTROY, WM_ERASEBKGND,
-    WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCCREATE, WM_PAINT, WM_SETFOCUS,
-    WM_SETFONT, WM_SETTEXT, WM_TIMER, WNDCLASSEXW, WINDOW_EX_STYLE, WINDOW_STYLE, WS_CAPTION,
-    WS_CHILD, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_TABSTOP, WS_VISIBLE,
+    SystemParametersInfoW, TranslateMessage, CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW,
+    ES_AUTOHSCROLL, ES_CENTER, ES_NUMBER, GWLP_USERDATA, GWLP_WNDPROC, IDC_ARROW, IDC_HAND,
+    IDI_APPLICATION, MB_ICONERROR, MB_OK, MINMAXINFO, MSG, SB_BOTTOM, SB_LINEDOWN,
+    SB_LINEUP, SB_PAGEDOWN, SB_PAGEUP, SB_THUMBPOSITION, SB_THUMBTRACK, SB_TOP, SB_VERT,
+    SCROLLINFO, SIF_PAGE, SIF_POS, SIF_RANGE, SIZE_MINIMIZED, SPI_GETWORKAREA,
+    SW_SHOWNORMAL, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, WM_CHAR, WM_CLOSE, WM_CREATE,
+    WM_CTLCOLOREDIT, WM_DESTROY, WM_ERASEBKGND, WM_GETMINMAXINFO, WM_KEYDOWN, WM_KILLFOCUS,
+    WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCCREATE, WM_PAINT, WM_SETFOCUS, WM_SETFONT,
+    WM_SETTEXT, WM_SIZE, WM_TIMER, WM_VSCROLL, WNDCLASSEXW, WINDOW_EX_STYLE, WINDOW_STYLE,
+    WS_CAPTION, WS_CHILD, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP, WS_SYSMENU, WS_TABSTOP,
+    WS_THICKFRAME, WS_VISIBLE, WS_VSCROLL,
 };
 
 use crate::config::{new_pin, validate_pin};
@@ -683,12 +689,84 @@ struct Layout {
 }
 
 impl Layout {
-    /// Builds the right-to-left (Arabic) layout, then mirrors it horizontally
-    /// for English so the header button, copy buttons, steppers and text
-    /// alignment all follow the reading direction.
+    /// Shifts every rectangle and dot of the layout by `(dx, dy)`. Used to
+    /// centre the content column in a wide window and to apply scrolling.
+    fn translate(&mut self, dx: i32, dy: i32) {
+        if dx == 0 && dy == 0 {
+            return;
+        }
+        let shift = |rc: &mut RECT| {
+            rc.left += dx;
+            rc.right += dx;
+            rc.top += dy;
+            rc.bottom += dy;
+        };
+        shift(&mut self.status_pill);
+        shift(&mut self.lang_btn);
+        shift(&mut self.title);
+        shift(&mut self.subtitle);
+        shift(&mut self.pin_card);
+        shift(&mut self.pin_label);
+        shift(&mut self.pin_value);
+        shift(&mut self.pin_hint);
+        shift(&mut self.btn_copy_pin);
+        shift(&mut self.btn_change_pin);
+        shift(&mut self.addr_card);
+        shift(&mut self.addr_title);
+        for row in &mut self.rows {
+            shift(&mut row.row);
+            if let Some(copy) = &mut row.copy {
+                shift(copy);
+            }
+        }
+        shift(&mut self.settings_card);
+        shift(&mut self.settings_title);
+        shift(&mut self.settings_note);
+        for column in &mut self.settings {
+            shift(&mut column.label);
+            shift(&mut column.minus);
+            shift(&mut column.value);
+            shift(&mut column.plus);
+        }
+        shift(&mut self.status_card);
+        shift(&mut self.status_text);
+        shift(&mut self.status_note);
+        self.status_dot.0 += dx;
+        self.status_dot.1 += dy;
+        shift(&mut self.online_card);
+        shift(&mut self.online_title);
+        shift(&mut self.online_value);
+        shift(&mut self.online_hint);
+        self.online_dot.0 += dx;
+        self.online_dot.1 += dy;
+    }
+}
+
+impl Layout {
+    /// Builds the right-to-left (Arabic) layout at the default width, then
+    /// mirrors it for English.
     fn compute(k: f32, entries: &[AddrEntry], lang: Lang) -> Self {
+        let w = ((580.0 * k).round()) as i32;
+        Self::compute_in(k, entries, lang, w, 0)
+    }
+
+    /// Builds the layout for an actual client width. The content column
+    /// stretches from 480 to 840 logical pixels and is centred when the
+    /// window is wider; `scroll_y` shifts the content up for vertical
+    /// scrolling. `client_h` is always the full virtual content height.
+    fn compute_in(
+        k: f32,
+        entries: &[AddrEntry],
+        lang: Lang,
+        window_w: i32,
+        scroll_y: i32,
+    ) -> Self {
         let p = |v: i32| -> i32 { ((v as f32) * k).round() as i32 };
-        let w = p(580);
+        let min_w = p(480);
+        let max_w = p(840).max(min_w);
+        let content_w = window_w.clamp(min_w, max_w);
+        let offset_x = ((window_w - content_w) / 2).max(0);
+        let w = content_w;
         let right = w - p(24);
         let left = p(24);
 
@@ -816,6 +894,7 @@ impl Layout {
             let (dx, dy, dr) = l.online_dot;
             l.online_dot = (w - dx, dy, dr);
         }
+        l.translate(offset_x, -scroll_y);
         l
     }
 }
@@ -874,6 +953,10 @@ struct GuiState {
     fonts: Fonts,
     layout: Layout,
     hits: Vec<Hit>,
+    client_w: i32,
+    client_h: i32,
+    scroll: i32,
+    layout_busy: bool,
     hover: Option<HitAction>,
     tracking: bool,
     copied: Option<(HitAction, Instant)>,
@@ -926,6 +1009,10 @@ impl GuiState {
             dpi,
             lang,
             fonts,
+            client_w: layout.client_w,
+            client_h: layout.client_h,
+            scroll: 0,
+            layout_busy: false,
             layout,
             hits,
             hover: None,
@@ -951,6 +1038,83 @@ impl GuiState {
         unsafe {
             let _ = InvalidateRect(Some(self.hwnd), None, false);
         }
+    }
+
+    /// Rebuilds the layout for the current client size and scroll offset, and
+    /// updates the window scroll bar. Safe to call while resizing.
+    fn relayout(&mut self) {
+        if self.layout_busy {
+            return;
+        }
+        self.layout_busy = true;
+        // Showing or hiding the vertical scroll bar changes the client width,
+        // so allow a couple of passes until the client rectangle is stable.
+        for _ in 0..3 {
+            let mut rc = rect(0, 0, 0, 0);
+            unsafe {
+                let _ = GetClientRect(self.hwnd, &mut rc);
+            }
+            let cw = rc.right.max(1);
+            let ch = rc.bottom.max(1);
+            self.client_w = cw;
+            self.client_h = ch;
+
+            let probe = Layout::compute_in(self.k, &self.entries, self.lang, cw, 0);
+            let virtual_h = probe.client_h;
+            let max_scroll = (virtual_h - ch).max(0);
+            self.scroll = self.scroll.clamp(0, max_scroll);
+            self.layout = if self.scroll == 0 {
+                probe
+            } else {
+                Layout::compute_in(self.k, &self.entries, self.lang, cw, self.scroll)
+            };
+            self.hits = build_hits(&self.layout, &self.entries);
+
+            let si = SCROLLINFO {
+                cbSize: size_of::<SCROLLINFO>() as u32,
+                fMask: SIF_RANGE | SIF_PAGE | SIF_POS,
+                nMin: 0,
+                nMax: (virtual_h - 1).max(0),
+                nPage: ch as u32,
+                nPos: self.scroll,
+                nTrackPos: self.scroll,
+            };
+            unsafe {
+                let _ = SetScrollInfo(self.hwnd, SB_VERT, &si, true);
+            }
+
+            let mut after = rect(0, 0, 0, 0);
+            unsafe {
+                let _ = GetClientRect(self.hwnd, &mut after);
+            }
+            if after.right.max(1) == cw && after.bottom.max(1) == ch {
+                break;
+            }
+        }
+        self.layout_busy = false;
+        self.hover = None;
+        self.invalidate();
+    }
+
+    /// Scrolls the content so its top is at `target` (clamped to the content).
+    fn scroll_to(&mut self, target: i32) {
+        let max_scroll = (self.layout.client_h - self.client_h).max(0);
+        let target = target.clamp(0, max_scroll);
+        if target != self.scroll {
+            self.scroll = target;
+            self.relayout();
+        }
+    }
+
+    fn on_wheel(&mut self, wp: WPARAM) {
+        let delta = ((wp.0 >> 16) & 0xFFFF) as i16 as i32;
+        if delta == 0 {
+            return;
+        }
+        let step = self.px(72);
+        let amount = -(delta * step) / 120;
+        let target = self.scroll + amount;
+        self.scroll_to(target);
     }
 
     fn is_copied(&self, action: HitAction) -> bool {
@@ -993,11 +1157,9 @@ impl GuiState {
             }
         }
         self.lang = next;
-        self.layout = Layout::compute(self.k, &self.entries, next);
-        self.hits = build_hits(&self.layout, &self.entries);
         self.hover = None;
         self.settings_feedback = None;
-        self.invalidate();
+        self.relayout();
     }
 
     // ------------------------------------------------------------- painting
@@ -2058,9 +2220,44 @@ fn gui_save_pin(ctx: *mut GuiState, pin: &str) -> Result<(), String> {
 
 use windows::Win32::UI::WindowsAndMessaging::{IDYES, MB_ICONQUESTION, MB_YESNO, WM_NCDESTROY};
 
+fn main_window_style() -> WINDOW_STYLE {
+    WINDOW_STYLE(
+        WS_CAPTION.0
+            | WS_SYSMENU.0
+            | WS_MINIMIZEBOX.0
+            | WS_MAXIMIZEBOX.0
+            | WS_THICKFRAME.0
+            | WS_VSCROLL.0,
+    )
+}
+
 unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut GuiState;
     match msg {
+        WM_GETMINMAXINFO => {
+            let res = DefWindowProcW(hwnd, msg, wp, lp);
+            if !ptr.is_null() && lp.0 != 0 {
+                let g = &*ptr;
+                let mmi = &mut *(lp.0 as *mut MINMAXINFO);
+                // Minimum usable window: 540 x 320 logical pixels, so the
+                // 480px content column still fits next to the vertical scroll
+                // bar and its margins. Content scrolls vertically below that.
+                let mut rc = rect(0, 0, g.px(540), g.px(320));
+                if AdjustWindowRectExForDpi(
+                    &mut rc,
+                    main_window_style(),
+                    false,
+                    WINDOW_EX_STYLE(0),
+                    g.dpi,
+                )
+                .is_ok()
+                {
+                    mmi.ptMinTrackSize.x = rc.right - rc.left;
+                    mmi.ptMinTrackSize.y = rc.bottom - rc.top;
+                }
+            }
+            res
+        }
         WM_NCCREATE => {
             let cs = &*(lp.0 as *const CREATESTRUCTW);
             let data = cs.lpCreateParams as *mut GuiState;
@@ -2075,10 +2272,53 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                 SetTimer(Some(hwnd), TIMER_STATUS, TIMER_MS, None);
                 let g = &mut *ptr;
                 g.clients = g.state.clients.load(Ordering::SeqCst);
+                g.relayout();
             }
             LRESULT(0)
         }
         WM_ERASEBKGND => LRESULT(1),
+        WM_SIZE => {
+            if !ptr.is_null() && wp.0 as u32 != SIZE_MINIMIZED {
+                (*ptr).relayout();
+            }
+            LRESULT(0)
+        }
+        WM_VSCROLL => {
+            if !ptr.is_null() {
+                let g = &mut *ptr;
+                let code = (wp.0 & 0xFFFF) as i32;
+                let cur = g.scroll;
+                let page = g.client_h.max(1);
+                let line = g.px(64);
+                let target = if code == SB_LINEUP.0 {
+                    cur - line
+                } else if code == SB_LINEDOWN.0 {
+                    cur + line
+                } else if code == SB_PAGEUP.0 {
+                    cur - page
+                } else if code == SB_PAGEDOWN.0 {
+                    cur + page
+                } else if code == SB_THUMBTRACK.0 || code == SB_THUMBPOSITION.0 {
+                    ((wp.0 >> 16) & 0xFFFF) as i16 as i32
+                } else if code == SB_TOP.0 {
+                    0
+                } else if code == SB_BOTTOM.0 {
+                    (g.layout.client_h - g.client_h).max(0)
+                } else {
+                    cur
+                };
+                if target != cur {
+                    g.scroll_to(target);
+                }
+            }
+            LRESULT(0)
+        }
+        WM_MOUSEWHEEL => {
+            if !ptr.is_null() {
+                (*ptr).on_wheel(wp);
+            }
+            LRESULT(0)
+        }
         WM_PAINT => {
             if !ptr.is_null() {
                 (*ptr).paint();
@@ -2203,14 +2443,38 @@ pub fn run_gui(options: GuiOptions, shutdown: Shutdown) -> Result<(), String> {
         };
         let entries = options.entries;
         let layout = Layout::compute(k, &entries, lang);
-        let style = WINDOW_STYLE(WS_CAPTION.0 | WS_SYSMENU.0 | WS_MINIMIZEBOX.0);
-        let mut wrc = rect(0, 0, layout.client_w, layout.client_h);
+        let style = main_window_style();
+
+        // Open at the natural content height, but never taller than the work
+        // area (the window scrolls when the cards do not fit).
+        let mut work = rect(0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
+        let _ = SystemParametersInfoW(
+            SPI_GETWORKAREA,
+            0,
+            Some(&mut work as *mut RECT as *mut c_void),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        );
+        let work_w = (work.right - work.left).max(1);
+        let work_h = (work.bottom - work.top).max(1);
+        let margin_v = ((48.0_f32) * k).round() as i32;
+        let mut client_h = layout
+            .client_h
+            .min((work_h - margin_v).max(((300.0_f32) * k).round() as i32));
+        let mut wrc = rect(0, 0, layout.client_w, client_h);
         AdjustWindowRectExForDpi(&mut wrc, style, false, WINDOW_EX_STYLE(0), dpi)
             .map_err(|e| format!("AdjustWindowRectExForDpi: {e}"))?;
+        // Make sure the frame and title bar still fit inside the work area.
+        let outer_h = wrc.bottom - wrc.top;
+        if outer_h > work_h {
+            client_h = (client_h - (outer_h - work_h)).max(1);
+            wrc = rect(0, 0, layout.client_w, client_h);
+            AdjustWindowRectExForDpi(&mut wrc, style, false, WINDOW_EX_STYLE(0), dpi)
+                .map_err(|e| format!("AdjustWindowRectExForDpi: {e}"))?;
+        }
         let ww = wrc.right - wrc.left;
         let wh = wrc.bottom - wrc.top;
-        let x = ((GetSystemMetrics(SM_CXSCREEN) - ww) / 2).max(0);
-        let y = ((GetSystemMetrics(SM_CYSCREEN) - wh) / 2).max(0);
+        let x = work.left + ((work_w - ww) / 2).max(0);
+        let y = work.top + ((work_h - wh) / 2).max(0);
 
         let state = Box::new(GuiState::new(
             options.state,
@@ -2251,6 +2515,7 @@ pub fn run_gui(options: GuiOptions, shutdown: Shutdown) -> Result<(), String> {
 
         let _ = ShowWindow(hwnd, SW_SHOWNORMAL);
         let _ = UpdateWindow(hwnd);
+        (*state_ptr).relayout();
 
         let mut msg = MSG::default();
         loop {
@@ -2464,6 +2729,55 @@ mod tests {
                     assert!(!overlap, "overlapping hits: {:?} and {:?}", a.action, b.action);
                 }
             }
+        }
+    }
+
+    #[test]
+    fn layout_stretches_centres_and_scrolls_with_window_size() {
+        let entries = vec![
+            AddrEntry::Url { url: "http://192.168.1.10:8765".to_string(), lan: true },
+            AddrEntry::NoLan,
+        ];
+        // Wide window: the content column is capped at 840 and centred.
+        let wide = Layout::compute_in(1.0, &entries, Lang::Ar, 1400, 0);
+        assert_eq!(wide.client_w, 840);
+        assert_eq!(wide.pin_card.left, 24 + (1400 - 840) / 2);
+        assert_eq!(wide.pin_card.right, 1400 - 24 - (1400 - 840) / 2);
+
+        // Normal window: content fills the width with 24px margins.
+        let mid = Layout::compute_in(1.0, &entries, Lang::Ar, 600, 0);
+        assert_eq!(mid.client_w, 600);
+        assert_eq!(mid.pin_card.left, 24);
+        assert_eq!(mid.pin_card.right, 576);
+
+        // Narrower than the minimum column: kept at the 480 logical px width.
+        let narrow = Layout::compute_in(1.0, &entries, Lang::Ar, 400, 0);
+        assert_eq!(narrow.client_w, 480);
+        assert_eq!(narrow.pin_card.left, 24);
+        assert_eq!(narrow.pin_card.right, 456);
+
+        // Scrolling shifts every row and status dot up, keeping virtual height.
+        let top = Layout::compute_in(1.0, &entries, Lang::Ar, 600, 0);
+        let scrolled = Layout::compute_in(1.0, &entries, Lang::Ar, 600, 120);
+        assert_eq!(scrolled.client_h, top.client_h);
+        assert_eq!(scrolled.online_card.top, top.online_card.top - 120);
+        assert_eq!(scrolled.online_hint.bottom, top.online_hint.bottom - 120);
+        assert_eq!(scrolled.online_dot.1, top.online_dot.1 - 120);
+        assert_eq!(scrolled.status_dot.1, top.status_dot.1 - 120);
+        assert_eq!(scrolled.rows[0].row.top, top.rows[0].row.top - 120);
+        assert!(top.client_h > 300, "content should need scrolling in a 300px tall window");
+
+        // English in a wide window mirrors inside the centred column.
+        let en_wide = Layout::compute_in(1.0, &entries, Lang::En, 1400, 0);
+        let en_ref = Layout::compute_in(1.0, &entries, Lang::En, 840, 0);
+        let offset = (1400 - 840) / 2;
+        assert_eq!(en_wide.status_pill.left, en_ref.status_pill.left + offset);
+        assert_eq!(en_wide.status_pill.right, en_ref.status_pill.right + offset);
+        assert_eq!(en_wide.online_dot, (en_ref.online_dot.0 + offset, en_ref.online_dot.1, en_ref.online_dot.2));
+
+        // Hit regions of the wide layout stay inside the centred column.
+        for hit in build_hits(&wide, &entries) {
+            assert!(hit.rect.left >= 24 + offset && hit.rect.right <= 1400 - 24 - offset);
         }
     }
 }

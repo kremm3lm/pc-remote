@@ -1,10 +1,10 @@
 # PC Remote — Android App Visual Design Source (single-file snapshot)
 
-> **What this file is:** a complete, self-contained snapshot of the **visual design code** of the PC Remote Android app, version **1.2.0** (versionCode 4), prepared so it can be handed to an AI or designer to study the UI and produce mockups/screenshots or a redesign.
+> **What this file is:** a complete, self-contained snapshot of the **visual design code** of the PC Remote Android app, version **1.2.1** (versionCode 5), prepared so it can be handed to an AI or designer to study the UI and produce mockups/screenshots or a redesign.
 >
 > **What is inside:** design brief and tokens + design maps for every screen/state + the full XML source of every layout, drawable (shapes and line-art icons), color token, style, English/Arabic string table, and the manifest. All XML is copied verbatim from the app; nothing is minified.
 >
-> **What is NOT inside (on purpose):** Kotlin business logic and networking, compiled fonts (`.ttf`), and the compiled APK. The full project (including Kotlin) is public at https://github.com/kremm3lm/pc-remote (folder `android/app/src/main/`). The installable APK is at https://github.com/kremm3lm/pc-remote/releases/download/v1.2.0/PC-Remote.apk.
+> **What is NOT inside (on purpose):** Kotlin business logic and networking, compiled fonts (`.ttf`), and the compiled APK. The full project (including Kotlin) is public at https://github.com/kremm3lm/pc-remote (folder `android/app/src/main/`). The installable APK is at https://github.com/kremm3lm/pc-remote/releases/download/v1.2.1/PC-Remote.apk.
 >
 > **Snapshot facts:** `12` layout files, `78` drawable XML files (`33` vector line icons + `45` shape/ripple/selector/progress resources), `218` English strings and `218` Arabic strings (identical keys), `6` bundled font files, `3` value resource files.
 
@@ -70,7 +70,7 @@ Default runtime state (before data loads): login hidden, main shell shown after 
 
 ### 2.1 Login screen — `res/layout/activity_main.xml` (`loginScroll`)
 - Full-screen scroll on the Obsidian glows. Top-right small language chip (`loginLang`, language icon + other language name).
-- Centered **86dp rounded-square logo tile** (cyan→sky gradient, 22dp corners) with a dark monitor line icon, wordmark **"PC Remote"** (27sp Cairo Bold) with a small mono **version badge chip** (`v1.2.0`) and a one-line tagline underneath ("Your PC in your pocket").
+- Centered **86dp rounded-square logo tile** (cyan→sky gradient, 22dp corners) with a dark monitor line icon, wordmark **"PC Remote"** (27sp Cairo Bold) with a small mono **version badge chip** (`v1.2.1`) and a one-line tagline underneath ("Your PC in your pocket").
 - **Section label "Local network (same Wi-Fi)"** (`login_section_local`, Cairo Bold 13sp primary cyan, 24dp top margin) above the Local card.
 - A 16dp-rounded card (20dp padding) containing: card title "Connect to your PC"; field label + **address input** (mono, LTR, placeholder `http://192.168.1.10:8765`, focus cyan); field label + **PIN input** (mono bold, LTR, 18sp, `••••` hint, 12-digit max, letter spacing 0.18) with a **42dp eye icon button** inside the end of the field to show/hide digits; a hidden rose inline error line (`loginError`, 12.5sp); a full-width **52dp primary gradient Connect button** (`loginBtn`, 16sp Cairo Bold, arrow-forward icon at the end); below the button a **checkbox** "Remember this PC" (checked by default, cyan button tint); and a small centered indeterminate spinner (`loginProgress`, hidden by default) below it for the connecting state.
 - **Section label "Online (Telegram bot)"** (`login_section_online`, same style, 18dp top margin) above the **Online card** (`loginOnlineCard`, `bg_card`, 20dp padding, 8dp top margin):
@@ -129,7 +129,7 @@ Default runtime state (before data loads): login hidden, main shell shown after 
 - Mock a realistic session: welcome lines, a PowerShell prompt line and output, plus a second variant while running (Send = rose Stop, top Stop visible, status Running cyan).
 
 ### 2.8 Overlays & modals
-- **Settings bottom sheet** — `dialog_settings.xml`: dim scrim `#99000000` + bottom sheet (`bg_sheet`, `#131A26`, 24dp top corners, 1dp stroke, 20dp side/bottom padding, 16dp top padding). At top a centered 38×4dp drag handle (`bg_nav_indicator` at 40% alpha), title "Settings" (17sp Cairo Bold), then stacked `bg_card_soft` rows (12dp padding, 8dp gaps) each with a 36dp cyan circle icon: **Device** (hostname in mono bold), **Current address** (mono regular, LTR), **App version** (mono bold, e.g. `v1.2.0`), and **Language** (current choice + chevron). Then a full-width 50dp rose-tinted **Change connection (clear session)** button (`bg_button_surface_danger`, rose text) and a 48dp neutral **Close** button. Rounded only on top corners.
+- **Settings bottom sheet** — `dialog_settings.xml`: dim scrim `#99000000` + bottom sheet (`bg_sheet`, `#131A26`, 24dp top corners, 1dp stroke, 20dp side/bottom padding, 16dp top padding). At top a centered 38×4dp drag handle (`bg_nav_indicator` at 40% alpha), title "Settings" (17sp Cairo Bold), then stacked `bg_card_soft` rows (12dp padding, 8dp gaps) each with a 36dp cyan circle icon: **Device** (hostname in mono bold), **Current address** (mono regular, LTR), **App version** (mono bold, e.g. `v1.2.1`), and **Language** (current choice + chevron). Then a full-width 50dp rose-tinted **Change connection (clear session)** button (`bg_button_surface_danger`, rose text) and a 48dp neutral **Close** button. Rounded only on top corners.
 - **Language picker dialog** — `dialog_language.xml`: centered 20dp card (26dp side margins, 18dp padding), title "Language" (16sp Cairo Bold), three stacked `bg_card_soft` option rows (14dp padding, 8dp gaps) with 14sp labels **System language**, **العربية**, **English**, and a 20dp cyan check icon at the end of the selected row; below, a full-width 46dp neutral **Cancel** button.
 - **Confirm dialog** — `dialog_confirm.xml`: centered card (20dp corners, 24dp side margins, 20dp padding, centered content): a 50dp amber-tinted circle (`bg_circle_amber_oval`) with a 24dp amber warning triangle, title (`confirmTitle`, 17sp Cairo Bold, centered), message (`confirmMessage`, 13sp secondary, centered, 2dp line spacing), and a bottom row of two equal 46dp buttons separated by 10dp: neutral **Cancel** and rose **confirm** (`bg_button_danger`, white text). Used for shutdown/restart/lock/cancel-scheduled and kill-process confirmations (texts vary by action).
 - **Keyboard text dialog** — `dialog_keyboard.xml`: centered card (20dp corners, 20dp side margins, 18dp padding) titled "Send text to the PC" with a short description ("Type text and it will be pasted into the active place on the PC..."), a rounded text field (`bg_input`, 15sp, 2000-char max, hint "Type here..."), and a bottom row of two equal 46dp buttons: neutral **Close** and gradient **Send**.
@@ -205,8 +205,8 @@ android {
         applicationId = "com.pcremote.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.2.0"
+        versionCode = 5
+        versionName = "1.2.1"
     }
 
     buildTypes {
@@ -363,7 +363,7 @@ dependencies {
     <string name="online_bot_username">pcremote_online_bot</string>
     <string name="login_footer_security">PIN hashed with SHA-256 • locked for 30 seconds after 5 wrong attempts</string>
     <string name="login_footer_meta">Rust Agent • Android 8+ • ~460 KB APK</string>
-    <string name="login_version_badge">v1.2.0</string>
+    <string name="login_version_badge">v1.2.1</string>
 
     <string name="settings_title">Settings</string>
     <string name="settings_connected">Connected to: %1$s
@@ -671,7 +671,7 @@ If you change the connection you will need to enter the PIN again.</string>
     <string name="online_bot_username">pcremote_online_bot</string>
     <string name="login_footer_security">PIN مشفر بـ SHA-256 • قفل 30 ثانية بعد 5 محاولات خاطئة</string>
     <string name="login_footer_meta">Rust Agent • أندرويد 8+ • حوالي 460 كيلوبايت</string>
-    <string name="login_version_badge">v1.2.0</string>
+    <string name="login_version_badge">v1.2.1</string>
 
     <string name="settings_title">الإعدادات</string>
     <string name="settings_connected">متصل بـ: %1$s
@@ -5721,7 +5721,7 @@ To keep this file focused and smaller for AI ingestion, Kotlin logic is not copi
 - `android/app/src/main/java/com/pcremote/app/ProcessAdapter.kt` — process rows and protected badge.
 - `android/app/src/main/java/com/pcremote/app/Models.kt`, `Format.kt`, `Lang.kt` — data model, number/byte/temperature formatting, per-app locale wrapping.
 - Repo: https://github.com/kremm3lm/pc-remote/tree/main/android/app/src/main
-- Installable APK: https://github.com/kremm3lm/pc-remote/releases/download/v1.2.0/PC-Remote.apk
+- Installable APK: https://github.com/kremm3lm/pc-remote/releases/download/v1.2.1/PC-Remote.apk
 - Full README (English): https://github.com/kremm3lm/pc-remote/blob/main/README.md
 
 ### Dynamic design details (extracted from Kotlin, useful when mocking)
