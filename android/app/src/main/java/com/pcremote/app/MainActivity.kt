@@ -930,7 +930,7 @@ class MainActivity : Activity() {
             packageManager.getPackageInfo(packageName, 0).versionName
         } catch (e: Exception) {
             null
-        } ?: "1.3.0"
+        } ?: "1.3.1"
         sheetVersion.text = getString(R.string.settings_version_format, version)
         sheetLanguageValue.text = currentLangLabel()
         renderUpdateState(appUpdater.state)
