@@ -9,6 +9,7 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 
 mod config;
+mod files;
 mod gui;
 mod input;
 mod netinfo;

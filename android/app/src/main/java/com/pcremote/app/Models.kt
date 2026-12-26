@@ -90,6 +90,82 @@ data class TerminalPollResult(
     val dryRun: Boolean
 )
 
+// ------------------------------------------------------------ clipboard sync
+
+data class ClipboardState(
+    val text: String,
+    val available: Boolean,
+    val truncated: Boolean,
+    val length: Int,
+    val totalLength: Int
+)
+
+data class ClipboardWriteResult(
+    val ok: Boolean,
+    val dryRun: Boolean,
+    val length: Int
+)
+
+data class RemotePasteResult(
+    val ok: Boolean,
+    val dryRun: Boolean
+)
+
+// ------------------------------------------------------------ file transfer
+
+data class FileRoot(
+    val name: String,
+    val letter: String,
+    val path: String,
+    val kind: String,
+    val fstype: String,
+    val free: Long,
+    val total: Long
+) {
+    val removable: Boolean get() = kind == "removable"
+}
+
+data class FileRoots(
+    val home: String,
+    val roots: List<FileRoot>
+)
+
+data class FileEntry(
+    val name: String,
+    val path: String,
+    val isDir: Boolean,
+    val size: Long,
+    val modified: Long
+)
+
+data class FileListing(
+    val path: String,
+    val parent: String?,
+    val name: String,
+    val entries: List<FileEntry>,
+    val truncated: Boolean
+)
+
+data class UploadResult(
+    val ok: Boolean,
+    val dryRun: Boolean,
+    val name: String,
+    val path: String,
+    val size: Long,
+    val overwritten: Boolean
+)
+
+data class DeleteResult(
+    val ok: Boolean,
+    val dryRun: Boolean,
+    val path: String,
+    val kind: String
+)
+
+data class DownloadResult(
+    val bytes: Long
+)
+
 object Models {
 
     fun parseLogin(o: JSONObject): LoginResult = LoginResult(
@@ -208,5 +284,87 @@ object Models {
         cancelled = o.optBoolean("cancelled", false),
         message = if (o.isNull("message")) null else o.optString("message"),
         dryRun = o.optBoolean("dry_run", false)
+    )
+
+    fun parseClipboard(o: JSONObject): ClipboardState {
+        val text = o.optString("text", "")
+        return ClipboardState(
+            text = text,
+            available = o.optBoolean("available", text.isNotEmpty()),
+            truncated = o.optBoolean("truncated", false),
+            length = o.optInt("length", text.length),
+            totalLength = o.optInt("total_length", text.length)
+        )
+    }
+
+    fun parseClipboardWrite(o: JSONObject): ClipboardWriteResult = ClipboardWriteResult(
+        ok = o.optBoolean("ok", false),
+        dryRun = o.optBoolean("dry_run", false),
+        length = o.optInt("length", 0)
+    )
+
+    fun parseRemotePaste(o: JSONObject): RemotePasteResult = RemotePasteResult(
+        ok = o.optBoolean("ok", false),
+        dryRun = o.optBoolean("dry_run", false)
+    )
+
+    fun parseFileRoots(o: JSONObject): FileRoots {
+        val array = o.optJSONArray("roots") ?: JSONArray()
+        val roots = ArrayList<FileRoot>(array.length())
+        for (i in 0 until array.length()) {
+            val r = array.optJSONObject(i) ?: continue
+            roots.add(
+                FileRoot(
+                    name = r.optString("name", ""),
+                    letter = r.optString("letter", ""),
+                    path = r.optString("path", ""),
+                    kind = r.optString("kind", "fixed"),
+                    fstype = r.optString("fstype", ""),
+                    free = r.optLong("free", 0L),
+                    total = r.optLong("total", 0L)
+                )
+            )
+        }
+        return FileRoots(home = o.optString("home", ""), roots = roots)
+    }
+
+    fun parseFileListing(o: JSONObject): FileListing {
+        val array = o.optJSONArray("entries") ?: JSONArray()
+        val entries = ArrayList<FileEntry>(array.length())
+        for (i in 0 until array.length()) {
+            val e = array.optJSONObject(i) ?: continue
+            entries.add(
+                FileEntry(
+                    name = e.optString("name", ""),
+                    path = e.optString("path", ""),
+                    isDir = e.optBoolean("is_dir", false),
+                    size = e.optLong("size", 0L),
+                    modified = e.optLong("modified", 0L)
+                )
+            )
+        }
+        return FileListing(
+            path = o.optString("path", ""),
+            parent = if (o.isNull("parent")) null else optText(o, "parent"),
+            name = o.optString("name", ""),
+            entries = entries,
+            truncated = o.optBoolean("truncated", false)
+        )
+    }
+
+    fun parseUploadResult(o: JSONObject): UploadResult = UploadResult(
+        ok = o.optBoolean("ok", false),
+        dryRun = o.optBoolean("dry_run", false),
+        name = o.optString("name", ""),
+        path = o.optString("path", ""),
+        size = o.optLong("size", 0L),
+        overwritten = o.optBoolean("overwritten", false)
+    )
+
+    fun parseDeleteResult(o: JSONObject): DeleteResult = DeleteResult(
+        ok = o.optBoolean("ok", false),
+        dryRun = o.optBoolean("dry_run", false),
+        path = o.optString("path", ""),
+        kind = o.optString("kind", "")
     )
 }

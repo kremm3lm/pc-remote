@@ -519,19 +519,19 @@ unsafe fn open_clipboard_retry() -> bool {
     false
 }
 
-unsafe fn read_clipboard_text() -> Option<String> {
+unsafe fn read_clipboard_text_raw() -> Result<Option<String>, ()> {
     if IsClipboardFormatAvailable(CF_UNICODETEXT).is_err() {
-        return None;
+        return Ok(None);
     }
     if !open_clipboard_retry() {
-        return None;
+        return Err(());
     }
     let result = match GetClipboardData(CF_UNICODETEXT) {
         Ok(handle) if !handle.0.is_null() => {
             let hglobal = HGLOBAL(handle.0);
             let ptr = GlobalLock(hglobal) as *const u16;
             if ptr.is_null() {
-                None
+                Ok(None)
             } else {
                 let max_units = GlobalSize(hglobal) / 2;
                 let mut len = 0usize;
@@ -540,13 +540,30 @@ unsafe fn read_clipboard_text() -> Option<String> {
                 }
                 let text = String::from_utf16_lossy(std::slice::from_raw_parts(ptr, len));
                 let _ = GlobalUnlock(hglobal);
-                Some(text)
+                Ok(Some(text))
             }
         }
-        _ => None,
+        _ => Ok(None),
     };
     let _ = CloseClipboard();
     result
+}
+
+unsafe fn read_clipboard_text() -> Option<String> {
+    read_clipboard_text_raw().ok().flatten()
+}
+
+/// Reads clipboard text for the Clipboard Sync API.
+///
+/// `Ok(None)` means the clipboard holds no text; `Err(())` means it could not
+/// be opened (another app is holding it).
+pub fn read_clipboard() -> Result<Option<String>, ()> {
+    unsafe { read_clipboard_text_raw() }
+}
+
+/// Replaces the clipboard text for the Clipboard Sync API.
+pub fn write_clipboard(text: &str) -> bool {
+    unsafe { write_clipboard_text(text) }
 }
 
 pub(crate) unsafe fn write_clipboard_text(text: &str) -> bool {

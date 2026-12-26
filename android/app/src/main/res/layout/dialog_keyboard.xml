@@ -44,26 +44,47 @@
             android:textColor="@color/text_secondary"
             android:textSize="12.5sp" />
 
-        <EditText
-            android:id="@+id/keyboardInput"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
-            android:background="@drawable/bg_input"
-            android:fontFamily="@font/cairo_regular"
-            android:hint="@string/kb_dialog_hint"
-            android:imeOptions="actionSend"
-            android:importantForAutofill="no"
-            android:inputType="text"
-            android:maxLength="2000"
-            android:maxLines="1"
-            android:paddingStart="14dp"
-            android:paddingTop="13dp"
-            android:paddingEnd="14dp"
-            android:paddingBottom="13dp"
-            android:textColor="@color/text_primary"
-            android:textColorHint="@color/text_muted"
-            android:textSize="15sp" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <EditText
+                android:id="@+id/keyboardInput"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:background="@drawable/bg_input"
+                android:fontFamily="@font/cairo_regular"
+                android:hint="@string/kb_dialog_hint"
+                android:imeOptions="actionSend"
+                android:importantForAutofill="no"
+                android:inputType="text"
+                android:maxLength="2000"
+                android:maxLines="1"
+                android:paddingStart="14dp"
+                android:paddingTop="13dp"
+                android:paddingEnd="14dp"
+                android:paddingBottom="13dp"
+                android:textColor="@color/text_primary"
+                android:textColorHint="@color/text_muted"
+                android:textSize="15sp" />
+
+            <ImageView
+                android:id="@+id/kbPaste"
+                android:layout_width="46dp"
+                android:layout_height="46dp"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_button_surface"
+                android:clickable="true"
+                android:contentDescription="@string/kb_paste"
+                android:focusable="true"
+                android:padding="13dp"
+                android:src="@drawable/ic_clipboard"
+                android:tint="@color/primary" />
+        </LinearLayout>
 
         <LinearLayout
             android:layout_width="match_parent"

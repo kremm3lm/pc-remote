@@ -479,6 +479,8 @@
 
             <include layout="@layout/view_disks" />
 
+            <include layout="@layout/view_tools" />
+
             <include layout="@layout/view_remote" />
 
             <include layout="@layout/view_terminal" />
@@ -578,6 +580,35 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="3dp"
                     android:text="@string/tab_disks"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="10sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/tabTools"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="?android:attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <ImageView
+                    android:id="@+id/tabToolsIcon"
+                    android:layout_width="23dp"
+                    android:layout_height="23dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_tools"
+                    android:tint="@color/text_secondary" />
+
+                <TextView
+                    android:id="@+id/tabToolsLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:text="@string/tab_tools"
                     android:textColor="@color/text_secondary"
                     android:textSize="10sp" />
             </LinearLayout>

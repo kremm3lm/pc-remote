@@ -3,19 +3,27 @@ package com.pcremote.app
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okio.BufferedSink
 import org.json.JSONObject
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 
 class ApiException(val code: Int, message: String) : Exception(message) {
     val isUnauthorized: Boolean get() = code == 401
 }
+
+/** The picked phone file could not be opened or read (not a network error). */
+class LocalIoException(message: String) : IOException(message)
 
 interface ApiCallback<T> {
     fun onSuccess(value: T)
@@ -86,6 +94,279 @@ class ApiClient(val baseUrl: String, val token: String) {
         post("/api/terminal/cancel", body, cb) { JSONObject(it).optBoolean("cancelled", false) }
     }
 
+    // ------------------------------------------------------- clipboard sync
+
+    fun getClipboard(cb: ApiCallback<ClipboardState>) =
+        get("/api/clipboard", cb) { Models.parseClipboard(JSONObject(it)) }
+
+    fun setClipboard(text: String, cb: ApiCallback<ClipboardWriteResult>) {
+        val body = JSONObject().put("text", text).toString()
+        post("/api/clipboard", body, cb) { Models.parseClipboardWrite(JSONObject(it)) }
+    }
+
+    /** Sends Ctrl+V to the active window on the PC (PC clipboard). */
+    fun remotePaste(cb: ApiCallback<RemotePasteResult>) =
+        post("/api/remote/paste", "{}", cb) { Models.parseRemotePaste(JSONObject(it)) }
+
+    /**
+     * Quick paste from the phone: copies [text] onto the PC clipboard, sends
+     * Ctrl+V to the active window and restores the previous PC clipboard.
+     */
+    fun pasteText(text: String, cb: ApiCallback<RemotePasteResult>) {
+        val body = JSONObject().put("text", text).toString()
+        post("/api/remote/text", body, cb) { Models.parseRemotePaste(JSONObject(it)) }
+    }
+
+    // ------------------------------------------------------- file transfer
+
+    fun getFileRoots(cb: ApiCallback<FileRoots>) =
+        get("/api/files/roots", cb) { Models.parseFileRoots(JSONObject(it)) }
+
+    fun listFiles(path: String, cb: ApiCallback<FileListing>) {
+        val url = (baseUrl + "/api/files/list").toHttpUrlOrNull()?.newBuilder()
+            ?.addQueryParameter("path", path)
+            ?.build()
+        if (url == null) {
+            cb.onError(ApiException(0, "Invalid server URL"))
+            return
+        }
+        val request = Request.Builder()
+            .url(url)
+            .header("X-Auth-Token", token)
+            .get()
+            .build()
+        execute(request, cb) { Models.parseFileListing(JSONObject(it)) }
+    }
+
+    fun deleteFile(path: String, cb: ApiCallback<DeleteResult>) {
+        val body = JSONObject().put("path", path).put("confirm", true).toString()
+        post("/api/files/delete", body, cb) { Models.parseDeleteResult(JSONObject(it)) }
+    }
+
+    /**
+     * Streams a PC file into the stream returned by [openSink]. Progress is
+     * reported on the OkHttp worker thread at most once per 1% (or every
+     * 256 KB when the size is unknown). Cancel the returned call to abort.
+     */
+    fun downloadFile(
+        path: String,
+        openSink: () -> OutputStream,
+        onProgress: (sent: Long, total: Long) -> Unit,
+        cb: ApiCallback<DownloadResult>
+    ): Call? {
+        val url = (baseUrl + "/api/files/download").toHttpUrlOrNull()?.newBuilder()
+            ?.addQueryParameter("path", path)
+            ?.build()
+        if (url == null) {
+            cb.onError(ApiException(0, "Invalid server URL"))
+            return null
+        }
+        val request = Request.Builder()
+            .url(url)
+            .header("X-Auth-Token", token)
+            .get()
+            .build()
+        val call = transferClient.newCall(request)
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                cb.onError(ApiException(0, e.message ?: "Connection failed"))
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                response.use { res ->
+                    if (!res.isSuccessful) {
+                        cb.onError(parseHttpError(res.code, readBody(res)))
+                        return
+                    }
+                    val body = res.body
+                    if (body == null) {
+                        cb.onError(ApiException(0, "Empty response from agent"))
+                        return
+                    }
+                    val total = res.header("Content-Length")?.toLongOrNull() ?: body.contentLength()
+                    val input = body.byteStream()
+                    var sent = 0L
+                    var lastPercent = -1
+                    var lastReported = 0L
+                    fun saveFailed(e: Exception) {
+                        cb.onError(ApiException(LOCAL_IO_ERROR, e.message ?: "Could not save the file on the phone"))
+                    }
+                    val output = try {
+                        openSink()
+                    } catch (e: IOException) {
+                        saveFailed(e)
+                        return
+                    } catch (e: RuntimeException) {
+                        saveFailed(e)
+                        return
+                    }
+                    try {
+                        output.use { out ->
+                            val buffer = ByteArray(TRANSFER_BUFFER_BYTES)
+                            while (true) {
+                                // Network errors bubble up to OkHttp's onFailure (code 0)
+                                // instead of being reported as a phone storage error.
+                                val read = try {
+                                    input.read(buffer)
+                                } catch (e: IOException) {
+                                    cb.onError(ApiException(0, e.message ?: "Connection failed"))
+                                    return
+                                }
+                                if (read < 0) break
+                                if (read == 0) continue
+                                try {
+                                    out.write(buffer, 0, read)
+                                } catch (e: IOException) {
+                                    saveFailed(e)
+                                    return
+                                } catch (e: RuntimeException) {
+                                    saveFailed(e)
+                                    return
+                                }
+                                sent += read
+                                if (total > 0) {
+                                    val pct = ((sent * 100) / total).coerceIn(0, 100).toInt()
+                                    if (pct != lastPercent) {
+                                        lastPercent = pct
+                                        onProgress(sent, total)
+                                    }
+                                } else if (sent - lastReported >= PROGRESS_STEP_BYTES) {
+                                    lastReported = sent
+                                    onProgress(sent, -1L)
+                                }
+                            }
+                            try {
+                                out.flush()
+                            } catch (e: IOException) {
+                                saveFailed(e)
+                                return
+                            } catch (e: RuntimeException) {
+                                saveFailed(e)
+                                return
+                            }
+                        }
+                    } catch (e: IOException) {
+                        // Closing the document (e.g. flushing to the provider) failed.
+                        saveFailed(e)
+                        return
+                    } catch (e: RuntimeException) {
+                        saveFailed(e)
+                        return
+                    }
+                    onProgress(sent, total)
+                    cb.onSuccess(DownloadResult(sent))
+                }
+            }
+        })
+        return call
+    }
+
+    /**
+     * Uploads the stream returned by [openSource] to [dir]/[name]. The body
+     * is streamed (never buffered in memory), so files of any size work.
+     * Cancel the returned call to abort; the agent discards the partial file.
+     */
+    fun uploadFile(
+        dir: String,
+        name: String,
+        overwrite: Boolean,
+        size: Long,
+        openSource: () -> InputStream,
+        onProgress: (sent: Long, total: Long) -> Unit,
+        cb: ApiCallback<UploadResult>
+    ): Call? {
+        val url = (baseUrl + "/api/files/upload").toHttpUrlOrNull()?.newBuilder()
+            ?.addQueryParameter("dir", dir)
+            ?.addQueryParameter("name", name)
+            ?.addQueryParameter("overwrite", if (overwrite) "true" else "false")
+            ?.build()
+        if (url == null) {
+            cb.onError(ApiException(0, "Invalid server URL"))
+            return null
+        }
+        val length = if (size > 0) size else -1L
+        val request = Request.Builder()
+            .url(url)
+            .header("X-Auth-Token", token)
+            .post(StreamRequestBody(openSource, length, onProgress))
+            .build()
+        val call = transferClient.newCall(request)
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (e is LocalIoException) {
+                    cb.onError(ApiException(LOCAL_IO_ERROR, e.message ?: "Could not read the selected file"))
+                } else {
+                    cb.onError(ApiException(0, e.message ?: "Connection failed"))
+                }
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                response.use { res ->
+                    val text = readBody(res)
+                    if (!res.isSuccessful) {
+                        cb.onError(parseHttpError(res.code, text))
+                        return
+                    }
+                    try {
+                        cb.onSuccess(Models.parseUploadResult(JSONObject(text)))
+                    } catch (e: Exception) {
+                        cb.onError(ApiException(0, "Unexpected response from agent"))
+                    }
+                }
+            }
+        })
+        return call
+    }
+
+    /** Request body that pulls bytes from a ContentResolver stream on demand. */
+    private class StreamRequestBody(
+        private val open: () -> InputStream,
+        private val length: Long,
+        private val onProgress: (sent: Long, total: Long) -> Unit
+    ) : RequestBody() {
+        override fun contentType(): MediaType = OCTET_STREAM
+
+        override fun contentLength(): Long = length
+
+        override fun writeTo(sink: BufferedSink) {
+            val input = try {
+                open()
+            } catch (e: IOException) {
+                throw LocalIoException(e.message ?: "Could not read the selected file")
+            } catch (e: RuntimeException) {
+                throw LocalIoException(e.message ?: "Could not read the selected file")
+            }
+            input.use {
+                val buffer = ByteArray(TRANSFER_BUFFER_BYTES)
+                var sent = 0L
+                var lastPercent = -1
+                var lastReported = 0L
+                while (true) {
+                    val read = try {
+                        input.read(buffer)
+                    } catch (e: IOException) {
+                        throw LocalIoException(e.message ?: "Could not read the selected file")
+                    }
+                    if (read < 0) break
+                    if (read == 0) continue
+                    sink.write(buffer, 0, read)
+                    sent += read
+                    if (length > 0) {
+                        val pct = ((sent * 100) / length).coerceIn(0, 100).toInt()
+                        if (pct != lastPercent) {
+                            lastPercent = pct
+                            onProgress(sent, length)
+                        }
+                    } else if (sent - lastReported >= PROGRESS_STEP_BYTES) {
+                        lastReported = sent
+                        onProgress(sent, -1L)
+                    }
+                }
+                onProgress(sent, length)
+            }
+        }
+    }
+
     private fun <T> get(path: String, cb: ApiCallback<T>, parse: (String) -> T) {
         val request = Request.Builder()
             .url(baseUrl + path)
@@ -129,8 +410,15 @@ class ApiClient(val baseUrl: String, val token: String) {
 
     companion object {
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
+        private val OCTET_STREAM = "application/octet-stream".toMediaType()
 
         const val DEFAULT_PORT = 8765
+
+        /** ApiException code for failures writing to the phone's chosen save location. */
+        const val LOCAL_IO_ERROR = -2
+
+        private const val TRANSFER_BUFFER_BYTES = 64 * 1024
+        private const val PROGRESS_STEP_BYTES = 256L * 1024L
 
         /**
          * Accepts "192.168.1.8", "192.168.1.8:8765" or a full http(s) URL and
@@ -168,6 +456,15 @@ class ApiClient(val baseUrl: String, val token: String) {
                 .writeTimeout(10, TimeUnit.SECONDS)
                 .pingInterval(20, TimeUnit.SECONDS)
                 .retryOnConnectionFailure(true)
+                .build()
+        }
+
+        /** Longer timeouts for large file transfers; shares the connection pool. */
+        private val transferClient: OkHttpClient by lazy {
+            httpClient.newBuilder()
+                .connectTimeout(10, TimeUnit.SECONDS)
+                .readTimeout(60, TimeUnit.SECONDS)
+                .writeTimeout(60, TimeUnit.SECONDS)
                 .build()
         }
 

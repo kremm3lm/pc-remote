@@ -2,6 +2,8 @@ package com.pcremote.app
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -14,6 +16,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.OpenableColumns
 import android.text.Editable
 import android.text.SpannableStringBuilder
 import android.text.Spanned
@@ -35,8 +38,12 @@ import android.widget.ListView
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
+import okhttp3.Call
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import kotlin.math.roundToInt
 
 class MainActivity : Activity() {
@@ -90,6 +97,34 @@ class MainActivity : Activity() {
     private var termGeneration = 0
     private var termAutoScroll = true
     private val termTranscript = SpannableStringBuilder()
+
+    // Tools: Wi-Fi files + clipboard sync
+    private var toolsSection = TOOLS_FILES
+    private var filesLoading = false
+    private var filesRequestSeq = 0
+    private var filesMode = FILES_MODE_ROOTS
+    private var filesRootsLoaded = false
+    private var filesHome = ""
+    private var filesRoots: List<FileRoot> = emptyList()
+    private var filesCurrentPath: String? = null
+    private var filesCurrentParent: String? = null
+    private var filesEntries: List<FileEntry> = emptyList()
+    private var filesFolderLoaded = false
+    private var filesDeleting = false
+    private var pendingUploadDir: String? = null
+    private var pendingDownload: FileEntry? = null
+    private var fileAdapter: FileAdapter? = null
+    private var activeTransfer: Transfer? = null
+    private var transferSeq = 0
+
+    private var clipboardLoading = false
+    private var clipboardLoadSeq = 0
+    private var lastClipboardLoadAt = 0L
+    private var clipboardPc: ClipboardState? = null
+    private var clipboardPcError: String? = null
+    private var clipboardPhoneText: String? = null
+    private var clipboardActionSeq = 0
+    private var clipboardBusyAction = 0
 
     // Session / dialog state
     private var sessionHostname = ""
@@ -164,6 +199,7 @@ class MainActivity : Activity() {
     private lateinit var keyboardOverlay: View
     private lateinit var keyboardScrim: View
     private lateinit var keyboardInput: EditText
+    private lateinit var kbPaste: ImageView
     private lateinit var kbClose: TextView
     private lateinit var kbSend: TextView
 
@@ -217,7 +253,57 @@ class MainActivity : Activity() {
     private lateinit var remoteFrameInfo: TextView
     private lateinit var remoteScreen: RemoteScreenView
     private lateinit var remoteTextInput: EditText
+    private lateinit var remotePaste: ImageView
     private lateinit var remoteSendText: TextView
+
+    private lateinit var toolsView: View
+    private lateinit var toolsTabFiles: View
+    private lateinit var toolsTabFilesIcon: ImageView
+    private lateinit var toolsTabFilesLabel: TextView
+    private lateinit var toolsTabClipboard: View
+    private lateinit var toolsTabClipboardIcon: ImageView
+    private lateinit var toolsTabClipboardLabel: TextView
+
+    private lateinit var filesView: View
+    private lateinit var filesUp: ImageView
+    private lateinit var filesPath: TextView
+    private lateinit var filesRefresh: ImageView
+    private lateinit var filesSummary: TextView
+    private lateinit var filesThisPc: TextView
+    private lateinit var filesUploadBtn: View
+    private lateinit var filesUploadLabel: TextView
+    private lateinit var filesTransferCard: View
+    private lateinit var filesTransferTitle: TextView
+    private lateinit var filesTransferCancel: TextView
+    private lateinit var filesTransferBar: ProgressBar
+    private lateinit var filesTransferInfo: TextView
+    private lateinit var filesList: ListView
+    private lateinit var filesRootsScroll: ScrollView
+    private lateinit var filesRootsContainer: LinearLayout
+    private lateinit var filesEmpty: TextView
+    private lateinit var filesLoadingView: ProgressBar
+
+    private lateinit var clipboardView: View
+    private lateinit var clipboardPcRefresh: TextView
+    private lateinit var clipboardPcPreview: TextView
+    private lateinit var clipboardPcMeta: TextView
+    private lateinit var clipboardPcCopy: TextView
+    private lateinit var clipboardPcPaste: TextView
+    private lateinit var clipboardPhoneRefresh: TextView
+    private lateinit var clipboardPhonePreview: TextView
+    private lateinit var clipboardPhoneMeta: TextView
+    private lateinit var clipboardPhoneSend: TextView
+
+    /** One upload or download that is currently running. */
+    private class Transfer(
+        val id: Int,
+        val upload: Boolean,
+        val name: String,
+        val uri: Uri
+    ) {
+        @Volatile var call: Call? = null
+        @Volatile var total = -1L
+    }
 
     private lateinit var terminalView: View
     private lateinit var termShellPowerShell: TextView
@@ -240,6 +326,13 @@ class MainActivity : Activity() {
                 TAB_PROCESSES -> loadProcesses(force = false)
                 TAB_DISKS -> if (SystemClock.elapsedRealtime() - disksLoadedAt >= DISKS_INTERVAL_MS) {
                     loadDisks()
+                }
+                // Clipboard section: silently poll the PC clipboard so text
+                // copied on the PC shows up on the phone without tapping Refresh.
+                TAB_TOOLS -> if (toolsSection == TOOLS_CLIPBOARD &&
+                    SystemClock.elapsedRealtime() - lastClipboardLoadAt >= CLIPBOARD_POLL_MS
+                ) {
+                    loadPcClipboard(silent = true)
                 }
             }
             handler.postDelayed(this, POLL_INTERVAL_MS)
@@ -301,6 +394,12 @@ class MainActivity : Activity() {
             }
             renderUpdateState(appUpdater.state)
         }
+        // Coming back from the background: the phone clipboard may have changed
+        // (and Android only lets us read it while the app is in front).
+        if (loggedIn && currentTab == TAB_TOOLS && toolsSection == TOOLS_CLIPBOARD) {
+            refreshPhoneClipboard()
+            loadPcClipboard(silent = true)
+        }
     }
 
     override fun onStop() {
@@ -309,6 +408,9 @@ class MainActivity : Activity() {
         stopRemote()
         handler.removeCallbacks(searchDebounce)
         handler.removeCallbacks(termPollRunnable)
+        // Drop in-flight clipboard responses; running file transfers keep
+        // going in the background and report back if the activity survives.
+        cancelPendingClipboardWork()
         super.onStop()
     }
 
@@ -324,6 +426,7 @@ class MainActivity : Activity() {
                 android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT
             ) {
                 if (!dismissTopOverlay()) {
+                    if (loggedIn && handleToolsBack()) return@registerOnBackInvokedCallback
                     if (loggedIn && currentTab != TAB_DASHBOARD) {
                         selectTab(TAB_DASHBOARD, refresh = false)
                     } else {
@@ -339,6 +442,7 @@ class MainActivity : Activity() {
     override fun onBackPressed() {
         if (Build.VERSION.SDK_INT >= 33) return
         if (dismissTopOverlay()) return
+        if (loggedIn && handleToolsBack()) return
         if (loggedIn && currentTab != TAB_DASHBOARD) {
             selectTab(TAB_DASHBOARD, refresh = false)
             return
@@ -347,6 +451,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        activeTransfer?.call?.cancel()
         remoteSession?.close()
         remoteSession = null
         handler.removeCallbacksAndMessages(null)
@@ -412,6 +517,7 @@ class MainActivity : Activity() {
         keyboardOverlay = findViewById(R.id.keyboardOverlay)
         keyboardScrim = findViewById(R.id.keyboardScrim)
         keyboardInput = findViewById(R.id.keyboardInput)
+        kbPaste = findViewById(R.id.kbPaste)
         kbClose = findViewById(R.id.kbClose)
         kbSend = findViewById(R.id.kbSend)
 
@@ -465,7 +571,46 @@ class MainActivity : Activity() {
         remoteFrameInfo = findViewById(R.id.remoteFrameInfo)
         remoteScreen = findViewById(R.id.remoteScreen)
         remoteTextInput = findViewById(R.id.remoteTextInput)
+        remotePaste = findViewById(R.id.remotePaste)
         remoteSendText = findViewById(R.id.remoteSendText)
+
+        toolsView = findViewById(R.id.toolsView)
+        toolsTabFiles = findViewById(R.id.toolsTabFiles)
+        toolsTabFilesIcon = findViewById(R.id.toolsTabFilesIcon)
+        toolsTabFilesLabel = findViewById(R.id.toolsTabFilesLabel)
+        toolsTabClipboard = findViewById(R.id.toolsTabClipboard)
+        toolsTabClipboardIcon = findViewById(R.id.toolsTabClipboardIcon)
+        toolsTabClipboardLabel = findViewById(R.id.toolsTabClipboardLabel)
+
+        filesView = findViewById(R.id.filesView)
+        filesUp = findViewById(R.id.filesUp)
+        filesPath = findViewById(R.id.filesPath)
+        filesRefresh = findViewById(R.id.filesRefresh)
+        filesSummary = findViewById(R.id.filesSummary)
+        filesThisPc = findViewById(R.id.filesThisPc)
+        filesUploadBtn = findViewById(R.id.filesUploadBtn)
+        filesUploadLabel = findViewById(R.id.filesUploadLabel)
+        filesTransferCard = findViewById(R.id.filesTransferCard)
+        filesTransferTitle = findViewById(R.id.filesTransferTitle)
+        filesTransferCancel = findViewById(R.id.filesTransferCancel)
+        filesTransferBar = findViewById(R.id.filesTransferBar)
+        filesTransferInfo = findViewById(R.id.filesTransferInfo)
+        filesList = findViewById(R.id.filesList)
+        filesRootsScroll = findViewById(R.id.filesRootsScroll)
+        filesRootsContainer = findViewById(R.id.filesRootsContainer)
+        filesEmpty = findViewById(R.id.filesEmpty)
+        filesLoadingView = findViewById(R.id.filesLoading)
+
+        clipboardView = findViewById(R.id.clipboardView)
+        clipboardPcRefresh = findViewById(R.id.clipboardPcRefresh)
+        clipboardPcPreview = findViewById(R.id.clipboardPcPreview)
+        clipboardPcMeta = findViewById(R.id.clipboardPcMeta)
+        clipboardPcCopy = findViewById(R.id.clipboardPcCopy)
+        clipboardPcPaste = findViewById(R.id.clipboardPcPaste)
+        clipboardPhoneRefresh = findViewById(R.id.clipboardPhoneRefresh)
+        clipboardPhonePreview = findViewById(R.id.clipboardPhonePreview)
+        clipboardPhoneMeta = findViewById(R.id.clipboardPhoneMeta)
+        clipboardPhoneSend = findViewById(R.id.clipboardPhoneSend)
 
         terminalView = findViewById(R.id.terminalView)
         termShellPowerShell = findViewById(R.id.termShellPowerShell)
@@ -487,6 +632,13 @@ class MainActivity : Activity() {
 
         processAdapter = ProcessAdapter { process -> confirmKill(process) }
         procList.adapter = processAdapter
+
+        fileAdapter = FileAdapter(
+            onClick = { entry -> if (entry.isDir) openFolder(entry.path) },
+            onDownload = { entry -> requestDownload(entry) },
+            onDelete = { entry -> confirmDelete(entry) }
+        )
+        filesList.adapter = fileAdapter
     }
 
     private fun setupEdgeToEdge() {
@@ -605,6 +757,7 @@ class MainActivity : Activity() {
         keyboardScrim.setOnClickListener { hideKeyboardDialog() }
         kbClose.setOnClickListener { hideKeyboardDialog() }
         kbSend.setOnClickListener { submitKeyboardDialog() }
+        kbPaste.setOnClickListener { pastePhoneClipboardIntoKeyboard() }
         keyboardInput.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEND || actionId == EditorInfo.IME_ACTION_DONE) {
                 submitKeyboardDialog()
@@ -624,6 +777,25 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.tabDisks).setOnClickListener { selectTab(TAB_DISKS, refresh = false) }
         findViewById<View>(R.id.tabRemote).setOnClickListener { selectTab(TAB_REMOTE, refresh = false) }
         findViewById<View>(R.id.tabTerminal).setOnClickListener { selectTab(TAB_TERMINAL, refresh = false) }
+        findViewById<View>(R.id.tabTools).setOnClickListener { selectTab(TAB_TOOLS, refresh = false) }
+
+        // Tools: Wi-Fi files + clipboard sync
+        toolsTabFiles.setOnClickListener { setToolsSection(TOOLS_FILES) }
+        toolsTabClipboard.setOnClickListener { setToolsSection(TOOLS_CLIPBOARD) }
+        filesUp.setOnClickListener { goUpFolder() }
+        filesRefresh.setOnClickListener { refreshFiles() }
+        filesThisPc.setOnClickListener { showRoots() }
+        filesUploadBtn.setOnClickListener { pickUploadFile() }
+        filesTransferCancel.setOnClickListener { cancelActiveTransfer(showToast = true) }
+        clipboardPcRefresh.setOnClickListener {
+            loadPcClipboard(silent = false)
+            refreshPhoneClipboard()
+        }
+        clipboardPhoneRefresh.setOnClickListener { refreshPhoneClipboard() }
+        clipboardPcCopy.setOnClickListener { copyPcClipboardToPhone() }
+        clipboardPcPaste.setOnClickListener { pastePcClipboardOnPc() }
+        clipboardPhoneSend.setOnClickListener { sendPhoneClipboardToPc() }
+        remotePaste.setOnClickListener { quickPastePhoneToPc() }
 
         // Terminal
         termShellPowerShell.setOnClickListener { setTermShell(SHELL_POWERSHELL) }
@@ -740,6 +912,7 @@ class MainActivity : Activity() {
         loggedIn = false
         stopPolling()
         stopRemote()
+        resetTools()
         hideAllOverlays()
         mainRoot.visibility = View.GONE
         loginScroll.visibility = View.VISIBLE
@@ -886,6 +1059,7 @@ class MainActivity : Activity() {
         resetDisks()
         resetRemoteUi()
         resetTerminal()
+        resetTools()
     }
 
     // ------------------------------------------------------------- overlays
@@ -930,7 +1104,7 @@ class MainActivity : Activity() {
             packageManager.getPackageInfo(packageName, 0).versionName
         } catch (e: Exception) {
             null
-        } ?: "1.3.1"
+        } ?: "1.4.0"
         sheetVersion.text = getString(R.string.settings_version_format, version)
         sheetLanguageValue.text = currentLangLabel()
         renderUpdateState(appUpdater.state)
@@ -1104,6 +1278,7 @@ class MainActivity : Activity() {
             TAB_PROCESSES -> loadProcesses(force)
             TAB_DISKS -> loadDisks()
             TAB_TERMINAL -> termResume()
+            TAB_TOOLS -> refreshTools()
         }
     }
 
@@ -1131,6 +1306,7 @@ class MainActivity : Activity() {
         } else if (appVisible) {
             handler.removeCallbacks(pollRunnable)
             handler.post(pollRunnable)
+            if (tab == TAB_TOOLS) ensureToolsLoaded()
         }
     }
 
@@ -1138,6 +1314,7 @@ class MainActivity : Activity() {
         dashboardView.visibility = if (currentTab == TAB_DASHBOARD) View.VISIBLE else View.GONE
         processesView.visibility = if (currentTab == TAB_PROCESSES) View.VISIBLE else View.GONE
         disksView.visibility = if (currentTab == TAB_DISKS) View.VISIBLE else View.GONE
+        toolsView.visibility = if (currentTab == TAB_TOOLS) View.VISIBLE else View.GONE
         remoteView.visibility = if (currentTab == TAB_REMOTE) View.VISIBLE else View.GONE
         terminalView.visibility = if (currentTab == TAB_TERMINAL) View.VISIBLE else View.GONE
     }
@@ -1147,6 +1324,7 @@ class MainActivity : Activity() {
             Triple(R.id.tabDashboardIcon, R.id.tabDashboardLabel, currentTab == TAB_DASHBOARD),
             Triple(R.id.tabProcessesIcon, R.id.tabProcessesLabel, currentTab == TAB_PROCESSES),
             Triple(R.id.tabDisksIcon, R.id.tabDisksLabel, currentTab == TAB_DISKS),
+            Triple(R.id.tabToolsIcon, R.id.tabToolsLabel, currentTab == TAB_TOOLS),
             Triple(R.id.tabRemoteIcon, R.id.tabRemoteLabel, currentTab == TAB_REMOTE),
             Triple(R.id.tabTerminalIcon, R.id.tabTerminalLabel, currentTab == TAB_TERMINAL)
         )
@@ -2349,6 +2527,1023 @@ class MainActivity : Activity() {
         renderTerminal()
     }
 
+    // ========================================================== TOOLS: SHELL ===
+    private fun resetTools() {
+        cancelActiveTransfer(showToast = false)
+        toolsSection = TOOLS_FILES
+        resetFiles()
+        resetClipboard()
+        applyToolsSection()
+    }
+
+    private fun applyToolsSection() {
+        val files = toolsSection == TOOLS_FILES
+        styleToolsTab(toolsTabFiles, toolsTabFilesIcon, toolsTabFilesLabel, files)
+        styleToolsTab(toolsTabClipboard, toolsTabClipboardIcon, toolsTabClipboardLabel, !files)
+        filesView.visibility = if (files) View.VISIBLE else View.GONE
+        clipboardView.visibility = if (files) View.GONE else View.VISIBLE
+    }
+
+    private fun styleToolsTab(chip: View, icon: ImageView, label: TextView, selected: Boolean) {
+        chip.setBackgroundResource(if (selected) R.drawable.bg_chip_selected else R.drawable.bg_chip)
+        val color = getColor(if (selected) R.color.primary else R.color.text_secondary)
+        icon.imageTintList = ColorStateList.valueOf(color)
+        label.setTextColor(color)
+        label.typeface = resources.getFont(if (selected) R.font.cairo_bold else R.font.cairo_regular)
+    }
+
+    private fun setToolsSection(section: Int) {
+        if (section == toolsSection) return
+        toolsSection = section
+        applyToolsSection()
+        if (section == TOOLS_FILES) {
+            ensureFilesLoaded()
+        } else {
+            refreshPhoneClipboard()
+            loadPcClipboard(silent = clipboardPc != null)
+        }
+    }
+
+    /** Loads whatever the visible Tools section needs, without forcing a refresh. */
+    private fun ensureToolsLoaded() {
+        if (!loggedIn) return
+        if (toolsSection == TOOLS_FILES) {
+            ensureFilesLoaded()
+        } else {
+            refreshPhoneClipboard()
+            loadPcClipboard(silent = clipboardPc != null)
+        }
+    }
+
+    /** Re-tapping the Tools tab or the status pill refreshes the visible section. */
+    private fun refreshTools() {
+        if (!loggedIn) return
+        if (toolsSection == TOOLS_FILES) {
+            refreshFiles()
+        } else {
+            refreshPhoneClipboard()
+            loadPcClipboard(silent = clipboardPc != null)
+        }
+    }
+
+    /** Back on the Files section walks up one folder before leaving the tab. */
+    private fun handleToolsBack(): Boolean {
+        if (currentTab != TAB_TOOLS) return false
+        if (toolsSection == TOOLS_FILES && filesMode == FILES_MODE_FOLDER && filesCurrentPath != null) {
+            goUpFolder()
+            return true
+        }
+        return false
+    }
+
+    // ========================================================== TOOLS: FILES ===
+    private fun resetFiles() {
+        filesRequestSeq++
+        filesLoading = false
+        filesMode = FILES_MODE_ROOTS
+        filesRootsLoaded = false
+        filesFolderLoaded = false
+        filesDeleting = false
+        filesHome = ""
+        filesRoots = emptyList()
+        filesCurrentPath = null
+        filesCurrentParent = null
+        filesEntries = emptyList()
+        pendingUploadDir = null
+        pendingDownload = null
+        fileAdapter?.submit(emptyList())
+        filesRootsContainer.removeAllViews()
+        filesRootsScroll.visibility = View.GONE
+        filesList.visibility = View.GONE
+        filesEmpty.visibility = View.GONE
+        filesEmpty.text = getString(R.string.files_empty)
+        filesLoadingView.visibility = View.GONE
+        filesPath.text = getString(R.string.files_this_pc)
+        filesSummary.text = ""
+        setUpEnabled(false)
+        hideTransferCard()
+    }
+
+    private fun setUpEnabled(enabled: Boolean) {
+        filesUp.isEnabled = enabled
+        filesUp.alpha = if (enabled) 1f else 0.35f
+    }
+
+    private fun ensureFilesLoaded() {
+        if (!loggedIn) return
+        if (filesMode == FILES_MODE_FOLDER && filesCurrentPath != null) {
+            if (!filesFolderLoaded) openFolder(filesCurrentPath!!)
+        } else if (!filesRootsLoaded) {
+            loadRoots()
+        }
+    }
+
+    private fun refreshFiles() {
+        if (!loggedIn || filesLoading) return
+        if (filesMode == FILES_MODE_FOLDER && filesCurrentPath != null) {
+            openFolder(filesCurrentPath!!)
+        } else {
+            loadRoots()
+        }
+    }
+
+    private fun loadRoots() {
+        if (filesLoading || !loggedIn) return
+        val client = api ?: return
+        filesLoading = true
+        val seq = ++filesRequestSeq
+        filesLoadingView.visibility = View.VISIBLE
+        filesEmpty.visibility = View.GONE
+        if (!filesRootsLoaded) {
+            filesPath.text = getString(R.string.files_this_pc)
+            filesSummary.text = ""
+            setUpEnabled(false)
+        }
+        client.getFileRoots(object : ApiCallback<FileRoots> {
+            override fun onSuccess(value: FileRoots) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (api !== client || !loggedIn || seq != filesRequestSeq) return@runOnUiThread
+                    filesLoading = false
+                    filesHome = value.home
+                    filesRoots = value.roots
+                    filesRootsLoaded = true
+                    renderRoots()
+                    setOnline(true)
+                }
+            }
+
+            override fun onError(error: ApiException) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (api !== client || !loggedIn || seq != filesRequestSeq) return@runOnUiThread
+                    filesLoading = false
+                    filesLoadingView.visibility = View.GONE
+                    if (error.isUnauthorized) {
+                        handleUnauthorized(getString(R.string.session_expired))
+                        return@runOnUiThread
+                    }
+                    val message = filesErrorText(error, upload = false)
+                    if (filesMode == FILES_MODE_ROOTS && filesRootsLoaded && filesRootsContainer.childCount > 0) {
+                        // Keep the cached roots on screen and just report the failed refresh.
+                        filesRootsScroll.visibility = View.VISIBLE
+                        toast(getString(R.string.files_load_failed_toast, message))
+                    } else {
+                        filesMode = FILES_MODE_ROOTS
+                        filesRootsScroll.visibility = View.GONE
+                        filesList.visibility = View.GONE
+                        filesEmpty.text = getString(R.string.files_roots_failed, message)
+                        filesEmpty.visibility = View.VISIBLE
+                        filesSummary.text = getString(R.string.files_load_failed_short)
+                        filesPath.text = getString(R.string.files_this_pc)
+                        setUpEnabled(false)
+                    }
+                }
+            }
+        })
+    }
+
+    private fun renderRoots() {
+        filesMode = FILES_MODE_ROOTS
+        filesFolderLoaded = false
+        filesCurrentPath = null
+        filesCurrentParent = null
+        filesEntries = emptyList()
+        fileAdapter?.submit(emptyList())
+        filesLoadingView.visibility = View.GONE
+        filesList.visibility = View.GONE
+        filesRootsScroll.visibility = View.VISIBLE
+        filesEmpty.visibility = View.GONE
+        filesPath.text = getString(R.string.files_this_pc)
+        filesSummary.text = getString(R.string.files_roots_summary, filesRoots.size)
+        setUpEnabled(false)
+        filesRootsContainer.removeAllViews()
+        val inflater = LayoutInflater.from(this)
+        if (filesHome.isNotBlank()) {
+            val home = filesHome
+            val row = inflater.inflate(R.layout.item_root, filesRootsContainer, false)
+            row.findViewById<TextView>(R.id.rootName).text = getString(R.string.files_home)
+            row.findViewById<TextView>(R.id.rootSub).text = home
+            row.findViewById<ImageView>(R.id.rootIcon).setImageResource(R.drawable.ic_folder)
+            row.setOnClickListener { if (!filesLoading) openFolder(home) }
+            filesRootsContainer.addView(row)
+        }
+        for (root in filesRoots) {
+            val row = inflater.inflate(R.layout.item_root, filesRootsContainer, false)
+            val fallback = if (root.letter.isNotBlank()) "${root.letter}:" else root.path
+            row.findViewById<TextView>(R.id.rootName).text = root.name.ifBlank { fallback }
+            val free = Fmt.bytes(root.free)
+            val total = Fmt.bytes(root.total)
+            row.findViewById<TextView>(R.id.rootSub).text = if (root.fstype.isNotBlank()) {
+                getString(R.string.files_root_meta, root.fstype, free, total)
+            } else {
+                getString(R.string.files_root_meta_nofs, free, total)
+            }
+            row.findViewById<ImageView>(R.id.rootIcon)
+                .setImageResource(if (root.removable) R.drawable.ic_disks else R.drawable.ic_folder)
+            val path = root.path
+            row.setOnClickListener { if (!filesLoading) openFolder(path) }
+            filesRootsContainer.addView(row)
+        }
+    }
+
+    private fun showRoots() {
+        if (!loggedIn || filesLoading) return
+        if (filesMode == FILES_MODE_ROOTS && !filesRootsLoaded) {
+            loadRoots()
+            return
+        }
+        // Show the cached roots immediately, then refresh them in the background.
+        renderRoots()
+        loadRoots()
+    }
+
+    private fun goUpFolder() {
+        if (filesMode != FILES_MODE_FOLDER || filesLoading) return
+        val parent = filesCurrentParent
+        if (parent == null) showRoots() else openFolder(parent)
+    }
+
+    private fun openFolder(path: String) {
+        if (filesLoading || !loggedIn) return
+        val client = api ?: return
+        filesLoading = true
+        val seq = ++filesRequestSeq
+        filesLoadingView.visibility = View.VISIBLE
+        filesEmpty.visibility = View.GONE
+        client.listFiles(path, object : ApiCallback<FileListing> {
+            override fun onSuccess(value: FileListing) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (api !== client || !loggedIn || seq != filesRequestSeq) return@runOnUiThread
+                    filesLoading = false
+                    renderListing(value)
+                    setOnline(true)
+                }
+            }
+
+            override fun onError(error: ApiException) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (api !== client || !loggedIn || seq != filesRequestSeq) return@runOnUiThread
+                    filesLoading = false
+                    filesLoadingView.visibility = View.GONE
+                    if (error.isUnauthorized) {
+                        handleUnauthorized(getString(R.string.session_expired))
+                        return@runOnUiThread
+                    }
+                    val message = filesErrorText(error, upload = false)
+                    if (filesMode == FILES_MODE_FOLDER && filesCurrentPath != null) {
+                        // Stay on the previous listing and just report the failure.
+                        if (filesList.visibility == View.VISIBLE) {
+                            filesEmpty.text = getString(R.string.files_empty)
+                            filesEmpty.visibility = if (filesEntries.isEmpty()) View.VISIBLE else View.GONE
+                        }
+                        toast(getString(R.string.files_load_failed_toast, message))
+                    } else {
+                        filesRootsScroll.visibility = View.GONE
+                        filesList.visibility = View.GONE
+                        filesEmpty.text = getString(R.string.files_list_failed, message)
+                        filesEmpty.visibility = View.VISIBLE
+                        filesSummary.text = getString(R.string.files_load_failed_short)
+                    }
+                }
+            }
+        })
+    }
+
+    private fun reloadCurrentFolder() {
+        val path = filesCurrentPath ?: return
+        openFolder(path)
+    }
+
+    private fun renderListing(listing: FileListing) {
+        val path = listing.path.ifBlank { filesCurrentPath.orEmpty() }
+        val changed = filesMode != FILES_MODE_FOLDER || filesCurrentPath != path
+        filesMode = FILES_MODE_FOLDER
+        filesFolderLoaded = true
+        filesCurrentPath = path
+        filesCurrentParent = listing.parent
+        filesEntries = listing.entries
+        fileAdapter?.submit(listing.entries)
+        filesLoadingView.visibility = View.GONE
+        filesRootsScroll.visibility = View.GONE
+        filesList.visibility = View.VISIBLE
+        filesPath.text = path
+        setUpEnabled(listing.parent != null)
+        val folders = listing.entries.count { it.isDir }
+        filesSummary.text = getString(R.string.files_folder_summary, folders, listing.entries.size - folders)
+        filesEmpty.text = getString(R.string.files_empty)
+        filesEmpty.visibility = if (listing.entries.isEmpty()) View.VISIBLE else View.GONE
+        if (changed) filesList.setSelection(0)
+        if (listing.truncated) toast(getString(R.string.files_truncated_toast))
+    }
+
+    // ------------------------------------------------------ files: transfers
+    private fun showTransferCard(title: String) {
+        filesTransferTitle.text = title
+        filesTransferBar.isIndeterminate = false
+        filesTransferBar.progress = 0
+        filesTransferInfo.text = getString(R.string.files_progress_starting)
+        filesTransferCard.visibility = View.VISIBLE
+        filesUploadBtn.isEnabled = false
+        filesUploadBtn.alpha = 0.5f
+        fileAdapter?.setTransferBusy(true)
+    }
+
+    private fun hideTransferCard() {
+        if (!::filesTransferCard.isInitialized) return
+        filesTransferCard.visibility = View.GONE
+        filesTransferBar.isIndeterminate = false
+        filesTransferBar.progress = 0
+        filesTransferInfo.text = ""
+        filesUploadBtn.isEnabled = true
+        filesUploadBtn.alpha = 1f
+        fileAdapter?.setTransferBusy(false)
+    }
+
+    private fun finishTransfer(transfer: Transfer) {
+        if (activeTransfer !== transfer) return
+        activeTransfer = null
+        transfer.call = null
+        hideTransferCard()
+    }
+
+    private fun cancelActiveTransfer(showToast: Boolean) {
+        val transfer = activeTransfer ?: return
+        val call = transfer.call
+        finishTransfer(transfer)
+        call?.cancel()
+        if (showToast) {
+            val message = if (transfer.upload) R.string.files_upload_cancelled else R.string.files_download_cancelled
+            toast(getString(message))
+        }
+    }
+
+    private fun onTransferProgress(transfer: Transfer, sent: Long, total: Long) {
+        val knownTotal = if (total > 0) total else transfer.total
+        if (knownTotal > 0) transfer.total = knownTotal
+        runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            if (activeTransfer !== transfer) return@runOnUiThread
+            if (knownTotal > 0) {
+                val percent = Sync.transferPercent(sent, knownTotal)
+                filesTransferBar.isIndeterminate = false
+                filesTransferBar.progress = percent.coerceIn(0, 100)
+                filesTransferInfo.text = getString(
+                    R.string.files_progress_known,
+                    percent.coerceIn(0, 100),
+                    Fmt.bytes(sent),
+                    Fmt.bytes(knownTotal)
+                )
+            } else {
+                filesTransferBar.isIndeterminate = true
+                filesTransferInfo.text = getString(R.string.files_progress_unknown, Fmt.bytes(sent))
+            }
+        }
+    }
+
+    private fun openPhoneSource(uri: Uri): InputStream {
+        val stream = try {
+            contentResolver.openInputStream(uri)
+        } catch (e: Exception) {
+            throw LocalIoException(e.message ?: "Could not read the selected file")
+        }
+        return stream ?: throw LocalIoException("Could not read the selected file")
+    }
+
+    private fun openPhoneDestination(uri: Uri): OutputStream {
+        val stream = try {
+            contentResolver.openOutputStream(uri, "wt") ?: contentResolver.openOutputStream(uri, "w")
+        } catch (e: Exception) {
+            throw IOException(e.message ?: "Could not save the file on the phone", e)
+        }
+        return stream ?: throw IOException("Could not save the file on the phone")
+    }
+
+    @Suppress("DEPRECATION")
+    private fun pickUploadFile() {
+        if (!loggedIn) return
+        if (activeTransfer != null) {
+            toast(getString(R.string.files_upload_busy))
+            return
+        }
+        val dir = filesCurrentPath
+        if (filesMode != FILES_MODE_FOLDER || dir == null) {
+            toast(getString(R.string.files_upload_need_folder))
+            return
+        }
+        pendingUploadDir = dir
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        try {
+            startActivityForResult(intent, REQ_UPLOAD_FILE)
+        } catch (e: ActivityNotFoundException) {
+            pendingUploadDir = null
+            toast(getString(R.string.files_picker_missing))
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun requestDownload(entry: FileEntry) {
+        if (!loggedIn || entry.isDir) return
+        if (activeTransfer != null) {
+            toast(getString(R.string.files_upload_busy))
+            return
+        }
+        pendingDownload = entry
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/octet-stream"
+            putExtra(Intent.EXTRA_TITLE, entry.name)
+        }
+        try {
+            startActivityForResult(intent, REQ_SAVE_DOWNLOAD)
+        } catch (e: ActivityNotFoundException) {
+            pendingDownload = null
+            toast(getString(R.string.files_picker_missing))
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_UPLOAD_FILE) {
+            val dir = pendingUploadDir
+            pendingUploadDir = null
+            val uri = data?.data
+            if (resultCode != RESULT_OK || uri == null || dir == null || !loggedIn) return
+            handlePickedUpload(dir, uri)
+        } else if (requestCode == REQ_SAVE_DOWNLOAD) {
+            val entry = pendingDownload
+            pendingDownload = null
+            val uri = data?.data
+            if (resultCode != RESULT_OK || uri == null || entry == null || !loggedIn) return
+            startDownload(entry, uri)
+        }
+    }
+
+    private fun handlePickedUpload(dir: String, uri: Uri) {
+        var name = ""
+        var size = -1L
+        try {
+            contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (nameIndex >= 0 && !cursor.isNull(nameIndex)) {
+                        name = cursor.getString(nameIndex).orEmpty()
+                    }
+                    val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) {
+                        size = cursor.getLong(sizeIndex)
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            toast(getString(R.string.files_pick_failed))
+            return
+        }
+        name = name.trim()
+        if (name.isEmpty()) {
+            name = uri.lastPathSegment
+                ?.substringAfterLast('/')
+                ?.substringAfterLast(':')
+                ?.trim()
+                .orEmpty()
+            if (name.isEmpty()) name = "upload.bin"
+        }
+        if (size < 0L) size = -1L
+        // The agent re-checks everything; this check only lets us ask about
+        // overwriting up front instead of failing with a conflict error.
+        val conflict = if (dir == filesCurrentPath) Sync.findConflict(filesEntries, name) else null
+        if (conflict != null) {
+            if (conflict.isDir) {
+                toast(getString(R.string.files_conflict_folder))
+                return
+            }
+            showConfirm(
+                title = getString(R.string.files_overwrite_title, name),
+                message = getString(R.string.files_overwrite_msg),
+                positive = getString(R.string.files_overwrite_confirm),
+                danger = true
+            ) {
+                beginUpload(dir, uri, name, size, overwrite = true)
+            }
+        } else {
+            beginUpload(dir, uri, name, size, overwrite = false)
+        }
+    }
+
+    private fun beginUpload(dir: String, uri: Uri, name: String, size: Long, overwrite: Boolean) {
+        if (!loggedIn) return
+        if (activeTransfer != null) {
+            toast(getString(R.string.files_upload_busy))
+            return
+        }
+        val client = api ?: return
+        val transfer = Transfer(++transferSeq, upload = true, name = name, uri = uri)
+        transfer.total = if (size > 0L) size else -1L
+        activeTransfer = transfer
+        showTransferCard(getString(R.string.files_uploading, name))
+        val call = client.uploadFile(
+            dir = dir,
+            name = name,
+            overwrite = overwrite,
+            size = size,
+            openSource = { openPhoneSource(uri) },
+            onProgress = { sent, total -> onTransferProgress(transfer, sent, total) },
+            cb = object : ApiCallback<UploadResult> {
+                override fun onSuccess(value: UploadResult) {
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        if (api !== client || !loggedIn) return@runOnUiThread
+                        if (activeTransfer !== transfer) return@runOnUiThread
+                        finishTransfer(transfer)
+                        val label = value.name.ifBlank { name }
+                        when {
+                            value.dryRun -> toast(getString(R.string.files_dry_run))
+                            value.overwritten -> toast(getString(R.string.files_uploaded_overwritten, label))
+                            else -> toast(getString(R.string.files_uploaded, label))
+                        }
+                        if (!value.dryRun && dir == filesCurrentPath) reloadCurrentFolder()
+                    }
+                }
+
+                override fun onError(error: ApiException) {
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        if (api !== client || !loggedIn) return@runOnUiThread
+                        if (activeTransfer !== transfer) return@runOnUiThread
+                        finishTransfer(transfer)
+                        if (error.isUnauthorized) {
+                            handleUnauthorized(getString(R.string.session_expired))
+                            return@runOnUiThread
+                        }
+                        toast(getString(R.string.files_upload_failed, filesErrorText(error, upload = true)))
+                    }
+                }
+            }
+        )
+        transfer.call = call
+    }
+
+    private fun startDownload(entry: FileEntry, uri: Uri) {
+        if (!loggedIn) return
+        if (activeTransfer != null) {
+            toast(getString(R.string.files_upload_busy))
+            return
+        }
+        val client = api ?: return
+        val transfer = Transfer(++transferSeq, upload = false, name = entry.name, uri = uri)
+        transfer.total = if (entry.size > 0L) entry.size else -1L
+        activeTransfer = transfer
+        showTransferCard(getString(R.string.files_downloading, entry.name))
+        val call = client.downloadFile(
+            path = entry.path,
+            openSink = { openPhoneDestination(uri) },
+            onProgress = { sent, total -> onTransferProgress(transfer, sent, total) },
+            cb = object : ApiCallback<DownloadResult> {
+                override fun onSuccess(value: DownloadResult) {
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        if (api !== client || !loggedIn) return@runOnUiThread
+                        if (activeTransfer !== transfer) return@runOnUiThread
+                        finishTransfer(transfer)
+                        toast(getString(R.string.files_downloaded, entry.name, Fmt.bytes(value.bytes)))
+                    }
+                }
+
+                override fun onError(error: ApiException) {
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        if (api !== client || !loggedIn) return@runOnUiThread
+                        if (activeTransfer !== transfer) return@runOnUiThread
+                        finishTransfer(transfer)
+                        if (error.isUnauthorized) {
+                            handleUnauthorized(getString(R.string.session_expired))
+                            return@runOnUiThread
+                        }
+                        toast(getString(R.string.files_download_failed, filesErrorText(error, upload = false)))
+                    }
+                }
+            }
+        )
+        transfer.call = call
+    }
+
+    // --------------------------------------------------------- files: delete
+    private fun confirmDelete(entry: FileEntry) {
+        if (!loggedIn || filesDeleting) return
+        if (activeTransfer != null) {
+            toast(getString(R.string.files_upload_busy))
+            return
+        }
+        showConfirm(
+            title = getString(R.string.files_delete_title, entry.name),
+            message = getString(if (entry.isDir) R.string.files_delete_dir_msg else R.string.files_delete_file_msg),
+            positive = getString(R.string.files_delete_confirm),
+            danger = true
+        ) { deleteEntry(entry) }
+    }
+
+    private fun deleteEntry(entry: FileEntry) {
+        if (!loggedIn || filesDeleting) return
+        val client = api ?: return
+        filesDeleting = true
+        val dir = filesCurrentPath
+        client.deleteFile(entry.path, object : ApiCallback<DeleteResult> {
+            override fun onSuccess(value: DeleteResult) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (api !== client || !loggedIn) return@runOnUiThread
+                    filesDeleting = false
+                    if (value.dryRun) {
+                        toast(getString(R.string.files_dry_run))
+                    } else {
+                        toast(getString(R.string.files_deleted, entry.name))
+                        if (dir != null && dir == filesCurrentPath) reloadCurrentFolder()
+                    }
+                }
+            }
+
+            override fun onError(error: ApiException) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (api !== client || !loggedIn) return@runOnUiThread
+                    filesDeleting = false
+                    if (error.isUnauthorized) {
+                        handleUnauthorized(getString(R.string.session_expired))
+                        return@runOnUiThread
+                    }
+                    if (error.code == 404 && dir != null && dir == filesCurrentPath) reloadCurrentFolder()
+                    toast(getString(R.string.files_delete_failed, filesErrorText(error, upload = false)))
+                }
+            }
+        })
+    }
+
+    private fun filesErrorText(error: ApiException, upload: Boolean): String {
+        val detail = error.message?.trim().orEmpty()
+        return when (error.code) {
+            0 -> getString(R.string.files_err_unreachable)
+            ApiClient.LOCAL_IO_ERROR -> if (upload) {
+                getString(R.string.files_pick_failed)
+            } else {
+                getString(R.string.files_err_local_save, detail.ifBlank { "I/O error" })
+            }
+            400 -> if (detail.contains("drive root", ignoreCase = true)) {
+                getString(R.string.files_err_drive_root)
+            } else {
+                getString(R.string.files_err_invalid, detail.ifBlank { "HTTP 400" })
+            }
+            403 -> getString(R.string.files_err_access)
+            404 -> getString(R.string.files_err_not_found)
+            409 -> if (detail.contains("folder", ignoreCase = true)) {
+                getString(R.string.files_conflict_folder)
+            } else {
+                getString(R.string.files_err_conflict)
+            }
+            413 -> getString(R.string.files_err_too_large)
+            422 -> getString(R.string.files_err_invalid, detail.ifBlank { "HTTP 422" })
+            else -> getString(R.string.files_err_failed, detail.ifBlank { "HTTP ${error.code}" })
+        }
+    }
+
+    // ====================================================== TOOLS: CLIPBOARD ===
+    private fun resetClipboard() {
+        clipboardLoadSeq++
+        clipboardActionSeq++
+        clipboardLoading = false
+        clipboardBusyAction = 0
+        clipboardPc = null
+        clipboardPcError = null
+        clipboardPhoneText = null
+        lastClipboardLoadAt = 0L
+        clipboardPcPreview.text = getString(R.string.clipboard_pc_empty)
+        clipboardPcPreview.setTextColor(getColor(R.color.text_muted))
+        clipboardPcMeta.text = ""
+        clipboardPcMeta.setTextColor(getColor(R.color.text_muted))
+        clipboardPhonePreview.text = getString(R.string.clipboard_phone_empty)
+        clipboardPhonePreview.setTextColor(getColor(R.color.text_muted))
+        clipboardPhoneMeta.text = ""
+        clipboardPhoneMeta.setTextColor(getColor(R.color.text_muted))
+        setPcClipboardActionsEnabled(false)
+        clipboardPhoneSend.isEnabled = false
+        clipboardPhoneSend.alpha = 0.45f
+    }
+
+    /** Drops in-flight clipboard requests without touching the views. */
+    private fun cancelPendingClipboardWork() {
+        clipboardLoadSeq++
+        clipboardLoading = false
+        clipboardActionSeq++
+        clipboardBusyAction = 0
+    }
+
+    private fun setPcClipboardActionsEnabled(enabled: Boolean) {
+        clipboardPcCopy.isEnabled = enabled
+        clipboardPcCopy.alpha = if (enabled) 1f else 0.45f
+        clipboardPcPaste.isEnabled = enabled
+        clipboardPcPaste.alpha = if (enabled) 1f else 0.45f
+    }
+
+    private fun loadPcClipboard(silent: Boolean) {
+        if (clipboardLoading || !loggedIn) return
+        val client = api ?: return
+        clipboardLoading = true
+        lastClipboardLoadAt = SystemClock.elapsedRealtime()
+        val seq = ++clipboardLoadSeq
+        if (!silent) {
+            clipboardPcPreview.text = getString(R.string.clipboard_loading)
+            clipboardPcPreview.setTextColor(getColor(R.color.text_muted))
+            clipboardPcMeta.text = ""
+        }
+        client.getClipboard(object : ApiCallback<ClipboardState> {
+            override fun onSuccess(value: ClipboardState) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (api !== client || !loggedIn || seq != clipboardLoadSeq) return@runOnUiThread
+                    clipboardLoading = false
+                    clipboardPc = value
+                    clipboardPcError = null
+                    renderPcClipboard()
+                }
+            }
+
+            override fun onError(error: ApiException) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (api !== client || !loggedIn || seq != clipboardLoadSeq) return@runOnUiThread
+                    clipboardLoading = false
+                    if (error.isUnauthorized) {
+                        handleUnauthorized(getString(R.string.session_expired))
+                        return@runOnUiThread
+                    }
+                    // A failed background poll keeps the last good clipboard on screen.
+                    if (silent && clipboardPc != null) return@runOnUiThread
+                    clipboardPc = null
+                    clipboardPcError = clipboardFailure(R.string.clipboard_copy_failed, error)
+                    renderPcClipboard()
+                }
+            }
+        })
+    }
+
+    private fun renderPcClipboard() {
+        val error = clipboardPcError
+        if (error != null) {
+            clipboardPcPreview.text = error
+            clipboardPcPreview.setTextColor(getColor(R.color.danger))
+            clipboardPcMeta.text = ""
+            setPcClipboardActionsEnabled(false)
+            return
+        }
+        val state = clipboardPc
+        if (state == null || state.text.isEmpty()) {
+            clipboardPcPreview.text = getString(R.string.clipboard_pc_empty)
+            clipboardPcPreview.setTextColor(getColor(R.color.text_muted))
+            clipboardPcMeta.text = ""
+            setPcClipboardActionsEnabled(false)
+            return
+        }
+        clipboardPcPreview.text = Sync.preview(state.text)
+        clipboardPcPreview.setTextColor(getColor(R.color.text_primary))
+        val total = if (state.totalLength > 0) state.totalLength else Sync.charCount(state.text)
+        val meta = StringBuilder(getString(R.string.clipboard_meta, total))
+        if (state.truncated) {
+            meta.append("\n").append(getString(R.string.clipboard_pc_truncated_hint))
+        }
+        clipboardPcMeta.text = meta.toString()
+        clipboardPcMeta.setTextColor(getColor(if (state.truncated) R.color.warning else R.color.text_muted))
+        setPcClipboardActionsEnabled(true)
+    }
+
+    private fun readPhoneClipboardText(): String? {
+        // Android 10+ blocks clipboard reads for apps that are not in front.
+        if (!appVisible) return null
+        return try {
+            val manager = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager ?: return null
+            val clip = manager.primaryClip ?: return null
+            if (clip.itemCount <= 0) return null
+            clip.getItemAt(0).coerceToText(this)?.toString()?.takeIf { it.isNotEmpty() }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun refreshPhoneClipboard() {
+        clipboardPhoneText = readPhoneClipboardText()
+        renderPhoneClipboard()
+    }
+
+    private fun renderPhoneClipboard() {
+        val text = clipboardPhoneText
+        if (text.isNullOrEmpty()) {
+            clipboardPhonePreview.text = getString(R.string.clipboard_phone_empty)
+            clipboardPhonePreview.setTextColor(getColor(R.color.text_muted))
+            clipboardPhoneMeta.text = ""
+            clipboardPhoneMeta.setTextColor(getColor(R.color.text_muted))
+            clipboardPhoneSend.isEnabled = false
+            clipboardPhoneSend.alpha = 0.45f
+            return
+        }
+        clipboardPhonePreview.text = Sync.preview(text)
+        clipboardPhonePreview.setTextColor(getColor(R.color.text_primary))
+        val chars = Sync.charCount(text)
+        val bytes = Sync.utf8Length(text)
+        val tooLarge = bytes > Sync.MAX_CLIPBOARD_BYTES
+        if (tooLarge) {
+            clipboardPhoneMeta.text =
+                getString(R.string.clipboard_phone_too_large_meta, chars, Fmt.bytes(bytes.toLong()))
+            clipboardPhoneMeta.setTextColor(getColor(R.color.danger))
+        } else {
+            clipboardPhoneMeta.text = getString(R.string.clipboard_phone_meta, chars, Fmt.bytes(bytes.toLong()))
+            clipboardPhoneMeta.setTextColor(getColor(R.color.text_muted))
+        }
+        clipboardPhoneSend.isEnabled = !tooLarge
+        clipboardPhoneSend.alpha = if (tooLarge) 0.45f else 1f
+    }
+
+    private fun copyPcClipboardToPhone() {
+        val state = clipboardPc
+        if (state == null || state.text.isEmpty()) {
+            toast(getString(R.string.clipboard_pc_empty))
+            return
+        }
+        try {
+            val manager = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
+                ?: throw IllegalStateException("Clipboard unavailable")
+            manager.setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), state.text))
+            toast(getString(R.string.clipboard_copied_to_phone))
+            refreshPhoneClipboard()
+        } catch (e: Exception) {
+            toast(getString(R.string.clipboard_copy_failed, e.message ?: "Clipboard unavailable"))
+        }
+    }
+
+    private fun sendPhoneClipboardToPc() {
+        if (clipboardBusyAction != 0 || !loggedIn) return
+        // Read again on tap: the user may have copied something new.
+        refreshPhoneClipboard()
+        val text = clipboardPhoneText
+        if (text.isNullOrEmpty()) {
+            toast(getString(R.string.clipboard_empty_phone))
+            return
+        }
+        if (Sync.utf8Length(text) > Sync.MAX_CLIPBOARD_BYTES) {
+            toast(getString(R.string.clipboard_too_large))
+            return
+        }
+        val client = api ?: return
+        val seq = ++clipboardActionSeq
+        clipboardBusyAction = CLIP_ACTION_SEND
+        client.setClipboard(text, object : ApiCallback<ClipboardWriteResult> {
+            override fun onSuccess(value: ClipboardWriteResult) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (api !== client || !loggedIn || seq != clipboardActionSeq) return@runOnUiThread
+                    clipboardBusyAction = 0
+                    if (value.dryRun) {
+                        toast(getString(R.string.clipboard_dry_run))
+                    } else {
+                        toast(getString(R.string.clipboard_sent_to_pc))
+                        loadPcClipboard(silent = true)
+                    }
+                }
+            }
+
+            override fun onError(error: ApiException) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (api !== client || !loggedIn || seq != clipboardActionSeq) return@runOnUiThread
+                    clipboardBusyAction = 0
+                    if (error.isUnauthorized) {
+                        handleUnauthorized(getString(R.string.session_expired))
+                        return@runOnUiThread
+                    }
+                    toast(clipboardFailure(R.string.clipboard_send_failed, error))
+                }
+            }
+        })
+    }
+
+    /** Sends Ctrl+V on the PC, pasting whatever is already on the PC clipboard. */
+    private fun pastePcClipboardOnPc() {
+        if (clipboardBusyAction != 0 || !loggedIn) return
+        val state = clipboardPc
+        if (state == null || state.text.isEmpty()) {
+            toast(getString(R.string.clipboard_empty_pc))
+            return
+        }
+        val client = api ?: return
+        val seq = ++clipboardActionSeq
+        clipboardBusyAction = CLIP_ACTION_PASTE_PC
+        client.remotePaste(object : ApiCallback<RemotePasteResult> {
+            override fun onSuccess(value: RemotePasteResult) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (api !== client || !loggedIn || seq != clipboardActionSeq) return@runOnUiThread
+                    clipboardBusyAction = 0
+                    val message = if (value.dryRun) R.string.clipboard_dry_run else R.string.clipboard_pasted_on_pc
+                    toast(getString(message))
+                }
+            }
+
+            override fun onError(error: ApiException) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (api !== client || !loggedIn || seq != clipboardActionSeq) return@runOnUiThread
+                    clipboardBusyAction = 0
+                    if (error.isUnauthorized) {
+                        handleUnauthorized(getString(R.string.session_expired))
+                        return@runOnUiThread
+                    }
+                    toast(clipboardFailure(R.string.clipboard_paste_failed, error))
+                }
+            }
+        })
+    }
+
+    /**
+     * Quick Paste: takes the phone clipboard and types it into the focused
+     * window on the PC in one tap (agent copies it, sends Ctrl+V, restores
+     * the PC clipboard).
+     */
+    private fun quickPastePhoneToPc() {
+        if (clipboardBusyAction != 0 || !loggedIn) return
+        val text = readPhoneClipboardText()
+        clipboardPhoneText = text
+        if (text.isNullOrEmpty()) {
+            toast(getString(R.string.clipboard_empty_phone))
+            return
+        }
+        // The agent's remote text action is limited to 2000 characters.
+        val limited = Sync.limitChars(text, Sync.MAX_QUICK_PASTE_CHARS)
+        val truncated = limited.length != text.length
+        val client = api ?: return
+        val seq = ++clipboardActionSeq
+        clipboardBusyAction = CLIP_ACTION_QUICK_PASTE
+        client.pasteText(limited, object : ApiCallback<RemotePasteResult> {
+            override fun onSuccess(value: RemotePasteResult) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (api !== client || !loggedIn || seq != clipboardActionSeq) return@runOnUiThread
+                    clipboardBusyAction = 0
+                    when {
+                        value.dryRun -> toast(getString(R.string.clipboard_dry_run))
+                        truncated -> toast(getString(R.string.clipboard_quick_paste_truncated))
+                        else -> toast(getString(R.string.clipboard_pasted_on_pc))
+                    }
+                }
+            }
+
+            override fun onError(error: ApiException) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (api !== client || !loggedIn || seq != clipboardActionSeq) return@runOnUiThread
+                    clipboardBusyAction = 0
+                    if (error.isUnauthorized) {
+                        handleUnauthorized(getString(R.string.session_expired))
+                        return@runOnUiThread
+                    }
+                    toast(clipboardFailure(R.string.clipboard_paste_failed, error))
+                }
+            }
+        })
+    }
+
+    private fun clipboardFailure(prefixRes: Int, error: ApiException): String = when (error.code) {
+        0 -> getString(R.string.files_err_unreachable)
+        413 -> getString(R.string.clipboard_too_large)
+        503 -> getString(R.string.clipboard_busy)
+        else -> {
+            val detail = error.message?.trim().orEmpty().ifBlank { "HTTP ${error.code}" }
+            getString(prefixRes, detail)
+        }
+    }
+
+    /** Fills the screen-keyboard dialog from the phone clipboard. */
+    private fun pastePhoneClipboardIntoKeyboard() {
+        val text = readPhoneClipboardText()
+        if (text.isNullOrEmpty()) {
+            toast(getString(R.string.clipboard_empty_phone))
+            return
+        }
+        val limited = Sync.limitChars(text, Sync.MAX_QUICK_PASTE_CHARS)
+        keyboardInput.setText(limited)
+        keyboardInput.setSelection(limited.length)
+        if (limited.length != text.length) toast(getString(R.string.kb_paste_truncated))
+    }
+
     // ================================================================= UTILS ===
     private fun toast(message: String) {
         if (!::toastPill.isInitialized) return
@@ -2382,6 +3577,20 @@ class MainActivity : Activity() {
         private const val TAB_DISKS = 2
         private const val TAB_REMOTE = 3
         private const val TAB_TERMINAL = 4
+        private const val TAB_TOOLS = 5
+
+        private const val TOOLS_FILES = 0
+        private const val TOOLS_CLIPBOARD = 1
+
+        private const val FILES_MODE_ROOTS = 0
+        private const val FILES_MODE_FOLDER = 1
+        private const val REQ_UPLOAD_FILE = 4101
+        private const val REQ_SAVE_DOWNLOAD = 4102
+
+        private const val CLIP_ACTION_SEND = 1
+        private const val CLIP_ACTION_PASTE_PC = 2
+        private const val CLIP_ACTION_QUICK_PASTE = 3
+        private const val CLIPBOARD_POLL_MS = 3000L
 
         private const val SHELL_POWERSHELL = "powershell"
         private const val SHELL_CMD = "cmd"

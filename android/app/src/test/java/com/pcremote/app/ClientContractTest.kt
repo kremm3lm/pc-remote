@@ -15,6 +15,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
@@ -303,6 +304,129 @@ class ClientContractTest {
         assertEquals("Could not start CMD", failed.message)
     }
 
+    @Test
+    fun parsesClipboardAndFilePayloads() {
+        val clip = Models.parseClipboard(
+            JSONObject("""{"text":"hello مرحبا","length":10,"total_length":12,"truncated":true,"available":true}""")
+        )
+        assertEquals("hello مرحبا", clip.text)
+        assertEquals(10, clip.length)
+        assertEquals(12, clip.totalLength)
+        assertTrue(clip.truncated)
+        assertTrue(clip.available)
+
+        val empty = Models.parseClipboard(
+            JSONObject("""{"text":"","length":0,"total_length":0,"truncated":false,"available":false}""")
+        )
+        assertEquals("", empty.text)
+        assertFalse(empty.available)
+        assertFalse(empty.truncated)
+
+        val write = Models.parseClipboardWrite(JSONObject("""{"ok":true,"dry_run":true,"length":5}"""))
+        assertTrue(write.ok)
+        assertTrue(write.dryRun)
+        assertEquals(5, write.length)
+
+        val pasted = Models.parseRemotePaste(JSONObject("""{"ok":true,"dry_run":false}"""))
+        assertTrue(pasted.ok)
+        assertFalse(pasted.dryRun)
+
+        val roots = Models.parseFileRoots(
+            JSONObject(
+                """{"home":"C:\\Users\\lolom","roots":[{"name":"Local Disk (C:)","letter":"C","path":"C:\\",""" +
+                    """"kind":"fixed","fstype":"NTFS","free":1000,"total":4000},{"name":"USB","letter":"E",""" +
+                    """"path":"E:\\","kind":"removable","fstype":"FAT32","free":10,"total":20}]}"""
+            )
+        )
+        assertEquals("C:\\Users\\lolom", roots.home)
+        assertEquals(2, roots.roots.size)
+        assertFalse(roots.roots[0].removable)
+        assertTrue(roots.roots[1].removable)
+        assertEquals("NTFS", roots.roots[0].fstype)
+        assertEquals(4000L, roots.roots[0].total)
+        assertEquals(10L, roots.roots[1].free)
+
+        val listing = Models.parseFileListing(
+            JSONObject(
+                """{"path":"C:\\Users\\lolom","parent":"C:\\Users","name":"lolom","truncated":true,"entries":[""" +
+                    """{"name":"Docs","path":"C:\\Users\\lolom\\Docs","is_dir":true,"size":0,"modified":1700000000},""" +
+                    """{"name":"a.txt","path":"C:\\Users\\lolom\\a.txt","is_dir":false,"size":12,"modified":0}]}"""
+            )
+        )
+        assertEquals("C:\\Users\\lolom", listing.path)
+        assertEquals("C:\\Users", listing.parent)
+        assertTrue(listing.truncated)
+        assertEquals(2, listing.entries.size)
+        assertTrue(listing.entries[0].isDir)
+        assertFalse(listing.entries[1].isDir)
+        assertEquals(12L, listing.entries[1].size)
+
+        val driveRoot = Models.parseFileListing(
+            JSONObject("""{"path":"C:\\","parent":null,"name":"C:","entries":[]}""")
+        )
+        assertNull(driveRoot.parent)
+        assertTrue(driveRoot.entries.isEmpty())
+        assertFalse(driveRoot.truncated)
+
+        val upload = Models.parseUploadResult(
+            JSONObject("""{"ok":true,"dry_run":false,"name":"a.txt","path":"C:\\a.txt","size":12,"overwritten":true}""")
+        )
+        assertTrue(upload.ok)
+        assertTrue(upload.overwritten)
+        assertFalse(upload.dryRun)
+        assertEquals(12L, upload.size)
+        assertEquals("a.txt", upload.name)
+
+        val delete = Models.parseDeleteResult(
+            JSONObject("""{"ok":true,"dry_run":true,"path":"C:\\a.txt","kind":"file"}""")
+        )
+        assertTrue(delete.ok)
+        assertTrue(delete.dryRun)
+        assertEquals("file", delete.kind)
+    }
+
+    @Test
+    fun clipboardAndTransferHelpers() {
+        assertEquals(1, Sync.utf8Length("a"))
+        assertEquals(2, Sync.utf8Length("é"))
+        assertEquals(10, Sync.utf8Length("مرحبا"))
+        assertEquals(4, Sync.utf8Length("😀"))
+        assertEquals(3, Sync.charCount("a😀b"))
+        assertEquals(2, Sync.charCount("😀😀"))
+        assertEquals(3, Sync.charCount("abc"))
+
+        // Limit by characters without ever splitting a surrogate pair.
+        assertEquals("a😀", Sync.limitChars("a😀b", 2))
+        assertEquals("", Sync.limitChars("abc", 0))
+        assertEquals("abc", Sync.limitChars("abc", 10))
+        assertEquals("abc…", Sync.preview("abcdef", 3))
+        assertEquals("abc", Sync.preview("abc", 3))
+        assertEquals("😀😀…", Sync.preview("😀😀😀", 2))
+        assertTrue(Sync.isTruncatedPreview("abcdef", 3))
+        assertFalse(Sync.isTruncatedPreview("abc", 3))
+
+        val entries = listOf(
+            FileEntry("Docs", "C:\\Docs", true, 0, 0),
+            FileEntry("Report.PDF", "C:\\Report.PDF", false, 100, 1700000000)
+        )
+        assertEquals("Docs", Sync.findConflict(entries, "docs")?.name)
+        assertEquals("Report.PDF", Sync.findConflict(entries, "report.pdf")?.name)
+        assertNull(Sync.findConflict(entries, "other.txt"))
+        assertNull(Sync.findConflict(emptyList(), "docs"))
+
+        assertEquals(-1, Sync.transferPercent(10, 0))
+        assertEquals(-1, Sync.transferPercent(10, -5))
+        assertEquals(0, Sync.transferPercent(0, 100))
+        assertEquals(50, Sync.transferPercent(50, 100))
+        assertEquals(100, Sync.transferPercent(150, 100))
+        assertEquals(0, Sync.transferPercent(-10, 100))
+
+        assertEquals("", Sync.formatModified(0))
+        assertEquals("", Sync.formatModified(-5))
+        val modified = Sync.formatModified(1_700_000_000)
+        assertTrue("unexpected timestamp format: $modified", Regex("""\d{4}-\d{2}-\d{2} \d{2}:\d{2}""").matches(modified))
+    }
+
     // ------------------------------------------------------ live round trip
     @Test
     fun liveAgentRoundTrip() {
@@ -515,6 +639,119 @@ class ClientContractTest {
             assertTrue("terminal command did not finish: $command", System.currentTimeMillis() < end)
             Thread.sleep(60)
         }
+    }
+
+    /**
+     * Files + clipboard round-trip. Against a real agent it only reads (roots,
+     * folders, folders that do not exist); side-effecting checks (clipboard
+     * writes, quick paste, upload, delete) run only when the agent reports
+     * dry-run mode, so nothing on the PC is actually changed.
+     */
+    @Test
+    fun liveFilesAndClipboardRoundTrip() {
+        val url = System.getenv("PC_REMOTE_TEST_URL").orEmpty()
+        val pin = System.getenv("PC_REMOTE_TEST_PIN").orEmpty()
+        assumeTrue("PC_REMOTE_TEST_URL / PC_REMOTE_TEST_PIN not set", url.isNotBlank() && pin.isNotBlank())
+        val login = call { ApiClient.login(url, pin, it) }
+        val api = ApiClient(url, login.token)
+        val stale = ApiClient(url, "not-a-real-token")
+
+        // Every new endpoint rejects a stale token.
+        assertEquals(401, callError<FileRoots> { stale.getFileRoots(it) }.code)
+        assertEquals(401, callError<FileListing> { stale.listFiles("C:\\", it) }.code)
+        assertEquals(401, callError<ClipboardState> { stale.getClipboard(it) }.code)
+        assertEquals(401, callError<ClipboardWriteResult> { stale.setClipboard("x", it) }.code)
+        assertEquals(401, callError<RemotePasteResult> { stale.remotePaste(it) }.code)
+        assertEquals(401, callError<RemotePasteResult> { stale.pasteText("x", it) }.code)
+        assertEquals(401, callError<UploadResult> {
+            stale.uploadFile("C:\\", "x", false, 1, { "x".byteInputStream() }, { _, _ -> }, it)
+        }.code)
+        assertEquals(401, callError<DeleteResult> { stale.deleteFile("C:\\x", it) }.code)
+        assertEquals(401, callError<DownloadResult> {
+            stale.downloadFile("C:\\x", { java.io.ByteArrayOutputStream() }, { _, _ -> }, it)
+        }.code)
+
+        // Validation that never touches the disk.
+        assertEquals(422, callError<FileListing> { api.listFiles("", it) }.code)
+        assertEquals(422, callError<RemotePasteResult> { api.pasteText("", it) }.code)
+        assertEquals(422, callError<RemotePasteResult> { api.pasteText("x".repeat(2001), it) }.code)
+        assertEquals(422, callError<DeleteResult> { api.deleteFile("", it) }.code)
+        assertEquals(422, callError<UploadResult> {
+            api.uploadFile("C:\\", "bad:name", false, 1, { "x".byteInputStream() }, { _, _ -> }, it)
+        }.code)
+
+        // Read-only: roots and folder listings.
+        val roots = call { api.getFileRoots(it) }
+        assertTrue(roots.roots.isNotEmpty())
+        assertTrue(roots.roots.all { it.path.isNotBlank() && it.total >= 0 })
+        assertTrue(roots.home.isNotBlank())
+        val home = call { api.listFiles(roots.home, it) }
+        assertEquals(roots.home.trimEnd('\\'), home.path.trimEnd('\\'))
+        val missingDir = callError<FileListing> {
+            api.listFiles(home.path.trimEnd('\\') + "\\pc-remote-missing-" + System.nanoTime(), it)
+        }
+        assertEquals(404, missingDir.code)
+        assertTrue(missingDir.message!!.isNotBlank())
+
+        // Whether the agent is in dry-run mode (a harmless probe command).
+        val probe = call { api.terminalExec("cmd", "echo pc-remote-probe", it) }
+        if (!probe.dryRun) return
+
+        val stamp = "pc-remote-live-${System.nanoTime()}"
+        val wrote = call { api.setClipboard(stamp, it) }
+        assertTrue(wrote.ok)
+        assertTrue(wrote.dryRun)
+        assertEquals(Sync.charCount(stamp), wrote.length)
+        val pasted = call { api.pasteText("مرحبا من الموبايل", it) }
+        assertTrue(pasted.ok)
+        assertTrue(pasted.dryRun)
+        val ctrlV = call { api.remotePaste(it) }
+        assertTrue(ctrlV.ok)
+        assertTrue(ctrlV.dryRun)
+
+        // Upload streams the body and reports progress up to the full size.
+        val name = "pc-remote-live-${System.nanoTime()}.txt"
+        val payload = "hello from android\n".repeat(64).toByteArray()
+        val progress = AtomicReference<Pair<Long, Long>>(0L to -1L)
+        val uploaded = call {
+            api.uploadFile(home.path, name, false, payload.size.toLong(), { payload.inputStream() }, { sent, total ->
+                progress.set(sent to total)
+            }, it)
+        }
+        assertTrue(uploaded.ok)
+        assertTrue(uploaded.dryRun)
+        assertEquals(name, uploaded.name)
+        assertEquals(payload.size.toLong(), progress.get().first)
+        assertEquals(payload.size.toLong(), progress.get().second)
+
+        // Nothing was written, so the uploaded name does not exist and a
+        // download attempt fails with 404 without opening the phone side.
+        val filePath = home.path.trimEnd('\\') + "\\" + name
+        val sinkOpened = AtomicBoolean(false)
+        val missingDownload = callError<DownloadResult> {
+            api.downloadFile(filePath, { sinkOpened.set(true); java.io.ByteArrayOutputStream() }, { _, _ -> }, it)
+        }
+        assertEquals(404, missingDownload.code)
+        assertFalse(sinkOpened.get())
+
+        // An upload onto an existing folder is refused even in dry-run mode.
+        val existingFolder = home.entries.firstOrNull { it.isDir }
+        if (existingFolder != null) {
+            val clash = callError<UploadResult> {
+                api.uploadFile(home.path, existingFolder.name, false, 1, { "x".byteInputStream() }, { _, _ -> }, it)
+            }
+            assertEquals(409, clash.code)
+            assertTrue(clash.message!!.contains("folder", ignoreCase = true))
+            val noOverwrite = callError<UploadResult> {
+                api.uploadFile(home.path, existingFolder.name, true, 1, { "x".byteInputStream() }, { _, _ -> }, it)
+            }
+            assertEquals(409, noOverwrite.code)
+        }
+
+        // Nothing was written, so deleting the uploaded name fails with 404.
+        val missingDelete = callError<DeleteResult> { api.deleteFile(filePath, it) }
+        assertEquals(404, missingDelete.code)
+        assertTrue(missingDelete.message!!.isNotBlank())
     }
 
     // ---------------------------------------------------------------- helpers

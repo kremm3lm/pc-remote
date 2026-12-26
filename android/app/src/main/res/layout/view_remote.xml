@@ -139,6 +139,19 @@
                 android:textColorHint="@color/text_muted"
                 android:textSize="13.5sp" />
 
+            <ImageView
+                android:id="@+id/remotePaste"
+                android:layout_width="46dp"
+                android:layout_height="46dp"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_button_surface"
+                android:clickable="true"
+                android:contentDescription="@string/clipboard_quick_paste_desc"
+                android:focusable="true"
+                android:padding="13dp"
+                android:src="@drawable/ic_clipboard"
+                android:tint="@color/primary" />
+
             <TextView
                 android:id="@+id/remoteSendText"
                 android:layout_width="wrap_content"
