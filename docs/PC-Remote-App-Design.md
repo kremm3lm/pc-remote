@@ -1,12 +1,12 @@
 # PC Remote — Android App Visual Design Source (single-file snapshot)
 
-> **What this file is:** a complete, self-contained snapshot of the **visual design code** of the PC Remote Android app, version **1.1.0** (versionCode 3), prepared so it can be handed to an AI or designer to study the UI and produce mockups/screenshots or a redesign.
+> **What this file is:** a complete, self-contained snapshot of the **visual design code** of the PC Remote Android app, version **1.2.0** (versionCode 4), prepared so it can be handed to an AI or designer to study the UI and produce mockups/screenshots or a redesign.
 >
 > **What is inside:** design brief and tokens + design maps for every screen/state + the full XML source of every layout, drawable (shapes and line-art icons), color token, style, English/Arabic string table, and the manifest. All XML is copied verbatim from the app; nothing is minified.
 >
-> **What is NOT inside (on purpose):** Kotlin business logic and networking, compiled fonts (`.ttf`), and the compiled APK. The full project (including Kotlin) is public at https://github.com/kremm3lm/pc-remote (folder `android/app/src/main/`). The installable APK is at https://github.com/kremm3lm/pc-remote/releases/download/v1.1.0/PC-Remote.apk.
+> **What is NOT inside (on purpose):** Kotlin business logic and networking, compiled fonts (`.ttf`), and the compiled APK. The full project (including Kotlin) is public at https://github.com/kremm3lm/pc-remote (folder `android/app/src/main/`). The installable APK is at https://github.com/kremm3lm/pc-remote/releases/download/v1.2.0/PC-Remote.apk.
 >
-> **Snapshot facts:** `12` layout files, `78` drawable XML files (`33` vector line icons + `45` shape/ripple/selector/progress resources), `207` English strings and `207` Arabic strings (identical keys), `6` bundled font files, `3` value resource files.
+> **Snapshot facts:** `12` layout files, `78` drawable XML files (`33` vector line icons + `45` shape/ripple/selector/progress resources), `218` English strings and `218` Arabic strings (identical keys), `6` bundled font files, `3` value resource files.
 
 ---
 
@@ -14,6 +14,7 @@
 
 ### Product
 - **PC Remote** lets an Android phone control a Windows PC on the same Wi-Fi network: view live system stats, browse/kill processes, inspect disks, stream and control the PC screen, run persistent PowerShell/CMD commands, and trigger power actions. A separate Rust agent runs on the PC.
+- **Online mode (new in 1.2.0):** the login screen also offers a **Telegram bot** path for remote control away from home. The shared bot (no token or paid server in the app) relays an allow-listed set of commands (status, processes, disks, screenshot, terminal, protected kill/power confirmations) to the PC agent over an outbound WebSocket; live screen streaming stays Local-only. The UI itself adds no new tab — it is an extra card on the login screen.
 - **Aesthetic name used in the project:** **Obsidian + Cairo / JetBrains Mono** — a polished dark "black-navy obsidian" interface with cyan/emerald ambient glows and accents, rounded cards with hairline borders, tinted translucent pill buttons, gradient progress bars, and consistent line-art icons (no emoji in the UI).
 - **Platform:** Android 8.0+ (minSdk 26), target/compile SDK 36. Kotlin + classic Android **XML Views** only — **no Jetpack Compose, no AndroidX, no Material Components, no ConstraintLayout**. Only runtime dependency: OkHttp 4.12.0. JSON via platform `org.json`.
 - **Languages:** English and Arabic, both first-class. The whole app is mirrored (`values/strings.xml` and `values-ar/strings.xml`, identical keys) and Android's `layoutDirection="locale"` flips the layout automatically to **RTL in Arabic**. Numerals, addresses, terminal output, and code stay **LTR** (JetBrains Mono) even in Arabic mode. Default language follows the phone; the user can switch to English or Arabic from Settings or the login chip. The app uses a single Activity and custom in-layout overlays/modals (no `AlertDialog`, no system Toast — a custom pill toast).
@@ -69,10 +70,18 @@ Default runtime state (before data loads): login hidden, main shell shown after 
 
 ### 2.1 Login screen — `res/layout/activity_main.xml` (`loginScroll`)
 - Full-screen scroll on the Obsidian glows. Top-right small language chip (`loginLang`, language icon + other language name).
-- Centered **86dp rounded-square logo tile** (cyan→sky gradient, 22dp corners) with a dark monitor line icon, wordmark **"PC Remote"** (27sp Cairo Bold) with a small mono **version badge chip** (`v1.1.0`) and a one-line tagline underneath ("Your PC in your pocket").
+- Centered **86dp rounded-square logo tile** (cyan→sky gradient, 22dp corners) with a dark monitor line icon, wordmark **"PC Remote"** (27sp Cairo Bold) with a small mono **version badge chip** (`v1.2.0`) and a one-line tagline underneath ("Your PC in your pocket").
+- **Section label "Local network (same Wi-Fi)"** (`login_section_local`, Cairo Bold 13sp primary cyan, 24dp top margin) above the Local card.
 - A 16dp-rounded card (20dp padding) containing: card title "Connect to your PC"; field label + **address input** (mono, LTR, placeholder `http://192.168.1.10:8765`, focus cyan); field label + **PIN input** (mono bold, LTR, 18sp, `••••` hint, 12-digit max, letter spacing 0.18) with a **42dp eye icon button** inside the end of the field to show/hide digits; a hidden rose inline error line (`loginError`, 12.5sp); a full-width **52dp primary gradient Connect button** (`loginBtn`, 16sp Cairo Bold, arrow-forward icon at the end); below the button a **checkbox** "Remember this PC" (checked by default, cyan button tint); and a small centered indeterminate spinner (`loginProgress`, hidden by default) below it for the connecting state.
-- Below the card: a small emerald **shield** icon + muted 11.5sp security line ("PIN hashed with SHA-256 • locked for 30 seconds after 5 wrong attempts") and a mono 10.5sp footer line ("Rust Agent • Android 8+ • ~460 KB APK"). The separate login help text is in strings; all labels come from strings (both English and Arabic).
-- States to mock: empty default, keyboard-focused field (cyan input outline), loading (Connect button disabled with the text "Connecting…", plus a small centered cyan spinner `loginProgress` below it), error message in rose under the PIN field, and optional dark keyboard.
+- **Section label "Online (Telegram bot)"** (`login_section_online`, same style, 18dp top margin) above the **Online card** (`loginOnlineCard`, `bg_card`, 20dp padding, 8dp top margin):
+  - Card title "Control your PC from anywhere" (16sp Cairo Bold) + muted description: no port forwarding or VPN; start the agent on the PC, open the bot and send the pairing code from the agent window (13sp, 2–3 lines).
+  - Label "Pairing code from the agent window (optional)" (12sp secondary) + centered **8-digit numeric input** (`loginOnlineCode`, `bg_input`, JetBrains Mono Bold 18sp, LTR, hint `12345678`, letterSpacing 0.14). Hidden/empty by default.
+  - Hidden rose inline error line (`loginOnlineError`, 12.5sp) for invalid (not 8 digits) or "could not open Telegram" states.
+  - Full-width **50dp primary gradient button** "Open the Telegram bot" (`loginOpenBot`, 15sp Cairo Bold, dark ink). Tapping with an empty code opens `https://t.me/<bot username>`; with a valid 8-digit code it opens `https://t.me/<bot username>?start=<code>`. The bot opens on the phone (Telegram app or browser) and the rest of the flow lives in Telegram.
+  - Muted footnote (11.5sp, line spacing 2dp): the bot works on any network and the PC needs internet; for live screen control use Local network on the same Wi-Fi.
+  - The bot username comes from `online_bot_username` in strings (shared by both languages); the card has no spinner, the error line is the only inline state besides the button itself. In Arabic the whole card mirrors to RTL like the local card, while the numeric code input stays LTR.
+- Below the cards: a small emerald **shield** icon + muted 11.5sp security line ("PIN hashed with SHA-256 • locked for 30 seconds after 5 wrong attempts") and a mono 10.5sp footer line ("Rust Agent • Android 8+ • ~460 KB APK"). The separate login help text is in strings; all labels come from strings (both English and Arabic).
+- States to mock: Local card empty default, keyboard-focused field (cyan input outline), loading (Connect button disabled with the text "Connecting…", plus a small centered cyan spinner `loginProgress` below it), error message in rose under the PIN field; Online card default (empty code), code typed, invalid-code error, "could not open Telegram" error, and optional dark keyboard.
 
 ### 2.2 Main shell — header + tabs + bottom nav
 - **Header** (56dp tall, `bg_header`, 14dp start / 8dp end padding): a tappable 32dp **connection pill** (`bg_pill`) with an 8dp status dot (`statusDot`) + 12sp Cairo Bold label. Three runtime states: **Online** = emerald dot (`bg_dot_online`, `emerald_bright`) + cyan (`primary`) label "Online"; **Connecting** = amber dot (`bg_dot_idle`, `warning`) + secondary grey label "Connecting…"; **Offline** = rose dot (`bg_dot_offline`, `danger`) + rose label "Offline" (note: the offline dot is **red/rose**, not grey). Next comes **hostname** (`topHostname`, 14sp JetBrains Mono Bold, forced LTR, 1 line, weight 1); at the end a **40dp ghost settings gear** button (`ic_settings`, tint secondary, 9dp padding). Tapping the pill refreshes data immediately.
@@ -120,7 +129,7 @@ Default runtime state (before data loads): login hidden, main shell shown after 
 - Mock a realistic session: welcome lines, a PowerShell prompt line and output, plus a second variant while running (Send = rose Stop, top Stop visible, status Running cyan).
 
 ### 2.8 Overlays & modals
-- **Settings bottom sheet** — `dialog_settings.xml`: dim scrim `#99000000` + bottom sheet (`bg_sheet`, `#131A26`, 24dp top corners, 1dp stroke, 20dp side/bottom padding, 16dp top padding). At top a centered 38×4dp drag handle (`bg_nav_indicator` at 40% alpha), title "Settings" (17sp Cairo Bold), then stacked `bg_card_soft` rows (12dp padding, 8dp gaps) each with a 36dp cyan circle icon: **Device** (hostname in mono bold), **Current address** (mono regular, LTR), **App version** (mono bold, e.g. `v1.1.0`), and **Language** (current choice + chevron). Then a full-width 50dp rose-tinted **Change connection (clear session)** button (`bg_button_surface_danger`, rose text) and a 48dp neutral **Close** button. Rounded only on top corners.
+- **Settings bottom sheet** — `dialog_settings.xml`: dim scrim `#99000000` + bottom sheet (`bg_sheet`, `#131A26`, 24dp top corners, 1dp stroke, 20dp side/bottom padding, 16dp top padding). At top a centered 38×4dp drag handle (`bg_nav_indicator` at 40% alpha), title "Settings" (17sp Cairo Bold), then stacked `bg_card_soft` rows (12dp padding, 8dp gaps) each with a 36dp cyan circle icon: **Device** (hostname in mono bold), **Current address** (mono regular, LTR), **App version** (mono bold, e.g. `v1.2.0`), and **Language** (current choice + chevron). Then a full-width 50dp rose-tinted **Change connection (clear session)** button (`bg_button_surface_danger`, rose text) and a 48dp neutral **Close** button. Rounded only on top corners.
 - **Language picker dialog** — `dialog_language.xml`: centered 20dp card (26dp side margins, 18dp padding), title "Language" (16sp Cairo Bold), three stacked `bg_card_soft` option rows (14dp padding, 8dp gaps) with 14sp labels **System language**, **العربية**, **English**, and a 20dp cyan check icon at the end of the selected row; below, a full-width 46dp neutral **Cancel** button.
 - **Confirm dialog** — `dialog_confirm.xml`: centered card (20dp corners, 24dp side margins, 20dp padding, centered content): a 50dp amber-tinted circle (`bg_circle_amber_oval`) with a 24dp amber warning triangle, title (`confirmTitle`, 17sp Cairo Bold, centered), message (`confirmMessage`, 13sp secondary, centered, 2dp line spacing), and a bottom row of two equal 46dp buttons separated by 10dp: neutral **Cancel** and rose **confirm** (`bg_button_danger`, white text). Used for shutdown/restart/lock/cancel-scheduled and kill-process confirmations (texts vary by action).
 - **Keyboard text dialog** — `dialog_keyboard.xml`: centered card (20dp corners, 20dp side margins, 18dp padding) titled "Send text to the PC" with a short description ("Type text and it will be pasted into the active place on the PC..."), a rounded text field (`bg_input`, 15sp, 2000-char max, hint "Type here..."), and a bottom row of two equal 46dp buttons: neutral **Close** and gradient **Send**.
@@ -136,8 +145,8 @@ Default runtime state (before data loads): login hidden, main shell shown after 
 ## 3) File map in this snapshot
 
 - **Part A — Project/theme config:** `AndroidManifest.xml`, `build.gradle.kts` (app module).
-- **Part B — Value resources:** `colors.xml`, `styles.xml`, `strings.xml` (English, 207), plus Arabic `strings.xml` (207) and the checkbox color selector.
-- **Part C — Layouts (12 files, 132,187 bytes):** every screen, item, and dialog XML in full.
+- **Part B — Value resources:** `colors.xml`, `styles.xml`, `strings.xml` (English, 218), plus Arabic `strings.xml` (218) and the checkbox color selector.
+- **Part C — Layouts (12 files, 137,250 bytes):** every screen, item, and dialog XML in full.
 - **Part D — Drawables (78 files, 37,853 bytes):** all `bg_*`, `progress_*`, `bg_circle_*`, `bg_dot_*`, `bg_power_*`, `bg_key*`, and all vector line icons (including `ic_launcher`).
 - **Part E — Font manifest:** the bundled font file names (binaries not included) and licenses.
 - **Part F — Full Kotlin UI behavior reference (optional, not embedded):** where to find it in the public repo.
@@ -196,8 +205,8 @@ android {
         applicationId = "com.pcremote.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.1.0"
+        versionCode = 4
+        versionName = "1.2.0"
     }
 
     buildTypes {
@@ -293,7 +302,7 @@ dependencies {
     <color name="transparent">#00000000</color>
 </resources>
 ```
-### B.2 `res/values/strings.xml` — English UI strings (207)
+### B.2 `res/values/strings.xml` — English UI strings (218)
 
 <!-- FILE: android/app/src/main/res/values/strings.xml -->
 ```xml
@@ -341,9 +350,20 @@ dependencies {
     <string name="login_show_pin">Show PIN</string>
     <string name="login_hide_pin">Hide PIN</string>
     <string name="login_remember">Remember this PC</string>
+    <string name="login_section_local">Local network (same Wi-Fi)</string>
+    <string name="login_section_online">Online (Telegram bot)</string>
+    <string name="online_title">Control your PC from anywhere</string>
+    <string name="online_desc">No port forwarding or VPN. Start the PC Remote Agent on your PC, open the Telegram bot, and send the pairing code shown in the agent window.</string>
+    <string name="online_code_label">Pairing code from the agent window (optional)</string>
+    <string name="online_code_hint">12345678</string>
+    <string name="online_open_bot">Open the Telegram bot</string>
+    <string name="online_code_invalid">The pairing code must be 8 digits.</string>
+    <string name="online_open_failed">Could not open Telegram. Install the Telegram app or a browser and try again.</string>
+    <string name="online_note">The bot works on any network; your PC needs internet. For live screen control, use Local network on the same Wi-Fi.</string>
+    <string name="online_bot_username">pcremote_online_bot</string>
     <string name="login_footer_security">PIN hashed with SHA-256 • locked for 30 seconds after 5 wrong attempts</string>
     <string name="login_footer_meta">Rust Agent • Android 8+ • ~460 KB APK</string>
-    <string name="login_version_badge">v1.1.0</string>
+    <string name="login_version_badge">v1.2.0</string>
 
     <string name="settings_title">Settings</string>
     <string name="settings_connected">Connected to: %1$s
@@ -590,7 +610,7 @@ If you change the connection you will need to enter the PIN again.</string>
     </style>
 </resources>
 ```
-### B.3 `res/values-ar/strings.xml` — Arabic UI strings (207; same keys as English)
+### B.3 `res/values-ar/strings.xml` — Arabic UI strings (218; same keys as English)
 
 <!-- FILE: android/app/src/main/res/values-ar/strings.xml -->
 ```xml
@@ -638,9 +658,20 @@ If you change the connection you will need to enter the PIN again.</string>
     <string name="login_show_pin">إظهار الـ PIN</string>
     <string name="login_hide_pin">إخفاء الـ PIN</string>
     <string name="login_remember">تذكر هذا الكمبيوتر</string>
+    <string name="login_section_local">الشبكة المحلية (نفس الواي فاي)</string>
+    <string name="login_section_online">أونلاين (بوت تيليجرام)</string>
+    <string name="online_title">تحكم في الكمبيوتر من أي مكان</string>
+    <string name="online_desc">من غير Port forwarding ولا VPN. شغّل وكيل PC Remote على الكمبيوتر، وافتح بوت تيليجرام، وابعت كود الربط اللي هيظهر في نافذة الوكيل.</string>
+    <string name="online_code_label">كود الربط من نافذة الوكيل (اختياري)</string>
+    <string name="online_code_hint">12345678</string>
+    <string name="online_open_bot">افتح بوت تيليجرام</string>
+    <string name="online_code_invalid">كود الربط لازم يكون 8 أرقام.</string>
+    <string name="online_open_failed">مقدرتش أفتح تيليجرام. ثبّت تطبيق تيليجرام أو متصفح وجرب تاني.</string>
+    <string name="online_note">البوت بيشتغل من أي شبكة والكمبيوتر لازم يكون متصل بالنت. للتحكم المباشر في الشاشة استخدم «الشبكة المحلية» على نفس الواي فاي.</string>
+    <string name="online_bot_username">pcremote_online_bot</string>
     <string name="login_footer_security">PIN مشفر بـ SHA-256 • قفل 30 ثانية بعد 5 محاولات خاطئة</string>
     <string name="login_footer_meta">Rust Agent • أندرويد 8+ • حوالي 460 كيلوبايت</string>
-    <string name="login_version_badge">v1.1.0</string>
+    <string name="login_version_badge">v1.2.0</string>
 
     <string name="settings_title">الإعدادات</string>
     <string name="settings_connected">متصل بـ: %1$s
@@ -972,10 +1003,20 @@ If you change the connection you will need to enter the PIN again.</string>
                 android:textColor="@color/text_secondary"
                 android:textSize="14sp" />
 
-            <LinearLayout
+            <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="24dp"
+                android:layout_marginStart="4dp"
+                android:fontFamily="@font/cairo_bold"
+                android:text="@string/login_section_local"
+                android:textColor="@color/primary"
+                android:textSize="13sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
                 android:background="@drawable/bg_card"
                 android:orientation="vertical"
                 android:padding="20dp">
@@ -1114,6 +1155,108 @@ If you change the connection you will need to enter the PIN again.</string>
                     android:layout_marginTop="8dp"
                     android:indeterminateTint="@color/primary"
                     android:visibility="gone" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:layout_marginStart="4dp"
+                android:fontFamily="@font/cairo_bold"
+                android:text="@string/login_section_online"
+                android:textColor="@color/primary"
+                android:textSize="13sp" />
+
+            <LinearLayout
+                android:id="@+id/loginOnlineCard"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_card"
+                android:orientation="vertical"
+                android:padding="20dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="@font/cairo_bold"
+                    android:text="@string/online_title"
+                    android:textColor="@color/text_primary"
+                    android:textSize="16sp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:lineSpacingExtra="3dp"
+                    android:text="@string/online_desc"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:text="@string/online_code_label"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp" />
+
+                <EditText
+                    android:id="@+id/loginOnlineCode"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:background="@drawable/bg_input"
+                    android:fontFamily="@font/jbmono_bold"
+                    android:gravity="center"
+                    android:hint="@string/online_code_hint"
+                    android:imeOptions="actionGo"
+                    android:importantForAutofill="no"
+                    android:inputType="number"
+                    android:layoutDirection="ltr"
+                    android:letterSpacing="0.14"
+                    android:maxLength="8"
+                    android:maxLines="1"
+                    android:paddingStart="14dp"
+                    android:paddingTop="13dp"
+                    android:paddingEnd="14dp"
+                    android:paddingBottom="13dp"
+                    android:textColor="@color/text_primary"
+                    android:textColorHint="@color/text_muted"
+                    android:textSize="18sp" />
+
+                <TextView
+                    android:id="@+id/loginOnlineError"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:lineSpacingExtra="3dp"
+                    android:textColor="@color/danger"
+                    android:textSize="12.5sp"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/loginOpenBot"
+                    android:layout_width="match_parent"
+                    android:layout_height="50dp"
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/bg_button_primary"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:fontFamily="@font/cairo_bold"
+                    android:gravity="center"
+                    android:text="@string/online_open_bot"
+                    android:textColor="@color/on_accent"
+                    android:textSize="15sp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:lineSpacingExtra="2dp"
+                    android:text="@string/online_note"
+                    android:textColor="@color/text_muted"
+                    android:textSize="11.5sp" />
             </LinearLayout>
 
             <LinearLayout
@@ -5573,15 +5716,16 @@ Bundled font files in `android/app/src/main/res/font/` (binaries not included in
 
 To keep this file focused and smaller for AI ingestion, Kotlin logic is not copied. If behavior/dynamic styling details are needed, the public repo has:
 
-- `android/app/src/main/java/com/pcremote/app/MainActivity.kt` — screen switching, login, settings/language/confirm/keyboard overlays, dashboard rendering (temperature pills, GPU card visibility, progress colors), process/disk/terminal binding, custom toast.
+- `android/app/src/main/java/com/pcremote/app/MainActivity.kt` — screen switching, login (including the Online card's optional 8-digit pairing code validation and `https://t.me/<bot>?start=<code>` intent), settings/language/confirm/keyboard overlays, dashboard rendering (temperature pills, GPU card visibility, progress colors), process/disk/terminal binding, custom toast.
 - `android/app/src/main/java/com/pcremote/app/RemoteScreenView.kt` — live screen frame with rounded corners, loading state, mouse/touch gestures.
 - `android/app/src/main/java/com/pcremote/app/ProcessAdapter.kt` — process rows and protected badge.
 - `android/app/src/main/java/com/pcremote/app/Models.kt`, `Format.kt`, `Lang.kt` — data model, number/byte/temperature formatting, per-app locale wrapping.
 - Repo: https://github.com/kremm3lm/pc-remote/tree/main/android/app/src/main
-- Installable APK: https://github.com/kremm3lm/pc-remote/releases/download/v1.1.0/PC-Remote.apk
+- Installable APK: https://github.com/kremm3lm/pc-remote/releases/download/v1.2.0/PC-Remote.apk
 - Full README (English): https://github.com/kremm3lm/pc-remote/blob/main/README.md
 
 ### Dynamic design details (extracted from Kotlin, useful when mocking)
+- **Online card (login):** `loginOnlineCode` starts empty every time the login screen is shown and `loginOnlineError` is hidden. On tap of `loginOpenBot`, an empty code opens `https://t.me/<online_bot_username>`; a non-empty code must be exactly 8 digits or the rose inline error "The pairing code must be 8 digits." shows. If no Telegram app/browser handles the link, the rose inline error "Could not open Telegram..." shows instead. The card is hidden together with the rest of the login screen once a Local session connects. `online_bot_username` is `pcremote_online_bot` in the source tree.
 - **Default/unavailable data:** dashboard values show `"—"`; the GPU card is `View.GONE` unless at least one of `gpuName`, `gpuPercent`, `gpuTempC` is reported; the battery chip hides when no battery is reported; temperature pills hide when no temperature is reported.
 - **Bars:** CPU usage bar, GPU usage bar, RAM bar and disk bars all share the same thresholds via `levelProgress`: rose at ≥85%, amber at ≥65%, otherwise **cyan** for CPU/GPU and **emerald** for RAM/disks. A GPU bar with no GPU usage value stays cyan at 0. Disk percentage text and dashboard level colors use the same 65%/85% thresholds (emerald/cyan → amber → rose).
 - **Progress drawables:** `progress_bar`/`progress_cyan` (cyan gradient), `progress_emerald`, `progress_amber`, `progress_rose`; ProgressBar `progress` is set to integer 0–100.

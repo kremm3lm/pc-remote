@@ -4,6 +4,9 @@
 //! token, never their plaintext values. The PIN is printed once when generated.
 //! The hash format is the same as the earlier Python agent, so an existing
 //! `agent_config.json` keeps working after the switch to Rust.
+//!
+//! Online mode additionally stores the agent's relay identity and secret so it
+//! can reconnect to the Telegram bot relay without re-pairing.
 
 use std::fmt;
 use std::fs;
@@ -45,6 +48,15 @@ pub struct AgentConfig {
     /// language (Arabic Windows -> Arabic, anything else -> English).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lang: Option<String>,
+    /// Online (Telegram) mode: stable relay identity and per-install secret.
+    /// Absent until the agent first connects to the relay.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub online_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub online_secret: Option<String>,
+    /// Optional relay base URL override (default: built-in public relay).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relay_url: Option<String>,
 }
 
 impl Default for AgentConfig {
@@ -58,6 +70,9 @@ impl Default for AgentConfig {
             max_width: 1280,
             jpeg_quality: 60,
             lang: None,
+            online_id: None,
+            online_secret: None,
+            relay_url: None,
         }
     }
 }

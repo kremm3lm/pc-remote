@@ -91,7 +91,7 @@ impl ScreenCapturer {
     }
 }
 
-fn screen_size() -> Option<(i32, i32)> {
+pub fn screen_size() -> Option<(i32, i32)> {
     unsafe {
         let width = GetSystemMetrics(SM_CXSCREEN);
         let height = GetSystemMetrics(SM_CYSCREEN);

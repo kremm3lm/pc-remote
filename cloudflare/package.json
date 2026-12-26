@@ -1,0 +1,15 @@
+{
+  "name": "pc-remote-relay",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Free Cloudflare Worker + Durable Object relay for the PC Remote Telegram bot",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node test/relay.integration.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

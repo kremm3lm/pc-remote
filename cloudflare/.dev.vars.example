@@ -1,0 +1,7 @@
+# Local development secrets for `wrangler dev` (never commit this file).
+# In production set them with `npx wrangler secret put TELEGRAM_BOT_TOKEN` and
+# `npx wrangler secret put TELEGRAM_WEBHOOK_SECRET`.
+TELEGRAM_BOT_TOKEN=123456:replace-with-your-bot-token
+TELEGRAM_WEBHOOK_SECRET=replace-with-a-long-random-secret
+# Optional: point Telegram API calls at a local mock during tests.
+# TELEGRAM_API_BASE=http://127.0.0.1:9911

@@ -1,11 +1,14 @@
 package com.pcremote.app
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -110,6 +113,9 @@ class MainActivity : Activity() {
     private lateinit var loginError: TextView
     private lateinit var loginBtn: TextView
     private lateinit var loginProgress: ProgressBar
+    private lateinit var loginOnlineCode: EditText
+    private lateinit var loginOnlineError: TextView
+    private lateinit var loginOpenBot: TextView
 
     private lateinit var mainRoot: View
     private lateinit var topHostname: TextView
@@ -340,6 +346,9 @@ class MainActivity : Activity() {
         loginError = findViewById(R.id.loginError)
         loginBtn = findViewById(R.id.loginBtn)
         loginProgress = findViewById(R.id.loginProgress)
+        loginOnlineCode = findViewById(R.id.loginOnlineCode)
+        loginOnlineError = findViewById(R.id.loginOnlineError)
+        loginOpenBot = findViewById(R.id.loginOpenBot)
 
         mainRoot = findViewById(R.id.mainRoot)
         topHostname = findViewById(R.id.topHostname)
@@ -515,6 +524,15 @@ class MainActivity : Activity() {
         loginUrl.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_NEXT) {
                 loginPin.requestFocus()
+                true
+            } else {
+                false
+            }
+        }
+        loginOpenBot.setOnClickListener { openTelegramBot() }
+        loginOnlineCode.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_ACTION_DONE) {
+                openTelegramBot()
                 true
             } else {
                 false
@@ -707,6 +725,8 @@ class MainActivity : Activity() {
         pinVisible = false
         applyPinVisibility()
         loginRemember.isChecked = prefs.getBoolean(KEY_REMEMBER, true)
+        loginOnlineCode.setText("")
+        loginOnlineError.visibility = View.GONE
         updateLoginLanguageButton()
         setLoginLoading(false)
         if (message.isNullOrBlank()) {
@@ -798,6 +818,35 @@ class MainActivity : Activity() {
         else -> getString(R.string.error_agent_rejected, error.code, error.message.orEmpty())
     }
 
+    /**
+     * Opens the shared Telegram bot. When the 8-digit pairing code from the
+     * agent window is entered, the bot deep link starts the chat with that
+     * code so linking is one tap. The bot itself asks for confirmation before
+     * running any remote command.
+     */
+    private fun openTelegramBot() {
+        val code = loginOnlineCode.text.toString().trim()
+        if (code.isNotEmpty() && (code.length != 8 || !code.all { it.isDigit() })) {
+            loginOnlineError.text = getString(R.string.online_code_invalid)
+            loginOnlineError.visibility = View.VISIBLE
+            return
+        }
+        loginOnlineError.visibility = View.GONE
+        val username = getString(R.string.online_bot_username).trim().removePrefix("@")
+        val url = if (code.isEmpty()) {
+            "https://t.me/$username"
+        } else {
+            "https://t.me/$username?start=$code"
+        }
+        hideKeyboard(loginOnlineCode)
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: ActivityNotFoundException) {
+            loginOnlineError.text = getString(R.string.online_open_failed)
+            loginOnlineError.visibility = View.VISIBLE
+        }
+    }
+
     private fun showMain() {
         loginScroll.visibility = View.GONE
         mainRoot.visibility = View.VISIBLE
@@ -858,7 +907,7 @@ class MainActivity : Activity() {
             packageManager.getPackageInfo(packageName, 0).versionName
         } catch (e: Exception) {
             null
-        } ?: "1.1.0"
+        } ?: "1.2.0"
         sheetVersion.text = getString(R.string.settings_version_format, version)
         sheetLanguageValue.text = currentLangLabel()
         settingsOverlay.visibility = View.VISIBLE

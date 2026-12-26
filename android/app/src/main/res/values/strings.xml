@@ -42,9 +42,20 @@
     <string name="login_show_pin">Show PIN</string>
     <string name="login_hide_pin">Hide PIN</string>
     <string name="login_remember">Remember this PC</string>
+    <string name="login_section_local">Local network (same Wi-Fi)</string>
+    <string name="login_section_online">Online (Telegram bot)</string>
+    <string name="online_title">Control your PC from anywhere</string>
+    <string name="online_desc">No port forwarding or VPN. Start the PC Remote Agent on your PC, open the Telegram bot, and send the pairing code shown in the agent window.</string>
+    <string name="online_code_label">Pairing code from the agent window (optional)</string>
+    <string name="online_code_hint">12345678</string>
+    <string name="online_open_bot">Open the Telegram bot</string>
+    <string name="online_code_invalid">The pairing code must be 8 digits.</string>
+    <string name="online_open_failed">Could not open Telegram. Install the Telegram app or a browser and try again.</string>
+    <string name="online_note">The bot works on any network; your PC needs internet. For live screen control, use Local network on the same Wi-Fi.</string>
+    <string name="online_bot_username">pcremote_online_bot</string>
     <string name="login_footer_security">PIN hashed with SHA-256 • locked for 30 seconds after 5 wrong attempts</string>
     <string name="login_footer_meta">Rust Agent • Android 8+ • ~460 KB APK</string>
-    <string name="login_version_badge">v1.1.0</string>
+    <string name="login_version_badge">v1.2.0</string>
 
     <string name="settings_title">Settings</string>
     <string name="settings_connected">Connected to: %1$s

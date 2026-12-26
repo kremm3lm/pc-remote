@@ -11,6 +11,7 @@
 mod config;
 mod gui;
 mod input;
+mod online;
 mod screen;
 mod security;
 mod server;
@@ -74,6 +75,10 @@ struct Cli {
     /// Stay in console mode even when no other argument is given
     #[arg(long)]
     cli: bool,
+
+    /// Online relay base URL override (default: the public PC Remote relay)
+    #[arg(long)]
+    relay: Option<String>,
 }
 
 /// Configuration after merging saved settings with command-line overrides.
@@ -82,6 +87,8 @@ struct Prepared {
     config: AgentConfig,
     shown_pin: Option<String>,
     dry_run: bool,
+    /// `--relay` override for this run only (never saved to the config file).
+    relay: Option<String>,
 }
 
 fn prepare(cli: &Cli) -> Result<Prepared, (String, u8)> {
@@ -110,12 +117,19 @@ fn prepare(cli: &Cli) -> Result<Prepared, (String, u8)> {
     if let Some(quality) = cli.quality {
         config.jpeg_quality = quality.clamp(25, 90);
     }
+    let relay = cli
+        .relay
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string);
 
     Ok(Prepared {
         store,
         config,
         shown_pin,
         dry_run: cli.dry_run,
+        relay,
     })
 }
 
@@ -150,7 +164,7 @@ fn build_entries(config: &AgentConfig) -> Vec<AddrEntry> {
     }
 }
 
-fn print_banner(config: &AgentConfig, shown_pin: Option<&str>, dry_run: bool) {
+fn print_banner(config: &AgentConfig, shown_pin: Option<&str>, dry_run: bool, online_code: &str) {
     let line = "=".repeat(62);
     println!("{line}");
     println!("  {APP_NAME} {APP_VERSION}");
@@ -179,6 +193,9 @@ fn print_banner(config: &AgentConfig, shown_pin: Option<&str>, dry_run: bool) {
     } else if !config.host.starts_with("127.") {
         println!("    Phone : http://{}:{}", config.host, config.port);
     }
+    println!();
+    println!("  Online (Telegram bot): pairing code {online_code}");
+    println!("  Open the bot from the app's Online section and send this code.");
     println!();
     if dry_run {
         println!("  !! DRY-RUN MODE: no input, process closing or power action is executed.");
@@ -276,9 +293,13 @@ async fn run_cli() -> ExitCode {
         config.clone(),
         prepared.dry_run,
     ));
-    let app = router(state);
+    let app = router(state.clone());
 
-    print_banner(&config, prepared.shown_pin.as_deref(), prepared.dry_run);
+    let online_code = online::new_pairing_code();
+    let online_status = Arc::new(online::OnlineStatus::new(online_code.clone()));
+    online::spawn(state, online_status, prepared.relay.clone());
+
+    print_banner(&config, prepared.shown_pin.as_deref(), prepared.dry_run, &online_code);
 
     let service = app.into_make_service_with_connect_info::<SocketAddr>();
     if let Err(err) = axum::serve(listener, service)
@@ -331,6 +352,7 @@ fn run_gui_mode() -> ExitCode {
         prepared.dry_run,
     ));
     let app = router(state.clone());
+    let online_status = Arc::new(online::OnlineStatus::new(online::new_pairing_code()));
 
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -354,10 +376,14 @@ fn run_gui_mode() -> ExitCode {
     };
 
     let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel::<()>();
+    let online_thread = online_status.clone();
+    let online_state = state.clone();
+    let relay_override = prepared.relay.clone();
     let server = std::thread::Builder::new()
         .name("agent-http".to_string())
         .spawn(move || -> Result<(), String> {
             runtime.block_on(async move {
+                online::spawn(online_state, online_thread, relay_override);
                 let service = app.into_make_service_with_connect_info::<SocketAddr>();
                 axum::serve(listener, service)
                     .with_graceful_shutdown(async move {
@@ -380,6 +406,7 @@ fn run_gui_mode() -> ExitCode {
         pin: prepared.shown_pin,
         dry_run: prepared.dry_run,
         entries,
+        online: online_status,
     };
     let gui_result = gui::run_gui(options, shutdown_tx);
     let server_result = server

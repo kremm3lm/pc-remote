@@ -1,6 +1,6 @@
 [package]
 name = "pc-remote-agent"
-version = "1.0.0"
+version = "1.2.0"
 edition = "2021"
 description = "PC Remote Agent - control this Windows PC from your Android phone."
 publish = false
@@ -21,6 +21,7 @@ rand = "0.8"
 clap = { version = "4", features = ["derive"] }
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
 if-addrs = "0.16"
+tokio-tungstenite = { version = "0.24", features = ["native-tls"] }
 
 [dependencies.windows]
 version = "0.62"

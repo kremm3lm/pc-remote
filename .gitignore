@@ -22,6 +22,12 @@ agent/agent_config.json
 Thumbs.db
 .DS_Store
 
+# Cloudflare relay
+cloudflare/node_modules/
+cloudflare/.wrangler/
+cloudflare/.dev.vars
+cloudflare/.env
+
 # Built release artifacts (uploaded as GitHub Release assets)
 dist/
 *.apk

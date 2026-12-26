@@ -46,6 +46,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 use crate::config::{new_pin, validate_pin};
 use crate::input::write_clipboard_text;
+use crate::online::{OnlineSnapshot, OnlineStatus};
 use crate::server::{AppState, APP_VERSION};
 
 const MAIN_CLASS: PCWSTR = w!("PcRemoteAgentGui");
@@ -116,6 +117,15 @@ fn format_pin(pin: &str) -> String {
     }
 }
 
+/// Formats the 8-digit online pairing code as "1234 5678" for readability.
+fn format_online_code(code: &str) -> String {
+    if code.len() == 8 && code.bytes().all(|b| b.is_ascii_digit()) {
+        format!("{} {}", &code[..4], &code[4..])
+    } else {
+        code.to_string()
+    }
+}
+
 /// Shows an error dialog (used when the GUI cannot start, e.g. port in use).
 pub fn show_error(message: &str) {
     unsafe {
@@ -142,6 +152,7 @@ struct Fonts {
     btn: HFONT,
     status: HFONT,
     input: HFONT,
+    online: HFONT,
 }
 
 impl Fonts {
@@ -178,6 +189,7 @@ impl Fonts {
             btn: mk(13.5, FW_SEMIBOLD.0, ui),
             status: mk(15.0, FW_SEMIBOLD.0, ui),
             input: mk(21.0, FW_SEMIBOLD.0, ui),
+            online: mk(30.0, FW_BOLD.0, ui),
         }
     }
 }
@@ -187,7 +199,7 @@ impl Drop for Fonts {
         unsafe {
             for font in [
                 self.title, self.heading, self.body, self.small, self.pin, self.mono, self.btn,
-                self.status, self.input,
+                self.status, self.input, self.online,
             ] {
                 let _ = DeleteObject(HGDIOBJ(font.0));
             }
@@ -354,6 +366,13 @@ struct Tr {
     // close confirmation
     close_title: &'static str,
     close_text: &'static str,
+    // online (Telegram bot)
+    online_title: &'static str,
+    online_connecting: &'static str,
+    online_linked_prefix: &'static str,
+    online_hint_code: &'static str,
+    online_hint_linked: &'static str,
+    online_hint_connecting: &'static str,
     // PIN dialog
     dlg_caption: &'static str,
     dlg_title: &'static str,
@@ -390,6 +409,12 @@ const TR_AR: Tr = Tr {
     note_dry_run: "وضع التجربة (dry-run) شغال — التحكم وإغلاق البرامج والطاقة مش بيتنفذوا",
     close_title: "إيقاف الوكيل",
     close_text: "هل تقفل النافذة وتوقف الوكيل؟\nهيتوقف التحكم بالموبايل لحد ما تشغله تاني.",
+    online_title: "الوضع أونلاين (بوت تيليجرام)",
+    online_connecting: "جاري الاتصال…",
+    online_linked_prefix: "مربوط:",
+    online_hint_code: "ابعت الكود ده للبوت على تيليجرام لربط الكمبيوتر",
+    online_hint_linked: "الكمبيوتر مربوط — افتح البوت من قسم Online في التطبيق",
+    online_hint_connecting: "بيتصل بسيرفر البوت… محتاج إنترنت؛ وضع الشبكة المحلية شغال زي ما هو",
     dlg_caption: "تغيير كود الربط (PIN)",
     dlg_title: "كود ربط جديد",
     dlg_desc: "اكتب PIN من 4 لـ 12 رقم (أرقام فقط)",
@@ -425,6 +450,12 @@ const TR_EN: Tr = Tr {
     note_dry_run: "Dry-run mode — control, process kill and power actions are not executed",
     close_title: "Stop the agent",
     close_text: "Close the window and stop the agent?\nPhone control will stop until you start it again.",
+    online_title: "Online mode (Telegram bot)",
+    online_connecting: "Connecting…",
+    online_linked_prefix: "Linked:",
+    online_hint_code: "Send this code to the Telegram bot to link this PC",
+    online_hint_linked: "This PC is linked — open the bot from the app's Online section",
+    online_hint_connecting: "Connecting to the bot service… needs internet; LAN mode above still works",
     dlg_caption: "Change pairing PIN",
     dlg_title: "New pairing PIN",
     dlg_desc: "Enter a 4-12 digit PIN (numbers only)",
@@ -638,6 +669,11 @@ struct Layout {
     status_text: RECT,
     status_dot: (i32, i32, i32),
     status_note: RECT,
+    online_card: RECT,
+    online_title: RECT,
+    online_value: RECT,
+    online_hint: RECT,
+    online_dot: (i32, i32, i32),
     radius_lg: i32,
     radius_md: i32,
     radius_sm: i32,
@@ -732,7 +768,14 @@ impl Layout {
         l.status_text = rect(left + p(18), status_top + p(12), right - p(40), status_top + p(38));
         l.status_dot = (right - p(26), status_top + p(25), p(5));
         l.status_note = rect(left + p(18), status_top + p(42), right - p(18), status_top + p(64));
-        l.client_h = l.status_card.bottom + p(24);
+
+        let online_top = l.status_card.bottom + p(14);
+        l.online_card = rect(left, online_top, right, online_top + p(112));
+        l.online_title = rect(left + p(18), online_top + p(12), right - p(40), online_top + p(32));
+        l.online_value = rect(left + p(18), online_top + p(32), right - p(18), online_top + p(80));
+        l.online_hint = rect(left + p(18), online_top + p(82), right - p(18), online_top + p(104));
+        l.online_dot = (right - p(26), online_top + p(22), p(5));
+        l.client_h = l.online_card.bottom + p(24);
 
         if !lang.is_rtl() {
             let w = l.client_w;
@@ -766,6 +809,12 @@ impl Layout {
             l.status_note = mirror_rect(l.status_note, w);
             let (dx, dy, dr) = l.status_dot;
             l.status_dot = (w - dx, dy, dr);
+            l.online_card = mirror_rect(l.online_card, w);
+            l.online_title = mirror_rect(l.online_title, w);
+            l.online_value = mirror_rect(l.online_value, w);
+            l.online_hint = mirror_rect(l.online_hint, w);
+            let (dx, dy, dr) = l.online_dot;
+            l.online_dot = (w - dx, dy, dr);
         }
         l
     }
@@ -805,6 +854,8 @@ pub struct GuiOptions {
     pub dry_run: bool,
     /// Addresses to show in the "phone app" card, top to bottom.
     pub entries: Vec<AddrEntry>,
+    /// Shared online (Telegram bot) status shown in the bottom card.
+    pub online: Arc<OnlineStatus>,
 }
 
 /// Keeps the HTTP server alive until the window is closed.
@@ -831,6 +882,8 @@ struct GuiState {
     fps: f64,
     max_width: i32,
     quality: i32,
+    online: Arc<OnlineStatus>,
+    online_snapshot: OnlineSnapshot,
     /// Transient feedback next to the "stream quality" title: (text, until, colour).
     settings_feedback: Option<(String, Instant, COLORREF)>,
     shutdown: Option<Shutdown>,
@@ -843,6 +896,7 @@ impl GuiState {
         pin: Option<String>,
         dry_run: bool,
         entries: Vec<AddrEntry>,
+        online: Arc<OnlineStatus>,
         shutdown: Shutdown,
         k: f32,
         dpi: u32,
@@ -882,6 +936,8 @@ impl GuiState {
             fps,
             max_width,
             quality,
+            online_snapshot: online.snapshot(),
+            online,
             settings_feedback: None,
             shutdown: Some(shutdown),
         }
@@ -1208,6 +1264,66 @@ impl GuiState {
                 start,
             );
 
+            // ---- online (Telegram bot) card
+            let snap = &self.online_snapshot;
+            fill_round(mem, &l.online_card, l.radius_lg, C_CARD, C_CARD_BORDER);
+            draw_text(
+                mem,
+                tr.online_title,
+                &l.online_title,
+                self.fonts.heading,
+                C_MUTED,
+                start,
+            );
+            let (dot_x, dot_y, dot_r) = l.online_dot;
+            let dot_color = if !snap.connected {
+                C_AMBER
+            } else if snap.linked {
+                C_GREEN
+            } else {
+                C_ACCENT
+            };
+            fill_circle(mem, dot_x, dot_y, dot_r, dot_color);
+            let (value, value_color, hint, hint_color) = if !snap.connected {
+                (
+                    tr.online_connecting.to_string(),
+                    C_AMBER,
+                    tr.online_hint_connecting,
+                    C_FAINT,
+                )
+            } else if snap.linked {
+                let who = snap.username.as_deref().unwrap_or("Telegram");
+                (
+                    format!("{} {who}", tr.online_linked_prefix),
+                    C_GREEN,
+                    tr.online_hint_linked,
+                    C_FAINT,
+                )
+            } else {
+                (
+                    format_online_code(&snap.code),
+                    C_ACCENT,
+                    tr.online_hint_code,
+                    C_FAINT,
+                )
+            };
+            draw_text(
+                mem,
+                &value,
+                &l.online_value,
+                self.fonts.online,
+                value_color,
+                start | DT_END_ELLIPSIS,
+            );
+            draw_text(
+                mem,
+                hint,
+                &l.online_hint,
+                self.fonts.small,
+                hint_color,
+                start | DT_END_ELLIPSIS,
+            );
+
             // ---- flush to screen
             let _ = BitBlt(hdc, 0, 0, rc.right, rc.bottom, Some(mem), 0, 0, SRCCOPY);
             SelectObject(mem, old);
@@ -1224,6 +1340,11 @@ impl GuiState {
         let clients = self.state.clients.load(Ordering::SeqCst);
         if clients != self.clients {
             self.clients = clients;
+            dirty = true;
+        }
+        let snapshot = self.online.snapshot();
+        if snapshot != self.online_snapshot {
+            self.online_snapshot = snapshot;
             dirty = true;
         }
         if let Some((_, until)) = self.copied {
@@ -2096,6 +2217,7 @@ pub fn run_gui(options: GuiOptions, shutdown: Shutdown) -> Result<(), String> {
             options.pin,
             options.dry_run,
             entries,
+            options.online,
             shutdown,
             k,
             dpi,
