@@ -7,7 +7,8 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "node test/relay.integration.mjs"
+    "test": "node test/updates.test.mjs && node test/publish.test.mjs && node test/relay.integration.mjs",
+    "publish:release": "node scripts/publish-release.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.0.0"

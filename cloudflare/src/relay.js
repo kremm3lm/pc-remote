@@ -10,10 +10,12 @@ import {
   t,
   cleanName,
   formatStatus,
+  formatStatusRich,
   formatDisks,
+  formatDisksRich,
   formatProcesses,
-  formatTermHeader,
-  formatTermFooter,
+  formatProcessesRich,
+  buildTermMessages,
   powerWord,
 } from "./i18n.js";
 
@@ -22,6 +24,8 @@ const PAIR_WINDOW_MS = 10 * 60 * 1000;
 const AGENT_REQUEST_TIMEOUT_MS = 25_000;
 const MAX_MESSAGE_CHARS = 3800;
 const MAX_TERM_CHARS = 7500;
+const PROCESS_PAGE_SIZE = 10;
+const TERM_MESSAGE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const POWER_ACTIONS = ["shutdown", "restart", "lock", "cancel"];
 
 const json = (value, init = {}) =>
@@ -58,6 +62,18 @@ function parseCommand(text) {
   return { name: m[1].toLowerCase(), arg: (m[2] || "").trim() };
 }
 
+// Accept the pairing code as displayed in the agent window ("1234 5678"),
+// with dashes, surrounding spaces, invisible bidi marks, or Arabic-Indic digits.
+function normalizePairingCode(input) {
+  const ascii = String(input ?? "")
+    .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (ch) => {
+      const code = ch.charCodeAt(0);
+      return String(code >= 0x06f0 ? code - 0x06f0 : code - 0x0660);
+    })
+    .replace(/[\s\u200e\u200f-]+/g, "");
+  return ascii;
+}
+
 function displayUsername(from) {
   if (from && typeof from.username === "string" && from.username) return `@${from.username}`.slice(0, 64);
   const name = [from?.first_name, from?.last_name].filter(Boolean).join(" ").trim();
@@ -70,6 +86,21 @@ function safeAttachment(ws) {
   } catch {
     return null;
   }
+}
+
+export function pickLatestLiveSocket(sockets) {
+  let best = null;
+  let bestAt = -1;
+  for (const ws of sockets) {
+    const att = safeAttachment(ws);
+    if (!att || att.role !== "agent" || att.replaced) continue;
+    const at = typeof att.connectedAt === "number" ? att.connectedAt : 0;
+    if (!best || at > bestAt) {
+      best = ws;
+      bestAt = at;
+    }
+  }
+  return best;
 }
 
 export class Relay {
@@ -108,6 +139,27 @@ export class Relay {
         reset_at INTEGER NOT NULL
       )
     `);
+    // Last terminal command per user for the "repeat command" button.
+    this.sql.exec(`
+      CREATE TABLE IF NOT EXISTS last_terms (
+        user_id INTEGER PRIMARY KEY,
+        shell TEXT NOT NULL,
+        command TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      )
+    `);
+    // Bot message ids that contain /term or /cmd output, so replying to one
+    // with a new command runs it directly in the same shell.
+    this.sql.exec(`
+      CREATE TABLE IF NOT EXISTS term_messages (
+        chat_id INTEGER NOT NULL,
+        message_id INTEGER NOT NULL,
+        user_id INTEGER NOT NULL,
+        shell TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY (chat_id, message_id)
+      )
+    `);
   }
 
   // ------------------------------------------------------------- DO routing
@@ -144,9 +196,20 @@ export class Relay {
     });
   }
 
+  // Sockets that were not yet superseded by a newer connection from the same
+  // agent. `old.close()` may leave the old socket visible in getWebSockets()
+  // for a while, so ordering by arrival is not enough on its own.
+  liveSocketsForAgent(agentId) {
+    return this.socketsForAgent(agentId).filter((ws) => {
+      const att = safeAttachment(ws);
+      return att && !att.replaced;
+    });
+  }
+
+  // Prefer the newest live socket. Sockets superseded by a newer connection
+  // (`replaced`) are ignored even if the edge still lists them.
   latestSocket(agentId) {
-    const sockets = this.socketsForAgent(agentId);
-    return sockets.length ? sockets[sockets.length - 1] : null;
+    return pickLatestLiveSocket(this.socketsForAgent(agentId));
   }
 
   async onAgentUpgrade(request, url) {
@@ -198,8 +261,22 @@ export class Relay {
     const client = pair[0];
     const server = pair[1];
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ role: "agent", agentId: id });
+    server.serializeAttachment({
+      role: "agent",
+      agentId: id,
+      connId: crypto.randomUUID(),
+      connectedAt: now,
+      replaced: false,
+    });
     for (const old of oldSockets) {
+      const oldAtt = safeAttachment(old);
+      if (oldAtt && oldAtt.role === "agent") {
+        try {
+          old.serializeAttachment({ ...oldAtt, replaced: true });
+        } catch {
+          // Socket may already be gone.
+        }
+      }
       try {
         old.close(4001, "replaced");
       } catch {
@@ -254,8 +331,8 @@ export class Relay {
   rejectPendingForSocket(ws) {
     const att = safeAttachment(ws);
     if (!att || att.role !== "agent") return;
-    // Only reject when no replacement socket for the same agent is live.
-    const remaining = this.socketsForAgent(att.agentId).filter((other) => other !== ws);
+    // Only reject when no live replacement socket for the same agent exists.
+    const remaining = this.liveSocketsForAgent(att.agentId).filter((other) => other !== ws);
     if (remaining.length) return;
     for (const [id, entry] of this.pending) {
       if (entry.agentId === att.agentId) {
@@ -287,14 +364,19 @@ export class Relay {
   }
 
   notifyAgent(agentId, payload) {
-    const ws = this.latestSocket(agentId);
-    if (!ws) return false;
-    try {
-      ws.send(JSON.stringify(payload));
-      return true;
-    } catch {
-      return false;
+    const sockets = this.liveSocketsForAgent(agentId);
+    if (!sockets.length) return false;
+    const text = JSON.stringify(payload);
+    let sent = false;
+    for (const ws of sockets) {
+      try {
+        ws.send(text);
+        sent = true;
+      } catch {
+        // Try remaining sockets.
+      }
     }
+    return sent;
   }
 
   // --------------------------------------------------------- Telegram calls
@@ -344,7 +426,62 @@ export class Relay {
     }
   }
 
+  // Rich messages (Bot API 10.1+) render native bordered/striped tables.
+  // Returns false when the method is unavailable so callers can fall back to
+  // the plain-text summary via sendText.
+  async sendRich(chatId, html, replyMarkup, isRtl = false) {
+    if (!html) return false;
+    const rich = { html };
+    if (isRtl) rich.is_rtl = true;
+    const payload = { chat_id: chatId, rich_message: rich };
+    if (replyMarkup) payload.reply_markup = replyMarkup;
+    const sent = await this.tg("sendRichMessage", payload);
+    return Boolean(sent && sent.ok);
+  }
+
+  // HTML message (e.g. terminal output in a <pre> code block). Returns the
+  // Telegram `result` object (with `message_id`) or null on failure.
+  async sendHtml(chatId, html, replyMarkup) {
+    const payload = {
+      chat_id: chatId,
+      text: html,
+      parse_mode: "HTML",
+      disable_web_page_preview: true,
+    };
+    if (replyMarkup) payload.reply_markup = replyMarkup;
+    const sent = await this.tg("sendMessage", payload);
+    return sent && sent.ok ? sent.result || {} : null;
+  }
+
   // -------------------------------------------------------------- keyboards
+
+  repeatKeyboard(tag, lang) {
+    return {
+      inline_keyboard: [[{ text: t(lang, "btn_repeat"), callback_data: `t:run:${tag}` }]],
+    };
+  }
+
+  processesKeyboard(tag, lang, data) {
+    const info = data && typeof data === "object" ? data : {};
+    const sort = ["cpu", "memory", "name"].includes(info.sort) ? info.sort : "cpu";
+    const limit = Number.isFinite(info.limit) && info.limit > 0
+      ? Math.floor(info.limit)
+      : PROCESS_PAGE_SIZE;
+    const total = Number.isFinite(info.total) && info.total >= 0
+      ? Math.floor(info.total)
+      : (Array.isArray(info.processes) ? info.processes.length : 0);
+    const offset = Number.isFinite(info.offset) && info.offset > 0 ? Math.floor(info.offset) : 0;
+    const nav = [];
+    if (offset > 0) {
+      nav.push({ text: t(lang, "btn_prev"), callback_data: `m:procs:${sort}:${Math.max(0, offset - limit)}:${tag}` });
+    }
+    if (offset + limit < total) {
+      nav.push({ text: t(lang, "btn_next"), callback_data: `m:procs:${sort}:${offset + limit}:${tag}` });
+    }
+    const rows = this.menuKeyboard(tag, lang).inline_keyboard.slice();
+    if (nav.length) rows.unshift(nav);
+    return { inline_keyboard: rows };
+  }
 
   menuKeyboard(tag, lang) {
     return {
@@ -454,14 +591,26 @@ export class Relay {
       return;
     }
     if (!binding) {
-      if (/^\d{8}$/.test(text.trim())) {
-        await this.handleStart({ userId, chatId, lang, username, arg: text.trim() });
+      const code = normalizePairingCode(text);
+      if (/^\d{8}$/.test(code)) {
+        await this.handleStart({ userId, chatId, lang, username, arg: code });
       } else {
         await this.sendText(chatId, t(lang, "welcome_unlinked"));
       }
       return;
     }
     const tag = binding.agent_id.slice(0, 8);
+    // A plain-text reply to one of the bot's terminal output messages runs the
+    // reply as a new command in the same shell (PowerShell or CMD).
+    if (!cmd && msg.reply_to_message) {
+      const repliedId = Number(msg.reply_to_message.message_id);
+      const shell = this.termShellForReply(chatId, repliedId, userId);
+      const command = text.trim();
+      if (shell && command) {
+        await this.doTerm(binding, chatId, lang, shell, command);
+        return;
+      }
+    }
     if (!cmd) {
       await this.sendText(chatId, t(lang, "unknown_text"), this.menuKeyboard(tag, lang));
       return;
@@ -478,7 +627,7 @@ export class Relay {
           : /^name$/i.test(cmd.arg)
             ? "name"
             : "cpu";
-        await this.doProcesses(binding, chatId, lang, sort);
+        await this.doProcesses(binding, chatId, lang, sort, 0);
         break;
       }
       case "disks":
@@ -559,7 +708,7 @@ export class Relay {
 
   async handleStart({ userId, chatId, lang, username, arg }) {
     const bound = this.getBinding(userId);
-    const code = String(arg || "").trim();
+    const code = normalizePairingCode(arg);
     if (!code) {
       if (bound) {
         const agent = this.getAgent(bound.agent_id);
@@ -684,14 +833,33 @@ export class Relay {
         case "status":
           await this.doStatus(binding, chatId, lang);
           break;
-        case "procs":
-          await this.doProcesses(binding, chatId, lang, "cpu");
+        case "procs": {
+          if (parts.length === 3) {
+            await this.doProcesses(binding, chatId, lang, "cpu", 0);
+          } else if (parts.length === 5) {
+            const sort = ["cpu", "memory", "name"].includes(parts[2]) ? parts[2] : "cpu";
+            const offset = /^\d{1,6}$/.test(parts[3]) ? Number(parts[3]) : NaN;
+            if (!Number.isInteger(offset)) {
+              await this.sendText(chatId, t(lang, "expired"));
+            } else {
+              await this.doProcesses(binding, chatId, lang, sort, offset);
+            }
+          } else {
+            await this.sendText(chatId, t(lang, "expired"));
+          }
           break;
+        }
         case "disks":
           await this.doDisks(binding, chatId, lang);
           break;
         case "shot":
-          await this.doShot(binding, chatId, lang);
+          if (parts.length === 4) {
+            const index = /^\d{1,2}$/.test(parts[2]) ? Number(parts[2]) : NaN;
+            if (Number.isInteger(index)) await this.doShot(binding, chatId, lang, index);
+            else await this.sendText(chatId, t(lang, "expired"));
+          } else {
+            await this.doShot(binding, chatId, lang);
+          }
           break;
         case "power":
           await this.sendText(chatId, t(lang, "power_menu"), this.powerMenuKeyboard(tag, lang));
@@ -752,6 +920,20 @@ export class Relay {
       }
       return;
     }
+    if (kind === "t") {
+      if (parts[1] === "run" && parts.length === 3) {
+        const last = this.rows("SELECT shell, command FROM last_terms WHERE user_id = ?", userId)[0];
+        if (!last) {
+          await this.sendText(chatId, t(lang, "no_repeat"), this.menuKeyboard(tag, lang));
+        } else {
+          const shell = last.shell === "cmd" ? "cmd" : "powershell";
+          await this.doTerm(binding, chatId, lang, shell, last.command);
+        }
+      } else {
+        await this.sendText(chatId, t(lang, "expired"));
+      }
+      return;
+    }
     await this.sendText(chatId, t(lang, "expired"));
   }
 
@@ -787,28 +969,108 @@ export class Relay {
     }
   }
 
-  async requestAndReply(binding, chatId, lang, action, args, format) {
+  async requestAndReply(binding, chatId, lang, action, args, format, richFormat) {
     const res = await this.requestAgent(binding.agent_id, action, args);
+    const menu = this.menuKeyboard(binding.agent_id.slice(0, 8), lang);
     if (!res.ok) {
-      await this.sendText(chatId, this.formatError(lang, res), this.menuKeyboard(binding.agent_id.slice(0, 8), lang));
+      await this.sendText(chatId, this.formatError(lang, res), menu);
       return false;
     }
-    await this.sendText(chatId, format(res.data || {}), this.menuKeyboard(binding.agent_id.slice(0, 8), lang));
+    const data = res.data || {};
+    if (richFormat) {
+      const sent = await this.sendRich(chatId, richFormat(data), menu, lang === "ar");
+      if (sent) return true;
+    }
+    await this.sendText(chatId, format(data), menu);
     return true;
   }
 
   doStatus(binding, chatId, lang) {
-    return this.requestAndReply(binding, chatId, lang, "status", {}, (data) => formatStatus(lang, data));
-  }
-
-  doProcesses(binding, chatId, lang, sort) {
-    return this.requestAndReply(binding, chatId, lang, "processes", { sort, limit: 10 }, (data) =>
-      formatProcesses(lang, data),
+    return this.requestAndReply(
+      binding,
+      chatId,
+      lang,
+      "status",
+      {},
+      (data) => formatStatus(lang, data),
+      (data) => formatStatusRich(lang, data),
     );
   }
 
+  async doProcesses(binding, chatId, lang, sort = "cpu", offset = 0) {
+    const tag = binding.agent_id.slice(0, 8);
+    const res = await this.requestAgent(binding.agent_id, "processes", {
+      sort,
+      limit: PROCESS_PAGE_SIZE,
+      offset,
+    });
+    if (!res.ok) {
+      await this.sendText(chatId, this.formatError(lang, res), this.menuKeyboard(tag, lang));
+      return;
+    }
+    const data = res.data || {};
+    const keyboard = this.processesKeyboard(tag, lang, data);
+    const sent = await this.sendRich(chatId, formatProcessesRich(lang, data), keyboard, lang === "ar");
+    if (!sent) await this.sendText(chatId, formatProcesses(lang, data), keyboard);
+  }
+
+  saveLastTerm(userId, shell, command) {
+    this.sql.exec(
+      `INSERT INTO last_terms (user_id, shell, command, updated_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT(user_id) DO UPDATE SET
+         shell = excluded.shell,
+         command = excluded.command,
+         updated_at = excluded.updated_at`,
+      userId,
+      shell,
+      command,
+      Date.now(),
+    );
+  }
+
+  rememberTermMessages(chatId, userId, shell, messageIds) {
+    const now = Date.now();
+    this.sql.exec("DELETE FROM term_messages WHERE created_at < ?", now - TERM_MESSAGE_TTL_MS);
+    for (const messageId of messageIds) {
+      if (!Number.isInteger(messageId) || messageId <= 0) continue;
+      this.sql.exec(
+        `INSERT INTO term_messages (chat_id, message_id, user_id, shell, created_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT(chat_id, message_id) DO UPDATE SET
+           user_id = excluded.user_id,
+           shell = excluded.shell,
+           created_at = excluded.created_at`,
+        chatId,
+        messageId,
+        userId,
+        shell,
+        now,
+      );
+    }
+  }
+
+  termShellForReply(chatId, messageId, userId) {
+    if (!Number.isInteger(messageId) || messageId <= 0) return null;
+    const row = this.rows(
+      "SELECT shell FROM term_messages WHERE chat_id = ? AND message_id = ? AND user_id = ?",
+      chatId,
+      messageId,
+      userId,
+    )[0];
+    if (!row) return null;
+    return row.shell === "cmd" || row.shell === "powershell" ? row.shell : null;
+  }
+
   doDisks(binding, chatId, lang) {
-    return this.requestAndReply(binding, chatId, lang, "disks", {}, (data) => formatDisks(lang, data));
+    return this.requestAndReply(
+      binding,
+      chatId,
+      lang,
+      "disks",
+      {},
+      (data) => formatDisks(lang, data),
+      (data) => formatDisksRich(lang, data),
+    );
   }
 
   async doPower(binding, chatId, lang, action) {
@@ -847,12 +1109,13 @@ export class Relay {
 
   async doTerm(binding, chatId, lang, shell, command) {
     const tag = binding.agent_id.slice(0, 8);
+    const userId = Number(binding.user_id);
     const res = await this.requestAgent(binding.agent_id, "term", { shell, command }, 22_000);
     if (!res.ok) {
       await this.sendText(chatId, this.formatError(lang, res), this.menuKeyboard(tag, lang));
       return;
     }
-    const data = res.data || {};
+    const data = { ...(res.data || {}) };
     let output = String(data.output ?? "");
     let cut = false;
     const outputChars = Array.from(output);
@@ -860,11 +1123,22 @@ export class Relay {
       output = outputChars.slice(outputChars.length - MAX_TERM_CHARS).join("");
       cut = true;
     }
-    const footerBits = [];
-    const footer = formatTermFooter(lang, { ...data, truncated: data.truncated || cut });
-    if (footer) footerBits.push(footer);
-    const text = `${formatTermHeader(shell, command)}\n${output || t(lang, "term_empty")}${footerBits.length ? `\n\n${footerBits.join("\n")}` : ""}`;
-    await this.sendText(chatId, text, this.menuKeyboard(tag, lang));
+    const messages = buildTermMessages(lang, shell, command, {
+      ...data,
+      output,
+      truncated: Boolean(data.truncated) || cut,
+    });
+    this.saveLastTerm(userId, shell, command);
+    const repeat = this.repeatKeyboard(tag, lang);
+    for (let i = 0; i < messages.length; i++) {
+      const isLast = i === messages.length - 1;
+      const sent = await this.sendHtml(chatId, messages[i], isLast ? repeat : undefined);
+      // Remember every chunk immediately so a fast reply to an earlier chunk
+      // works even if a later chunk is still being delivered.
+      if (sent && Number.isInteger(sent.message_id)) {
+        this.rememberTermMessages(chatId, userId, shell, [sent.message_id]);
+      }
+    }
   }
 
   async doStop(binding, chatId, lang, arg) {
@@ -879,24 +1153,44 @@ export class Relay {
     await this.sendText(chatId, t(lang, stopped ? "stop_done" : "stop_idle"), this.menuKeyboard(tag, lang));
   }
 
-  async doShot(binding, chatId, lang) {
+  async doShot(binding, chatId, lang, monitorIndex) {
     const tag = binding.agent_id.slice(0, 8);
-    const res = await this.requestAgent(binding.agent_id, "screenshot", {});
+    const args = typeof monitorIndex === "number" ? { monitor: monitorIndex } : {};
+    const res = await this.requestAgent(binding.agent_id, "screenshot", args);
     if (!res.ok) {
       await this.sendText(chatId, this.formatError(lang, res), this.menuKeyboard(tag, lang));
       return;
     }
     const data = res.data || {};
+    const monitors = Array.isArray(data.monitors) ? data.monitors : [];
+    if (!data.image && monitors.length > 1) {
+      const rows = monitors.slice(0, 12).map((monitor, index) => {
+        const width = Number.isFinite(monitor?.width) ? Math.round(monitor.width) : 0;
+        const height = Number.isFinite(monitor?.height) ? Math.round(monitor.height) : 0;
+        const label = t(lang, "shot_monitor", { n: index + 1, width, height })
+          + (monitor?.primary ? t(lang, "shot_primary") : "");
+        return [{ text: label, callback_data: `m:shot:${index}:${tag}` }];
+      });
+      await this.sendText(chatId, t(lang, "shot_choose"), { inline_keyboard: rows });
+      return;
+    }
     if (typeof data.image !== "string" || !data.image) {
       await this.sendText(chatId, t(lang, "shot_failed"), this.menuKeyboard(tag, lang));
       return;
     }
     try {
       const bytes = base64ToBytes(data.image);
+      const width = data.width ?? "?";
+      const height = data.height ?? "?";
+      const caption = Number.isInteger(data.monitor_index)
+        && Number.isInteger(data.monitor_count)
+        && data.monitor_count > 1
+        ? t(lang, "shot_caption_monitor", { n: data.monitor_index + 1, count: data.monitor_count, width, height })
+        : t(lang, "shot_caption", { width, height });
       const form = new FormData();
       form.append("chat_id", String(chatId));
       form.append("photo", new Blob([bytes], { type: "image/jpeg" }), "screen.jpg");
-      form.append("caption", t(lang, "shot_caption", { width: data.width ?? "?", height: data.height ?? "?" }));
+      form.append("caption", caption);
       form.append("reply_markup", JSON.stringify(this.menuKeyboard(tag, lang)));
       const sent = await this.tg("sendPhoto", form);
       if (!sent?.ok) await this.sendText(chatId, t(lang, "shot_failed"));

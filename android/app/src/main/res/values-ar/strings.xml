@@ -55,7 +55,7 @@
     <string name="online_bot_username">pcremote_online_bot</string>
     <string name="login_footer_security">PIN مشفر بـ SHA-256 • قفل 30 ثانية بعد 5 محاولات خاطئة</string>
     <string name="login_footer_meta">Rust Agent • أندرويد 8+ • حوالي 460 كيلوبايت</string>
-    <string name="login_version_badge">v1.2.1</string>
+    <string name="login_version_badge">v1.3.0</string>
 
     <string name="settings_title">الإعدادات</string>
     <string name="settings_connected">متصل بـ: %1$s
@@ -68,6 +68,13 @@
     <string name="settings_address_label">العنوان الحالي</string>
     <string name="settings_version_label">إصدار التطبيق</string>
     <string name="settings_version_format">الإصدار %1$s</string>
+    <string name="settings_update_label">تحديث التطبيق</string>
+    <string name="update_status_idle">اضغط لفحص وجود إصدار جديد</string>
+    <string name="update_status_checking">جاري فحص التحديثات…</string>
+    <string name="update_status_up_to_date">أنت على أحدث إصدار (v%1$s)</string>
+    <string name="update_status_downloading">جاري تنزيل الإصدار %1$s… %2$d%%</string>
+    <string name="update_status_ready">جاهز للتثبيت — اضغط لتثبيت الإصدار %1$s</string>
+    <string name="update_status_failed">فشل التحديث: %1$s</string>
 
     <string name="language_title">لغة التطبيق</string>
 

@@ -1,7 +1,8 @@
-//! Primary-screen capture on Windows.
+//! Screen capture on Windows.
 //!
-//! GDI `BitBlt` grabs the primary display as BGRA, the frame is converted to
-//! RGB, downscaled to the configured maximum width and encoded as JPEG.
+//! GDI `BitBlt` grabs a monitor (the primary display by default), the frame is
+//! converted to RGB, downscaled to the configured maximum width and encoded as
+//! JPEG. Every attached monitor can be enumerated and captured individually.
 //! Everything runs on one dedicated capture thread, so the async runtime is
 //! never blocked by the capture itself.
 
@@ -13,13 +14,30 @@ use std::sync::Arc;
 use std::thread;
 
 use tokio::sync::oneshot;
+use windows::core::BOOL;
+use windows::Win32::Foundation::{LPARAM, RECT};
 use windows::Win32::Graphics::Gdi::{
-    BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits,
-    ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HDC, SRCCOPY,
+    BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject,
+    EnumDisplayMonitors, GetDC, GetDIBits, GetMonitorInfoW, ReleaseDC, SelectObject, BITMAPINFO,
+    BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW, SRCCOPY,
 };
-use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSCREEN, SM_CYSCREEN};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetSystemMetrics, MONITORINFOF_PRIMARY, SM_CXSCREEN, SM_CYSCREEN,
+};
+
+/// One attached display as reported by `EnumDisplayMonitors`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MonitorInfo {
+    pub device: String,
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub primary: bool,
+}
 
 struct CaptureRequest {
+    monitor: Option<usize>,
     reply: oneshot::Sender<Option<Vec<u8>>>,
 }
 
@@ -55,7 +73,7 @@ impl ScreenCapturer {
                         worker_width.load(Ordering::Relaxed),
                         worker_quality.load(Ordering::Relaxed),
                     );
-                    let frame = capture_jpeg(max_width, quality);
+                    let frame = capture_jpeg_for(max_width, quality, request.monitor);
                     let _ = request.reply.send(frame);
                 }
             });
@@ -81,14 +99,76 @@ impl ScreenCapturer {
         )
     }
 
-    /// Request one JPEG frame. Resolves to `None` when capture fails.
+    /// Request one JPEG frame of the primary display. Resolves to `None` when
+    /// capture fails.
     pub async fn grab(&self) -> Option<Vec<u8>> {
+        self.grab_monitor(None).await
+    }
+
+    /// Request one JPEG frame of a specific monitor index from
+    /// [`list_monitors`], or the primary display when `monitor` is `None`.
+    pub async fn grab_monitor(&self, monitor: Option<usize>) -> Option<Vec<u8>> {
         let (reply_tx, reply_rx) = oneshot::channel();
-        if self.tx.send(CaptureRequest { reply: reply_tx }).is_err() {
+        if self
+            .tx
+            .send(CaptureRequest {
+                monitor,
+                reply: reply_tx,
+            })
+            .is_err()
+        {
             return None;
         }
         reply_rx.await.ok().flatten()
     }
+}
+
+unsafe extern "system" fn collect_monitor(
+    monitor: HMONITOR,
+    _hdc: HDC,
+    _clip: *mut RECT,
+    data: LPARAM,
+) -> BOOL {
+    if monitor.0.is_null() || data.0 == 0 {
+        return BOOL(1);
+    }
+    let monitors = &mut *(data.0 as *mut Vec<MonitorInfo>);
+    let mut info: MONITORINFOEXW = std::mem::zeroed();
+    info.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
+    if GetMonitorInfoW(monitor, &mut info.monitorInfo as *mut MONITORINFO).as_bool() {
+        let rc = info.monitorInfo.rcMonitor;
+        let end = info
+            .szDevice
+            .iter()
+            .position(|&c| c == 0)
+            .unwrap_or(info.szDevice.len());
+        monitors.push(MonitorInfo {
+            device: String::from_utf16_lossy(&info.szDevice[..end]),
+            x: rc.left,
+            y: rc.top,
+            width: rc.right - rc.left,
+            height: rc.bottom - rc.top,
+            primary: (info.monitorInfo.dwFlags & MONITORINFOF_PRIMARY) != 0,
+        });
+    }
+    BOOL(1)
+}
+
+/// All attached monitors ordered with the primary display first, then from
+/// left to right / top to bottom. Empty if Windows reports no monitors.
+pub fn list_monitors() -> Vec<MonitorInfo> {
+    let mut monitors: Vec<MonitorInfo> = Vec::new();
+    unsafe {
+        let _ = EnumDisplayMonitors(
+            None,
+            None,
+            Some(collect_monitor),
+            LPARAM(&mut monitors as *mut Vec<MonitorInfo> as isize),
+        );
+    }
+    monitors.retain(|m| m.width > 0 && m.height > 0);
+    monitors.sort_by_key(|m| (!m.primary, m.x, m.y));
+    monitors
 }
 
 pub fn screen_size() -> Option<(i32, i32)> {
@@ -103,8 +183,13 @@ pub fn screen_size() -> Option<(i32, i32)> {
     }
 }
 
-/// Grab the primary display as tightly packed BGRA bytes (top-down rows).
-fn grab_screen_bgra(width: i32, height: i32) -> Option<Vec<u8>> {
+/// Grab a rectangular region of the virtual desktop as tightly packed BGRA
+/// bytes (top-down rows). Coordinates are virtual-screen pixels, so each
+/// monitor can be captured from its own `rcMonitor` origin.
+fn grab_region_bgra(x: i32, y: i32, width: i32, height: i32) -> Option<Vec<u8>> {
+    if width <= 0 || height <= 0 {
+        return None;
+    }
     unsafe {
         let screen_dc: HDC = GetDC(None);
         if screen_dc.0.is_null() {
@@ -121,7 +206,8 @@ fn grab_screen_bgra(width: i32, height: i32) -> Option<Vec<u8>> {
                 return None;
             }
             let old = SelectObject(mem_dc, bitmap.into());
-            let blt_ok = BitBlt(mem_dc, 0, 0, width, height, Some(screen_dc), 0, 0, SRCCOPY).is_ok();
+            let blt_ok =
+                BitBlt(mem_dc, 0, 0, width, height, Some(screen_dc), x, y, SRCCOPY).is_ok();
             // GetDIBits requires the bitmap not to be selected into a DC.
             let _ = SelectObject(mem_dc, old);
 
@@ -166,11 +252,14 @@ fn grab_screen_bgra(width: i32, height: i32) -> Option<Vec<u8>> {
     }
 }
 
-/// Captures one screen frame and returns it as an RGB JPEG.
-fn capture_jpeg(max_width: u32, quality: u8) -> Option<Vec<u8>> {
-    let (width, height) = screen_size()?;
-    let bgra = grab_screen_bgra(width, height)?;
-
+/// Convert BGRA pixels to RGB, downscale to `max_width` and encode as JPEG.
+fn encode_jpeg(
+    width: i32,
+    height: i32,
+    bgra: Vec<u8>,
+    max_width: u32,
+    quality: u8,
+) -> Option<Vec<u8>> {
     let pixel_count = width as usize * height as usize;
     let mut rgb = Vec::with_capacity(pixel_count * 3);
     for pixel in bgra.chunks_exact(4) {
@@ -195,6 +284,32 @@ fn capture_jpeg(max_width: u32, quality: u8) -> Option<Vec<u8>> {
     Some(output)
 }
 
+/// Captures one monitor frame (primary when `monitor` is `None`) as a JPEG.
+fn capture_jpeg_for(max_width: u32, quality: u8, monitor: Option<usize>) -> Option<Vec<u8>> {
+    let monitors = list_monitors();
+    if let Some(index) = monitor {
+        // An explicit monitor must exist; never fall back to the primary.
+        let target = monitors.get(index)?;
+        let bgra = grab_region_bgra(target.x, target.y, target.width, target.height)?;
+        return encode_jpeg(target.width, target.height, bgra, max_width, quality);
+    }
+    if let Some(primary) = monitors
+        .iter()
+        .find(|m| m.primary)
+        .or_else(|| monitors.first())
+    {
+        if let Some(bgra) =
+            grab_region_bgra(primary.x, primary.y, primary.width, primary.height)
+        {
+            return encode_jpeg(primary.width, primary.height, bgra, max_width, quality);
+        }
+    }
+    // Legacy fallback when monitor enumeration is unavailable.
+    let (width, height) = screen_size()?;
+    let bgra = grab_region_bgra(0, 0, width, height)?;
+    encode_jpeg(width, height, bgra, max_width, quality)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -215,6 +330,17 @@ mod tests {
         // Every call goes through the capture thread again (reusable).
         let second = runtime.block_on(capturer.grab()).expect("second frame");
         assert_eq!(&second[..2], &[0xFF, 0xD8]);
+    }
+
+    #[test]
+    fn monitors_are_enumerated_with_a_primary() {
+        let monitors = list_monitors();
+        assert!(!monitors.is_empty(), "expected at least one monitor");
+        assert!(monitors.iter().filter(|m| m.primary).count() <= 1);
+        assert!(monitors.iter().all(|m| m.width > 0 && m.height > 0));
+        if let Some(primary) = monitors.iter().find(|m| m.primary) {
+            assert!(std::ptr::eq(primary, &monitors[0]), "primary should sort first");
+        }
     }
 
     #[test]

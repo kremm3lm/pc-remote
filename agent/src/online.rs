@@ -21,10 +21,11 @@ use tokio::sync::mpsc;
 use tokio::time::interval;
 use tokio_tungstenite::tungstenite::Message;
 
+use crate::config::AgentConfig;
 use crate::server::AppState;
 use crate::system_ops::{
-    get_disks, get_system_info, hostname, kill_process, list_processes, power_action,
-    OperationError, POWER_ACTIONS,
+    get_disks, get_system_info, hostname, kill_process, list_processes, list_processes_page,
+    power_action, OperationError, POWER_ACTIONS,
 };
 use crate::terminal::{ShellKind, TerminalError, MAX_COMMAND_CHARS};
 
@@ -211,27 +212,72 @@ fn build_agent_url(base: &str, id: &str, secret: &str, code: &str, name: &str) -
     ))
 }
 
-async fn relay_url(state: &AppState, override_url: Option<&str>) -> String {
-    if let Some(raw) = override_url {
+/// Relay base chosen for this run: CLI override, environment, saved config,
+/// then the built-in public relay.
+pub fn resolve_relay_url(
+    config: &AgentConfig,
+    override_url: Option<&str>,
+    env_url: Option<&str>,
+) -> String {
+    for candidate in [override_url, env_url] {
+        if let Some(raw) = candidate {
+            if normalize_ws_base(raw).is_some() {
+                return raw.to_string();
+            }
+        }
+    }
+    if let Some(raw) = config.relay_url.as_deref() {
         if normalize_ws_base(raw).is_some() {
             return raw.to_string();
         }
     }
-    if let Ok(from_env) = std::env::var("PC_REMOTE_RELAY_URL") {
-        if normalize_ws_base(&from_env).is_some() {
-            return from_env;
-        }
-    }
-    let configured = {
-        let config = state.config.read().await;
-        config.relay_url.clone()
-    };
-    if let Some(raw) = configured {
-        if normalize_ws_base(&raw).is_some() {
-            return raw;
-        }
-    }
     DEFAULT_RELAY_URL.to_string()
+}
+
+fn effective_relay_url(config: &AgentConfig, override_url: Option<&str>) -> String {
+    let from_env = std::env::var("PC_REMOTE_RELAY_URL").ok();
+    resolve_relay_url(config, override_url, from_env.as_deref())
+}
+
+async fn relay_url(state: &AppState, override_url: Option<&str>) -> String {
+    let config = state.config.read().await;
+    effective_relay_url(&config, override_url)
+}
+
+/// Turns the relay's WebSocket base (wss://host) into the matching HTTPS
+/// base (https://host) used by the update server.
+pub fn http_base_from_relay(relay: &str) -> Option<String> {
+    let trimmed = relay.trim().trim_end_matches('/');
+    let (scheme, rest) = if let Some(rest) = trimmed.strip_prefix("wss://") {
+        ("https", rest)
+    } else if let Some(rest) = trimmed.strip_prefix("https://") {
+        ("https", rest)
+    } else if let Some(rest) = trimmed.strip_prefix("ws://") {
+        ("http", rest)
+    } else if let Some(rest) = trimmed.strip_prefix("http://") {
+        ("http", rest)
+    } else {
+        return None;
+    };
+    if rest.is_empty() || rest.starts_with('/') {
+        return None;
+    }
+    Some(format!("{scheme}://{rest}"))
+}
+
+/// Base URL for the in-app updater. It shares the relay's host (`/updates`),
+/// and `PC_REMOTE_UPDATE_URL` can point tests or self-hosted setups elsewhere.
+pub fn update_base_url(config: &AgentConfig, override_url: Option<&str>) -> String {
+    if let Ok(custom) = std::env::var("PC_REMOTE_UPDATE_URL") {
+        let trimmed = custom.trim().trim_end_matches('/');
+        if trimmed.starts_with("https://") || trimmed.starts_with("http://") {
+            return trimmed.to_string();
+        }
+    }
+    let relay = effective_relay_url(config, override_url);
+    http_base_from_relay(&relay)
+        .map(|base| format!("{base}/updates"))
+        .unwrap_or_else(|| "https://pc-remote-relay.pc-remote-relay.workers.dev/updates".to_string())
 }
 
 fn agent_display_name() -> String {
@@ -453,7 +499,28 @@ fn op_error(exc: OperationError) -> Reply {
 
 async fn handle_request(state: &std::sync::Arc<AppState>, action: &str, args: &Value) -> Reply {
     match action {
-        "status" => match tokio::task::spawn_blocking(get_system_info).await {
+        "status" => match tokio::task::spawn_blocking(|| {
+            let mut info = get_system_info();
+            if let Ok(top) = list_processes("cpu", "", 1) {
+                if let Some(process) = top["processes"].get(0) {
+                    info["top_cpu"] = process.clone();
+                }
+            }
+            if let Ok(top) = list_processes("memory", "", 1) {
+                if let Some(process) = top["processes"].get(0) {
+                    info["top_memory"] = process.clone();
+                }
+            }
+            info["disks"] = json!(get_disks());
+            info["network"] = crate::netinfo::network_info();
+            info["updated_at"] = json!(std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs_f64())
+                .unwrap_or(0.0));
+            info
+        })
+        .await
+        {
             Ok(info) => Ok(info),
             Err(_) => fail("error", "Could not read system information"),
         },
@@ -472,7 +539,16 @@ async fn handle_request(state: &std::sync::Arc<AppState>, action: &str, args: &V
                 .and_then(Value::as_u64)
                 .unwrap_or(10)
                 .clamp(1, MAX_ONLINE_PROCESSES) as usize;
-            match tokio::task::spawn_blocking(move || list_processes(&sort, "", limit)).await {
+            let offset = args
+                .get("offset")
+                .and_then(Value::as_u64)
+                .unwrap_or(0)
+                .min(1_000_000) as usize;
+            match tokio::task::spawn_blocking(move || {
+                list_processes_page(&sort, "", limit, offset)
+            })
+            .await
+            {
                 Ok(Ok(list)) => Ok(list),
                 Ok(Err(exc)) => op_error(exc),
                 Err(_) => fail("error", "Could not list processes"),
@@ -567,27 +643,64 @@ async fn handle_request(state: &std::sync::Arc<AppState>, action: &str, args: &V
             };
             Ok(json!({ "stopped": stopped }))
         }
-        "screenshot" => match state.capturer.grab().await {
-            Some(bytes) => {
-                let (max_width, _) = state.capturer.settings();
-                let (width, height) = crate::screen::screen_size()
-                    .map(|(sw, sh)| {
-                        if sw > max_width {
-                            let scaled = ((sh as f64 * max_width as f64 / sw as f64).round() as i32).max(1);
-                            (max_width, scaled)
-                        } else {
-                            (sw, sh)
-                        }
+        "screenshot" => {
+            let monitor = args.get("monitor").and_then(Value::as_u64).map(|v| v as usize);
+            let monitors = crate::screen::list_monitors();
+            if monitor.is_none() && monitors.len() > 1 {
+                let list: Vec<Value> = monitors
+                    .iter()
+                    .enumerate()
+                    .map(|(index, m)| {
+                        json!({
+                            "index": index,
+                            "width": m.width,
+                            "height": m.height,
+                            "primary": m.primary,
+                        })
                     })
-                    .unwrap_or((max_width, 0));
-                Ok(json!({
-                    "image": STANDARD.encode(bytes),
-                    "width": width,
-                    "height": height,
-                }))
+                    .collect();
+                return Ok(json!({ "choose_monitor": true, "monitors": list }));
             }
-            None => fail("error", "Could not take a screenshot"),
-        },
+            if let Some(index) = monitor {
+                if index >= monitors.len() {
+                    // Stale choice (monitor was unplugged); relay reports failure.
+                    return Ok(json!({}));
+                }
+            }
+            match state.capturer.grab_monitor(monitor).await {
+                Some(bytes) => {
+                    let (max_width, _) = state.capturer.settings();
+                    let native = match monitor {
+                        Some(index) => monitors.get(index).map(|m| (m.width, m.height)),
+                        None => monitors
+                            .iter()
+                            .find(|m| m.primary)
+                            .or_else(|| monitors.first())
+                            .map(|m| (m.width, m.height))
+                            .or_else(crate::screen::screen_size),
+                    }
+                    .unwrap_or((max_width, 0));
+                    let (sw, sh) = native;
+                    let (width, height) = if sw > max_width {
+                        let scaled = ((sh as f64 * max_width as f64 / sw as f64).round() as i32).max(1);
+                        (max_width, scaled)
+                    } else {
+                        (sw, sh)
+                    };
+                    let mut out = json!({
+                        "image": STANDARD.encode(bytes),
+                        "width": width,
+                        "height": height,
+                    });
+                    if monitor.is_some() || monitors.len() > 1 {
+                        out["monitor_index"] = json!(monitor.unwrap_or(0));
+                        out["monitor_count"] = json!(monitors.len());
+                    }
+                    Ok(out)
+                }
+                None => fail("error", "Could not take a screenshot"),
+            }
+        }
         other => fail("error", format!("Unknown action: {other}")),
     }
 }
@@ -711,6 +824,48 @@ mod tests {
             "access"
         );
         assert_eq!(op_error(OperationError::new(500, "boom")).unwrap_err().0, "error");
+    }
+
+    #[test]
+    fn relay_choice_prefers_override_then_env_then_config_then_default() {
+        let mut config = AgentConfig::default();
+        config.relay_url = Some("wss://configured.example".to_string());
+        assert_eq!(
+            resolve_relay_url(&config, Some("https://override.example/"), Some("wss://env.example")),
+            "https://override.example/"
+        );
+        assert_eq!(
+            resolve_relay_url(&config, Some("bad url"), Some("wss://env.example")),
+            "wss://env.example"
+        );
+        assert_eq!(
+            resolve_relay_url(&config, None, Some("nope")),
+            "wss://configured.example"
+        );
+        let blank = AgentConfig::default();
+        assert_eq!(resolve_relay_url(&blank, None, None), DEFAULT_RELAY_URL);
+    }
+
+    #[test]
+    fn update_base_follows_the_relay_host() {
+        assert_eq!(
+            http_base_from_relay("wss://relay.example.workers.dev").as_deref(),
+            Some("https://relay.example.workers.dev")
+        );
+        assert_eq!(
+            http_base_from_relay("https://relay.example/").as_deref(),
+            Some("https://relay.example")
+        );
+        assert_eq!(
+            http_base_from_relay("ws://127.0.0.1:8787").as_deref(),
+            Some("http://127.0.0.1:8787")
+        );
+        assert_eq!(http_base_from_relay("wss://"), None);
+        assert_eq!(http_base_from_relay("ftp://relay.example"), None);
+        assert_eq!(
+            http_base_from_relay(DEFAULT_RELAY_URL).map(|base| format!("{base}/updates")),
+            Some("https://pc-remote-relay.pc-remote-relay.workers.dev/updates".to_string())
+        );
     }
 
     #[test]

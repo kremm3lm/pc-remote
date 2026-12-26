@@ -54,6 +54,7 @@ use crate::config::{new_pin, validate_pin};
 use crate::input::write_clipboard_text;
 use crate::online::{OnlineSnapshot, OnlineStatus};
 use crate::server::{AppState, APP_VERSION};
+use crate::updater::{UpdateState, Updater};
 
 const MAIN_CLASS: PCWSTR = w!("PcRemoteAgentGui");
 const DIALOG_CLASS: PCWSTR = w!("PcRemoteAgentPinDialog");
@@ -379,6 +380,12 @@ struct Tr {
     online_hint_code: &'static str,
     online_hint_linked: &'static str,
     online_hint_connecting: &'static str,
+    // in-app update card
+    update_title: &'static str,
+    update_idle: &'static str,
+    update_btn: &'static str,
+    update_busy: &'static str,
+    update_checking: &'static str,
     // PIN dialog
     dlg_caption: &'static str,
     dlg_title: &'static str,
@@ -421,6 +428,11 @@ const TR_AR: Tr = Tr {
     online_hint_code: "ابعت الكود ده للبوت على تيليجرام لربط الكمبيوتر",
     online_hint_linked: "الكمبيوتر مربوط — افتح البوت من قسم Online في التطبيق",
     online_hint_connecting: "بيتصل بسيرفر البوت… محتاج إنترنت؛ وضع الشبكة المحلية شغال زي ما هو",
+    update_title: "تحديث البرنامج",
+    update_idle: "حدّث من غير ما تنزّل البرنامج من الأول — الإعدادات والـ PIN بيفضلوا زي ما هم",
+    update_btn: "تحديث",
+    update_busy: "جاري التحديث…",
+    update_checking: "جاري فحص وجود تحديث…",
     dlg_caption: "تغيير كود الربط (PIN)",
     dlg_title: "كود ربط جديد",
     dlg_desc: "اكتب PIN من 4 لـ 12 رقم (أرقام فقط)",
@@ -462,6 +474,11 @@ const TR_EN: Tr = Tr {
     online_hint_code: "Send this code to the Telegram bot to link this PC",
     online_hint_linked: "This PC is linked — open the bot from the app's Online section",
     online_hint_connecting: "Connecting to the bot service… needs internet; LAN mode above still works",
+    update_title: "Software update",
+    update_idle: "Update in place — your PIN and settings are kept",
+    update_btn: "Update",
+    update_busy: "Updating…",
+    update_checking: "Checking for updates…",
     dlg_caption: "Change pairing PIN",
     dlg_title: "New pairing PIN",
     dlg_desc: "Enter a 4-12 digit PIN (numbers only)",
@@ -482,6 +499,50 @@ fn status_text(lang: Lang, clients: usize) -> String {
             Lang::Ar => format!("{n} أجهزة متصلة الآن — البث شغال"),
             Lang::En => format!("{n} devices connected — streaming"),
         },
+    }
+}
+
+/// Localized status line and colour for the in-app update card.
+fn update_text(lang: Lang, state: &UpdateState) -> (String, COLORREF) {
+    let tr = lang.tr();
+    match state {
+        UpdateState::Idle => (tr.update_idle.to_string(), C_MUTED),
+        UpdateState::Checking => (tr.update_checking.to_string(), C_ACCENT),
+        UpdateState::UpToDate { version } => (
+            match lang {
+                Lang::Ar => format!("أنت على أحدث إصدار (v{version})"),
+                Lang::En => format!("You are on the latest version (v{version})"),
+            },
+            C_GREEN,
+        ),
+        UpdateState::Downloading { version, percent } => (
+            match lang {
+                Lang::Ar => format!("جاري تنزيل الإصدار {version}… {percent}%"),
+                Lang::En => format!("Downloading v{version}… {percent}%"),
+            },
+            C_ACCENT,
+        ),
+        UpdateState::Installing { version } => (
+            match lang {
+                Lang::Ar => format!("جاري تثبيت الإصدار {version}…"),
+                Lang::En => format!("Installing v{version}…"),
+            },
+            C_ACCENT,
+        ),
+        UpdateState::Restarting { version } => (
+            match lang {
+                Lang::Ar => format!("تم التحديث إلى {version} — جاري إعادة التشغيل…"),
+                Lang::En => format!("Updated to v{version} — restarting…"),
+            },
+            C_GREEN,
+        ),
+        UpdateState::Failed { message } => (
+            match lang {
+                Lang::Ar => format!("فشل التحديث: {message}"),
+                Lang::En => format!("Update failed: {message}"),
+            },
+            C_RED,
+        ),
     }
 }
 
@@ -572,6 +633,8 @@ enum HitAction {
     Step(StreamSetting, StepDir),
     /// Switches the window between Arabic and English.
     Language,
+    /// Checks for, downloads and installs a newer agent build.
+    Update,
 }
 
 /// Mirrors a rectangle horizontally inside a client area `w` pixels wide,
@@ -680,6 +743,10 @@ struct Layout {
     online_value: RECT,
     online_hint: RECT,
     online_dot: (i32, i32, i32),
+    update_card: RECT,
+    update_title: RECT,
+    update_value: RECT,
+    update_btn: RECT,
     radius_lg: i32,
     radius_md: i32,
     radius_sm: i32,
@@ -739,6 +806,10 @@ impl Layout {
         shift(&mut self.online_hint);
         self.online_dot.0 += dx;
         self.online_dot.1 += dy;
+        shift(&mut self.update_card);
+        shift(&mut self.update_title);
+        shift(&mut self.update_value);
+        shift(&mut self.update_btn);
     }
 }
 
@@ -853,7 +924,18 @@ impl Layout {
         l.online_value = rect(left + p(18), online_top + p(32), right - p(18), online_top + p(80));
         l.online_hint = rect(left + p(18), online_top + p(82), right - p(18), online_top + p(104));
         l.online_dot = (right - p(26), online_top + p(22), p(5));
-        l.client_h = l.online_card.bottom + p(24);
+
+        let update_top = l.online_card.bottom + p(14);
+        l.update_card = rect(left, update_top, right, update_top + p(92));
+        l.update_title = rect(left + p(18), update_top + p(10), right - p(18), update_top + p(30));
+        l.update_btn = rect(left + p(18), update_top + p(42), left + p(18) + p(110), update_top + p(76));
+        l.update_value = rect(
+            l.update_btn.right + p(12),
+            update_top + p(40),
+            right - p(18),
+            update_top + p(78),
+        );
+        l.client_h = l.update_card.bottom + p(24);
 
         if !lang.is_rtl() {
             let w = l.client_w;
@@ -893,6 +975,10 @@ impl Layout {
             l.online_hint = mirror_rect(l.online_hint, w);
             let (dx, dy, dr) = l.online_dot;
             l.online_dot = (w - dx, dy, dr);
+            l.update_card = mirror_rect(l.update_card, w);
+            l.update_title = mirror_rect(l.update_title, w);
+            l.update_value = mirror_rect(l.update_value, w);
+            l.update_btn = mirror_rect(l.update_btn, w);
         }
         l.translate(offset_x, -scroll_y);
         l
@@ -905,6 +991,7 @@ fn build_hits(layout: &Layout, entries: &[AddrEntry]) -> Vec<Hit> {
         Hit { rect: layout.btn_copy_pin, action: HitAction::CopyPin },
         Hit { rect: layout.btn_change_pin, action: HitAction::ChangePin },
         Hit { rect: layout.lang_btn, action: HitAction::Language },
+        Hit { rect: layout.update_btn, action: HitAction::Update },
     ];
     for (i, row) in layout.rows.iter().enumerate() {
         if let Some(copy) = row.copy {
@@ -935,6 +1022,18 @@ pub struct GuiOptions {
     pub entries: Vec<AddrEntry>,
     /// Shared online (Telegram bot) status shown in the bottom card.
     pub online: Arc<OnlineStatus>,
+    /// In-app updater shared with `main` so it can launch the new build after
+    /// the window and HTTP server have stopped.
+    pub updater: Arc<Updater>,
+}
+
+/// How the window's message loop ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GuiExit {
+    /// The user closed the window normally.
+    Closed,
+    /// A new executable was installed; `main` restarts the agent.
+    RestartForUpdate,
 }
 
 /// Keeps the HTTP server alive until the window is closed.
@@ -967,6 +1066,8 @@ struct GuiState {
     quality: i32,
     online: Arc<OnlineStatus>,
     online_snapshot: OnlineSnapshot,
+    updater: Arc<Updater>,
+    update_state: UpdateState,
     /// Transient feedback next to the "stream quality" title: (text, until, colour).
     settings_feedback: Option<(String, Instant, COLORREF)>,
     shutdown: Option<Shutdown>,
@@ -980,6 +1081,7 @@ impl GuiState {
         dry_run: bool,
         entries: Vec<AddrEntry>,
         online: Arc<OnlineStatus>,
+        updater: Arc<Updater>,
         shutdown: Shutdown,
         k: f32,
         dpi: u32,
@@ -990,6 +1092,7 @@ impl GuiState {
         let fonts = unsafe { Fonts::new(dpi) };
         let hits = build_hits(&layout, &entries);
         let (max_width, quality) = state.capturer.settings();
+        let update_state = updater.state();
         let fps = {
             let config = state.config.blocking_read();
             if config.fps.is_finite() {
@@ -1025,6 +1128,8 @@ impl GuiState {
             quality,
             online_snapshot: online.snapshot(),
             online,
+            updater,
+            update_state,
             settings_feedback: None,
             shutdown: Some(shutdown),
         }
@@ -1486,6 +1591,38 @@ impl GuiState {
                 start | DT_END_ELLIPSIS,
             );
 
+            // ---- in-app update card
+            fill_round(mem, &l.update_card, l.radius_lg, C_CARD, C_CARD_BORDER);
+            draw_text(
+                mem,
+                tr.update_title,
+                &l.update_title,
+                self.fonts.heading,
+                C_MUTED,
+                start,
+            );
+            let (update_line, update_color) = update_text(lang, &self.update_state);
+            draw_text(
+                mem,
+                &update_line,
+                &l.update_value,
+                self.fonts.small,
+                update_color,
+                start | DT_END_ELLIPSIS,
+            );
+            let update_busy = self.update_state.is_busy();
+            let update_hover = !update_busy && self.hover == Some(HitAction::Update);
+            let (fill, border, txt) = if update_busy {
+                (C_BTN, C_BTN_BORDER, C_MUTED)
+            } else if update_hover {
+                (C_ACCENT_HOVER, C_ACCENT_HOVER, C_ACCENT_TEXT)
+            } else {
+                (C_ACCENT, C_ACCENT, C_ACCENT_TEXT)
+            };
+            fill_round(mem, &l.update_btn, l.radius_sm, fill, border);
+            let update_label = if update_busy { tr.update_busy } else { tr.update_btn };
+            draw_text(mem, update_label, &l.update_btn, self.fonts.btn, txt, center);
+
             // ---- flush to screen
             let _ = BitBlt(hdc, 0, 0, rc.right, rc.bottom, Some(mem), 0, 0, SRCCOPY);
             SelectObject(mem, old);
@@ -1508,6 +1645,23 @@ impl GuiState {
         if snapshot != self.online_snapshot {
             self.online_snapshot = snapshot;
             dirty = true;
+        }
+        let update_state = self.updater.state();
+        if update_state != self.update_state {
+            self.update_state = update_state;
+            dirty = true;
+        }
+        if self.updater.restart_requested() {
+            // The new executable is already in place. Stop the HTTP server and
+            // close the window right away; `run_gui` reports RestartForUpdate
+            // so `main` can launch the new build once the port is free.
+            if let Some(tx) = self.shutdown.take() {
+                let _ = tx.send(());
+            }
+            unsafe {
+                let _ = DestroyWindow(self.hwnd);
+            }
+            return;
         }
         if let Some((_, until)) = self.copied {
             if Instant::now() >= until {
@@ -1581,6 +1735,13 @@ impl GuiState {
             }
             HitAction::Step(setting, dir) => self.step_setting(setting, dir),
             HitAction::Language => self.toggle_language(),
+            HitAction::Update => {
+                if !self.updater.state().is_busy() {
+                    self.updater.request_update();
+                    self.update_state = self.updater.state();
+                    self.invalidate();
+                }
+            }
         }
     }
 
@@ -2397,7 +2558,7 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
 
 /// Creates the main window and runs the Win32 message loop on the calling
 /// thread. Returns when the window has been closed and destroyed.
-pub fn run_gui(options: GuiOptions, shutdown: Shutdown) -> Result<(), String> {
+pub fn run_gui(options: GuiOptions, shutdown: Shutdown) -> Result<GuiExit, String> {
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let dpi = match GetDpiForSystem() {
@@ -2442,6 +2603,7 @@ pub fn run_gui(options: GuiOptions, shutdown: Shutdown) -> Result<(), String> {
             Lang::from_setting(saved.as_deref(), Lang::system())
         };
         let entries = options.entries;
+        let updater_exit = Arc::clone(&options.updater);
         let layout = Layout::compute(k, &entries, lang);
         let style = main_window_style();
 
@@ -2482,6 +2644,7 @@ pub fn run_gui(options: GuiOptions, shutdown: Shutdown) -> Result<(), String> {
             options.dry_run,
             entries,
             options.online,
+            options.updater,
             shutdown,
             k,
             dpi,
@@ -2527,8 +2690,13 @@ pub fn run_gui(options: GuiOptions, shutdown: Shutdown) -> Result<(), String> {
             DispatchMessageW(&msg);
         }
 
+        let exit = if updater_exit.restart_requested() {
+            GuiExit::RestartForUpdate
+        } else {
+            GuiExit::Closed
+        };
         let _ = DeleteObject(HGDIOBJ(bg_brush.0));
-        Ok(())
+        Ok(exit)
     }
 }
 
@@ -2615,7 +2783,8 @@ mod tests {
             ar.max_width, ar.fps, ar.status_none, ar.status_one, ar.note_normal,
             ar.note_dry_run, ar.close_title, ar.close_text, ar.dlg_caption, ar.dlg_title,
             ar.dlg_desc, ar.dlg_random, ar.dlg_save, ar.dlg_cancel, ar.dlg_new_code,
-            ar.dlg_invalid,
+            ar.dlg_invalid, ar.update_title, ar.update_idle, ar.update_btn, ar.update_busy,
+            ar.update_checking,
         ];
         for field in ar_fields {
             assert!(has_arabic(field), "Arabic table field is not Arabic: {field:?}");
@@ -2627,7 +2796,8 @@ mod tests {
             en.max_width, en.fps, en.status_none, en.status_one, en.note_normal,
             en.note_dry_run, en.close_title, en.close_text, en.dlg_caption, en.dlg_title,
             en.dlg_desc, en.dlg_random, en.dlg_save, en.dlg_cancel, en.dlg_new_code,
-            en.dlg_invalid,
+            en.dlg_invalid, en.update_title, en.update_idle, en.update_btn, en.update_busy,
+            en.update_checking,
         ];
         for field in en_fields {
             assert!(!has_arabic(field), "English table field contains Arabic: {field:?}");
@@ -2646,7 +2816,45 @@ mod tests {
             let listen = listener_error(lang, "boom");
             assert!(listen.contains("boom"));
             assert_eq!(has_arabic(&listen), lang == Lang::Ar);
+
+            // Update card wording exists in both languages and keeps the
+            // version/percent/error details from the shared update state.
+            let idle = update_text(lang, &UpdateState::Idle);
+            assert_eq!(idle.0, lang.tr().update_idle);
+            assert_eq!(has_arabic(&idle.0), lang == Lang::Ar);
+            let checking = update_text(lang, &UpdateState::Checking);
+            assert_eq!(checking.0, lang.tr().update_checking);
+            let current = update_text(lang, &UpdateState::UpToDate { version: "1.3.0".into() });
+            assert!(current.0.contains("1.3.0"));
+            assert_eq!(current.1, C_GREEN);
+            let downloading = update_text(
+                lang,
+                &UpdateState::Downloading { version: "1.4.0".into(), percent: 42 },
+            );
+            assert!(downloading.0.contains("1.4.0") && downloading.0.contains("42%"));
+            assert_eq!(downloading.1, C_ACCENT);
+            let installing = update_text(lang, &UpdateState::Installing { version: "1.4.0".into() });
+            assert!(installing.0.contains("1.4.0"));
+            let restarting = update_text(lang, &UpdateState::Restarting { version: "1.4.0".into() });
+            assert!(restarting.0.contains("1.4.0"));
+            let failed = update_text(lang, &UpdateState::Failed { message: "checksum mismatch".into() });
+            assert!(failed.0.contains("checksum mismatch"));
+            assert_eq!(failed.1, C_RED);
+            for text in [&idle.0, &checking.0, &current.0, &downloading.0, &installing.0, &restarting.0, &failed.0] {
+                assert_eq!(has_arabic(text), lang == Lang::Ar, "unexpected language: {text}");
+            }
         }
+    }
+
+    #[test]
+    fn update_button_is_disabled_only_while_an_update_is_running() {
+        assert!(!UpdateState::Idle.is_busy());
+        assert!(UpdateState::Checking.is_busy());
+        assert!(UpdateState::Downloading { version: "1.4.0".into(), percent: 0 }.is_busy());
+        assert!(UpdateState::Installing { version: "1.4.0".into() }.is_busy());
+        assert!(UpdateState::Restarting { version: "1.4.0".into() }.is_busy());
+        assert!(!UpdateState::UpToDate { version: "1.3.0".into() }.is_busy());
+        assert!(!UpdateState::Failed { message: "x".into() }.is_busy());
     }
 
     #[test]
@@ -2679,6 +2887,14 @@ mod tests {
             (ar.settings_note, en.settings_note),
             (ar.status_text, en.status_text),
             (ar.status_note, en.status_note),
+            (ar.online_card, en.online_card),
+            (ar.online_title, en.online_title),
+            (ar.online_value, en.online_value),
+            (ar.online_hint, en.online_hint),
+            (ar.update_card, en.update_card),
+            (ar.update_title, en.update_title),
+            (ar.update_value, en.update_value),
+            (ar.update_btn, en.update_btn),
             (ar.rows[0].row, en.rows[0].row),
             (ar.rows[0].copy.unwrap(), en.rows[0].copy.unwrap()),
         ] {
@@ -2700,6 +2916,11 @@ mod tests {
         // Settings keep the same column order (quality, max width, fps), just mirrored.
         assert!(ar.settings[0].minus.left > ar.settings[2].minus.left);
         assert!(en.settings[0].minus.left < en.settings[2].minus.left);
+        // The update button sits on the reading-end side: left in Arabic, right in English.
+        assert!(ar.update_btn.right <= w / 2);
+        assert!(en.update_btn.left >= w / 2);
+        assert!(ar.update_value.left > ar.update_btn.right);
+        assert!(en.update_value.right < en.update_btn.left);
 
         for lang in [Lang::Ar, Lang::En] {
             let layout = Layout::compute(1.0, &entries, lang);
@@ -2707,8 +2928,11 @@ mod tests {
             assert!(hits
                 .iter()
                 .any(|h| h.action == HitAction::Language && h.rect == layout.lang_btn));
+            assert!(hits
+                .iter()
+                .any(|h| h.action == HitAction::Update && h.rect == layout.update_btn));
             assert_eq!(hits.iter().filter(|h| matches!(h.action, HitAction::CopyUrl(_))).count(), 1);
-            assert_eq!(hits.len(), 10);
+            assert_eq!(hits.len(), 11);
             for hit in &hits {
                 assert!(
                     hit.rect.left >= 0
@@ -2764,6 +2988,10 @@ mod tests {
         assert_eq!(scrolled.online_hint.bottom, top.online_hint.bottom - 120);
         assert_eq!(scrolled.online_dot.1, top.online_dot.1 - 120);
         assert_eq!(scrolled.status_dot.1, top.status_dot.1 - 120);
+        assert_eq!(scrolled.update_card.top, top.update_card.top - 120);
+        assert_eq!(scrolled.update_btn.top, top.update_btn.top - 120);
+        assert_eq!(top.update_card.top, top.online_card.bottom + 14);
+        assert_eq!(top.client_h, top.update_card.bottom + 24);
         assert_eq!(scrolled.rows[0].row.top, top.rows[0].row.top - 120);
         assert!(top.client_h > 300, "content should need scrolling in a 300px tall window");
 

@@ -55,7 +55,7 @@
     <string name="online_bot_username">pcremote_online_bot</string>
     <string name="login_footer_security">PIN hashed with SHA-256 • locked for 30 seconds after 5 wrong attempts</string>
     <string name="login_footer_meta">Rust Agent • Android 8+ • ~460 KB APK</string>
-    <string name="login_version_badge">v1.2.1</string>
+    <string name="login_version_badge">v1.3.0</string>
 
     <string name="settings_title">Settings</string>
     <string name="settings_connected">Connected to: %1$s
@@ -68,6 +68,13 @@ If you change the connection you will need to enter the PIN again.</string>
     <string name="settings_address_label">Current address</string>
     <string name="settings_version_label">App version</string>
     <string name="settings_version_format">v%1$s</string>
+    <string name="settings_update_label">App update</string>
+    <string name="update_status_idle">Tap to check for a new version</string>
+    <string name="update_status_checking">Checking for updates…</string>
+    <string name="update_status_up_to_date">You are on the latest version (v%1$s)</string>
+    <string name="update_status_downloading">Downloading v%1$s… %2$d%%</string>
+    <string name="update_status_ready">Ready to install — tap to install v%1$s</string>
+    <string name="update_status_failed">Update failed: %1$s</string>
 
     <string name="language_title">App language</string>
 

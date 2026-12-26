@@ -1030,6 +1030,18 @@ fn normalize_sort(sort: &str) -> Result<String, OperationError> {
 /// CPU values are normalised to the whole machine (0-100%), matching the
 /// total CPU usage on the dashboard.
 pub fn list_processes(sort: &str, query: &str, limit: usize) -> Result<Value, OperationError> {
+    list_processes_page(sort, query, limit, 0)
+}
+
+/// Paged variant of [`list_processes`]: skips the first `offset` matching
+/// processes after sorting and returns up to `limit` rows plus the total and
+/// effective offset so callers can build pagination controls.
+pub fn list_processes_page(
+    sort: &str,
+    query: &str,
+    limit: usize,
+    offset: usize,
+) -> Result<Value, OperationError> {
     let sort_key = normalize_sort(sort)?;
     let limit = limit.clamp(1, MAX_PROCESS_LIMIT);
     let needle: String = query.trim().to_lowercase().chars().take(64).collect();
@@ -1123,8 +1135,10 @@ pub fn list_processes(sort: &str, query: &str, limit: usize) -> Result<Value, Op
     }
 
     let total = rows.len();
+    let offset = offset.min(total);
     let selected: Vec<Value> = order
         .into_iter()
+        .skip(offset)
         .take(limit)
         .map(|index| rows[index].take())
         .collect();
@@ -1132,6 +1146,7 @@ pub fn list_processes(sort: &str, query: &str, limit: usize) -> Result<Value, Op
     Ok(json!({
         "processes": selected,
         "total": total,
+        "offset": offset,
         "limit": limit,
         "sort": sort_key,
         "timestamp": unix_now(),
@@ -1527,6 +1542,26 @@ mod tests {
             .all(|row| row["name"].as_str().unwrap().to_lowercase().contains("system")));
 
         assert_eq!(list_processes("bogus", "", 10).unwrap_err().status, 400);
+
+        let page1 = list_processes_page("name", "", 2, 0).unwrap();
+        let page2 = list_processes_page("name", "", 2, 2).unwrap();
+        assert_eq!(page1["offset"], 0);
+        assert_eq!(page1["limit"], 2);
+        assert_eq!(page2["offset"], 2);
+        assert!(page1["total"].as_u64().unwrap() >= 2);
+        assert!(page2["total"].as_u64().unwrap() >= 2);
+        let rows1 = page1["processes"].as_array().unwrap();
+        let rows2 = page2["processes"].as_array().unwrap();
+        assert!(rows1.len() <= 2 && rows2.len() <= 2);
+        let pids1: Vec<u64> = rows1.iter().map(|r| r["pid"].as_u64().unwrap()).collect();
+        let pids2: Vec<u64> = rows2.iter().map(|r| r["pid"].as_u64().unwrap()).collect();
+        assert!(pids1.iter().all(|pid| !pids2.contains(pid)), "pages overlap");
+        let beyond = list_processes_page("cpu", "", 5, 1_000_000).unwrap();
+        assert_eq!(
+            beyond["offset"].as_u64().unwrap(),
+            beyond["total"].as_u64().unwrap()
+        );
+        assert!(beyond["processes"].as_array().unwrap().is_empty());
     }
 
     #[test]

@@ -96,6 +96,10 @@ class MainActivity : Activity() {
     private var pinVisible = false
     private var confirmAction: (() -> Unit)? = null
 
+    // In-app updater (settings sheet -> relay Worker -> system installer)
+    private val appUpdater by lazy { AppUpdater(this) }
+    private var updatePermissionPending = false
+
     private val handler = Handler(Looper.getMainLooper())
 
     private val hideToastRunnable = Runnable {
@@ -135,6 +139,8 @@ class MainActivity : Activity() {
     private lateinit var sheetVersion: TextView
     private lateinit var sheetLanguageRow: View
     private lateinit var sheetLanguageValue: TextView
+    private lateinit var sheetUpdateRow: View
+    private lateinit var sheetUpdateValue: TextView
     private lateinit var sheetChangeConnection: TextView
     private lateinit var sheetClose: TextView
 
@@ -265,6 +271,8 @@ class MainActivity : Activity() {
         setupEdgeToEdge()
         setupListeners()
         setupBackHandling()
+        appUpdater.onStateChanged = { state -> renderUpdateState(state) }
+        renderUpdateState(appUpdater.state)
 
         val token = prefs.getString(KEY_TOKEN, null)
         val baseUrl = prefs.getString(KEY_URL, null)
@@ -282,6 +290,17 @@ class MainActivity : Activity() {
         super.onStart()
         appVisible = true
         if (loggedIn) startPolling()
+        // Returning from the "install unknown apps" settings page: if the
+        // permission was granted, continue straight into the installer.
+        if (updatePermissionPending) {
+            updatePermissionPending = false
+            if (appUpdater.canInstallNow() && appUpdater.state is AppUpdater.State.Ready) {
+                if (appUpdater.installReady(this) == AppUpdater.InstallResult.NEEDS_PERMISSION) {
+                    updatePermissionPending = true
+                }
+            }
+            renderUpdateState(appUpdater.state)
+        }
     }
 
     override fun onStop() {
@@ -331,6 +350,7 @@ class MainActivity : Activity() {
         remoteSession?.close()
         remoteSession = null
         handler.removeCallbacksAndMessages(null)
+        appUpdater.cancel()
         super.onDestroy()
     }
 
@@ -367,6 +387,8 @@ class MainActivity : Activity() {
         sheetVersion = findViewById(R.id.sheetVersion)
         sheetLanguageRow = findViewById(R.id.sheetLanguageRow)
         sheetLanguageValue = findViewById(R.id.sheetLanguageValue)
+        sheetUpdateRow = findViewById(R.id.sheetUpdateRow)
+        sheetUpdateValue = findViewById(R.id.sheetUpdateValue)
         sheetChangeConnection = findViewById(R.id.sheetChangeConnection)
         sheetClose = findViewById(R.id.sheetClose)
 
@@ -548,6 +570,7 @@ class MainActivity : Activity() {
         settingsScrim.setOnClickListener { hideSettings() }
         sheetClose.setOnClickListener { hideSettings() }
         sheetLanguageRow.setOnClickListener { showLanguageDialog() }
+        sheetUpdateRow.setOnClickListener { onUpdateRowClick() }
         sheetChangeConnection.setOnClickListener {
             hideSettings()
             logoutToLogin(null)
@@ -907,9 +930,10 @@ class MainActivity : Activity() {
             packageManager.getPackageInfo(packageName, 0).versionName
         } catch (e: Exception) {
             null
-        } ?: "1.2.1"
+        } ?: "1.3.0"
         sheetVersion.text = getString(R.string.settings_version_format, version)
         sheetLanguageValue.text = currentLangLabel()
+        renderUpdateState(appUpdater.state)
         settingsOverlay.visibility = View.VISIBLE
         settingsSheet.animate().cancel()
         settingsSheet.translationY = resources.displayMetrics.heightPixels.toFloat()
@@ -921,6 +945,49 @@ class MainActivity : Activity() {
                 .setDuration(190L)
                 .start()
         }
+    }
+
+    /**
+     * Tapping the update row: starts check + download when idle, or opens the
+     * system installer when a verified APK is already waiting.
+     */
+    private fun onUpdateRowClick() {
+        when (appUpdater.state) {
+            is AppUpdater.State.Ready -> {
+                val result = appUpdater.installReady(this)
+                if (result == AppUpdater.InstallResult.NEEDS_PERMISSION) {
+                    updatePermissionPending = true
+                }
+            }
+            is AppUpdater.State.Checking, is AppUpdater.State.Downloading -> Unit
+            else -> appUpdater.start()
+        }
+        renderUpdateState(appUpdater.state)
+    }
+
+    private fun renderUpdateState(state: AppUpdater.State) {
+        if (!::sheetUpdateValue.isInitialized) return
+        val text = when (state) {
+            is AppUpdater.State.Idle -> getString(R.string.update_status_idle)
+            is AppUpdater.State.Checking -> getString(R.string.update_status_checking)
+            is AppUpdater.State.UpToDate -> getString(R.string.update_status_up_to_date, state.version)
+            is AppUpdater.State.Downloading -> getString(
+                R.string.update_status_downloading,
+                state.release.version,
+                state.percent
+            )
+            is AppUpdater.State.Ready -> getString(R.string.update_status_ready, state.release.version)
+            is AppUpdater.State.Failed -> getString(R.string.update_status_failed, state.message)
+        }
+        sheetUpdateValue.text = text
+        val color = when (state) {
+            is AppUpdater.State.UpToDate, is AppUpdater.State.Ready -> R.color.emerald_bright
+            is AppUpdater.State.Failed -> R.color.danger
+            is AppUpdater.State.Checking, is AppUpdater.State.Downloading -> R.color.cyan
+            is AppUpdater.State.Idle -> R.color.primary
+        }
+        sheetUpdateValue.setTextColor(getColor(color))
+        sheetUpdateRow.isEnabled = state !is AppUpdater.State.Checking && state !is AppUpdater.State.Downloading
     }
 
     private fun hideSettings() {

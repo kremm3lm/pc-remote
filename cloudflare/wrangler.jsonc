@@ -20,5 +20,11 @@
       "tag": "v1",
       "new_sqlite_classes": ["Relay"]
     }
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "UPDATES",
+      "id": "050df0329435403ea5bcaac47a083c8a"
+    }
   ]
 }

@@ -11,6 +11,7 @@
 mod config;
 mod gui;
 mod input;
+mod netinfo;
 mod online;
 mod screen;
 mod security;
@@ -18,6 +19,7 @@ mod server;
 mod system_ops;
 mod temps;
 mod terminal;
+mod updater;
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -79,6 +81,14 @@ struct Cli {
     /// Online relay base URL override (default: the public PC Remote relay)
     #[arg(long)]
     relay: Option<String>,
+
+    /// Install the latest agent update in place and exit (no console needed)
+    #[arg(long)]
+    update: bool,
+
+    /// Check whether a newer agent build is available and print the result
+    #[arg(long = "check-update")]
+    check_update: bool,
 }
 
 /// Configuration after merging saved settings with command-line overrides.
@@ -244,7 +254,20 @@ fn main() -> ExitCode {
     });
     let has_gui_flag = raw.iter().skip(1).any(|arg| arg.to_str() == Some("--gui"));
     let has_cli_flag = raw.iter().skip(1).any(|arg| arg.to_str() == Some("--cli"));
-    let gui_mode = !is_help_or_version && !has_cli_flag && (raw.len() <= 1 || has_gui_flag);
+    let has_update_flag = raw
+        .iter()
+        .skip(1)
+        .any(|arg| matches!(arg.to_str(), Some("--update" | "--check-update")));
+    let gui_mode = !is_help_or_version
+        && !has_cli_flag
+        && !has_update_flag
+        && (raw.len() <= 1 || has_gui_flag);
+
+    // A previous self-update renamed the old exe to `*.old`; clean leftovers
+    // now that this process no longer holds it open.
+    if let Some(exe) = updater::current_exe_path() {
+        updater::cleanup_old_executable(&exe);
+    }
 
     if gui_mode {
         return run_gui_mode();
@@ -268,6 +291,10 @@ fn main() -> ExitCode {
 
 async fn run_cli() -> ExitCode {
     let cli = Cli::parse();
+
+    if cli.update || cli.check_update {
+        return run_update_command(&cli);
+    }
 
     let prepared = match prepare(&cli) {
         Ok(prepared) => prepared,
@@ -313,6 +340,76 @@ async fn run_cli() -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// `--check-update` / `--update`: check the configured relay's update server
+/// without starting the agent server. `--update` swaps the exe in place, then
+/// starts the new build (which opens its window as usual).
+fn run_update_command(cli: &Cli) -> ExitCode {
+    let store = ConfigStore::new(cli.config.clone());
+    let config = match store.load() {
+        Ok(config) => config,
+        Err(err) => {
+            eprintln!("Configuration error: {err}");
+            return ExitCode::from(2);
+        }
+    };
+    let base = online::update_base_url(&config, cli.relay.as_deref());
+    if cli.check_update {
+        return match updater::fetch_manifest(&base) {
+            Ok(release) => match updater::is_newer_version(&release.version, APP_VERSION) {
+                Ok(true) => {
+                    println!(
+                        "Update available: v{} (installed: v{})",
+                        release.version, APP_VERSION
+                    );
+                    let notes = release.notes.trim();
+                    if !notes.is_empty() {
+                        println!("{notes}");
+                    }
+                    ExitCode::SUCCESS
+                }
+                Ok(false) => {
+                    println!("Already up to date: v{APP_VERSION}");
+                    ExitCode::SUCCESS
+                }
+                Err(err) => {
+                    eprintln!("Update check failed: {err}");
+                    ExitCode::from(1)
+                }
+            },
+            Err(err) => {
+                eprintln!("Update check failed: {err}");
+                ExitCode::from(1)
+            }
+        };
+    }
+    let Some(target) = updater::current_exe_path() else {
+        eprintln!("Could not locate the running agent executable");
+        return ExitCode::from(1);
+    };
+    let mut on_state = |state: updater::UpdateState| {
+        if let Some(line) = state.cli_line() {
+            println!("{line}");
+        }
+    };
+    match updater::perform_update(&base, &target, APP_VERSION, &mut on_state) {
+        Ok(outcome) if outcome.updated => match updater::spawn_restarted_agent(&target) {
+            Ok(()) => {
+                println!("Started PC Remote Agent v{}.", outcome.version);
+                ExitCode::SUCCESS
+            }
+            Err(err) => {
+                eprintln!("{err}");
+                ExitCode::from(1)
+            }
+        },
+        Ok(_) => ExitCode::SUCCESS,
+        Err(err) => {
+            eprintln!("Update failed: {err}");
+            ExitCode::from(1)
+        }
+    }
+}
+
 fn run_gui_mode() -> ExitCode {
     let cli = match Cli::try_parse() {
         Ok(cli) => cli,
@@ -346,6 +443,12 @@ fn run_gui_mode() -> ExitCode {
     }
 
     let entries = build_entries(&config);
+    let update_base = online::update_base_url(&config, prepared.relay.as_deref());
+    let Some(exe_path) = updater::current_exe_path() else {
+        gui::show_error("Could not locate the running agent executable");
+        return ExitCode::from(1);
+    };
+    let updater = updater::Updater::new(update_base, exe_path.clone(), APP_VERSION.to_string());
     let state = Arc::new(AppState::new(
         prepared.store,
         config,
@@ -407,23 +510,44 @@ fn run_gui_mode() -> ExitCode {
         dry_run: prepared.dry_run,
         entries,
         online: online_status,
+        updater,
     };
     let gui_result = gui::run_gui(options, shutdown_tx);
     let server_result = server
         .join()
         .unwrap_or_else(|_| Err("The agent thread stopped unexpectedly".to_string()));
 
-    if let Err(err) = gui_result {
-        gui::show_error(&err);
-        return ExitCode::from(1);
-    }
-    match server_result {
-        Ok(()) => ExitCode::SUCCESS,
+    let exit = match gui_result {
+        Ok(gui::GuiExit::RestartForUpdate) => {
+            // The old HTTP server has stopped, so the port is free for the
+            // freshly installed build. The new process also removes the
+            // leftover `*.old` executable during its startup cleanup.
+            if let Err(err) = &server_result {
+                gui::show_error(err);
+                ExitCode::from(1)
+            } else {
+                match updater::spawn_restarted_agent(&exe_path) {
+                    Ok(()) => ExitCode::SUCCESS,
+                    Err(err) => {
+                        gui::show_error(&err);
+                        ExitCode::from(1)
+                    }
+                }
+            }
+        }
+        Ok(gui::GuiExit::Closed) => match server_result {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(err) => {
+                gui::show_error(&err);
+                ExitCode::from(1)
+            }
+        },
         Err(err) => {
             gui::show_error(&err);
             ExitCode::from(1)
         }
-    }
+    };
+    exit
 }
 
 #[cfg(test)]
