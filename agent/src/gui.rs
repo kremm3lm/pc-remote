@@ -55,6 +55,7 @@ use crate::input::write_clipboard_text;
 use crate::online::{OnlineSnapshot, OnlineStatus};
 use crate::screen::clamp_max_width;
 use crate::server::{AppState, APP_VERSION};
+use crate::startup;
 use crate::updater::{UpdateState, Updater};
 
 const MAIN_CLASS: PCWSTR = w!("PcRemoteAgentGui");
@@ -381,6 +382,12 @@ struct Tr {
     online_hint_code: &'static str,
     online_hint_linked: &'static str,
     online_hint_connecting: &'static str,
+    // start with Windows card
+    startup_title: &'static str,
+    startup_hint_on: &'static str,
+    startup_hint_off: &'static str,
+    startup_turn_on: &'static str,
+    startup_turn_off: &'static str,
     // in-app update card
     update_title: &'static str,
     update_idle: &'static str,
@@ -429,6 +436,11 @@ const TR_AR: Tr = Tr {
     online_hint_code: "ابعت الكود ده للبوت على تيليجرام لربط الكمبيوتر",
     online_hint_linked: "الكمبيوتر مربوط — افتح البوت من قسم Online في التطبيق",
     online_hint_connecting: "بيتصل بسيرفر البوت… محتاج إنترنت؛ وضع الشبكة المحلية شغال زي ما هو",
+    startup_title: "التشغيل مع الويندوز",
+    startup_hint_on: "هيفتح تلقائيًا أول ما تسجل دخول الويندوز",
+    startup_hint_off: "مش بيفتح لوحده — اضغط «تشغيل» عشان يفتح مع الويندوز",
+    startup_turn_on: "تشغيل",
+    startup_turn_off: "إيقاف",
     update_title: "تحديث البرنامج",
     update_idle: "حدّث من غير ما تنزّل البرنامج من الأول — الإعدادات والـ PIN بيفضلوا زي ما هم",
     update_btn: "تحديث",
@@ -475,6 +487,11 @@ const TR_EN: Tr = Tr {
     online_hint_code: "Send this code to the Telegram bot to link this PC",
     online_hint_linked: "This PC is linked — open the bot from the app's Online section",
     online_hint_connecting: "Connecting to the bot service… needs internet; LAN mode above still works",
+    startup_title: "Start with Windows",
+    startup_hint_on: "Opens automatically when you sign in to Windows",
+    startup_hint_off: "Does not open on its own — press Turn on to start it with Windows",
+    startup_turn_on: "Turn on",
+    startup_turn_off: "Turn off",
     update_title: "Software update",
     update_idle: "Update in place — your PIN and settings are kept",
     update_btn: "Update",
@@ -551,6 +568,13 @@ fn pin_save_error(lang: Lang, err: &str) -> String {
     match lang {
         Lang::Ar => format!("تعذّر حفظ الإعدادات: {err}"),
         Lang::En => format!("Could not save settings: {err}"),
+    }
+}
+
+fn startup_error(lang: Lang, err: &str) -> String {
+    match lang {
+        Lang::Ar => format!("تعذّر تغيير التشغيل مع الويندوز: {err}"),
+        Lang::En => format!("Could not change Start with Windows: {err}"),
     }
 }
 
@@ -674,6 +698,8 @@ enum HitAction {
     Step(StreamSetting, StepDir),
     /// Switches the window between Arabic and English.
     Language,
+    /// Turns "Start with Windows" on or off.
+    Startup,
     /// Checks for, downloads and installs a newer agent build.
     Update,
 }
@@ -775,6 +801,10 @@ struct Layout {
     settings_note: RECT,
     /// Right to left: quality, resolution, FPS.
     settings: [SettingColumn; 3],
+    startup_card: RECT,
+    startup_title: RECT,
+    startup_hint: RECT,
+    startup_btn: RECT,
     status_card: RECT,
     status_text: RECT,
     status_dot: (i32, i32, i32),
@@ -836,6 +866,10 @@ impl Layout {
             shift(&mut column.value);
             shift(&mut column.plus);
         }
+        shift(&mut self.startup_card);
+        shift(&mut self.startup_title);
+        shift(&mut self.startup_hint);
+        shift(&mut self.startup_btn);
         shift(&mut self.status_card);
         shift(&mut self.status_text);
         shift(&mut self.status_note);
@@ -963,7 +997,28 @@ impl Layout {
             col_right = col_left - gap;
         }
 
-        let status_top = l.settings_card.bottom + p(14);
+        let startup_top = l.settings_card.bottom + p(14);
+        l.startup_card = rect(left, startup_top, right, startup_top + p(84));
+        l.startup_btn = rect(
+            left + p(18),
+            startup_top + p(12),
+            left + p(18) + p(116),
+            startup_top + p(46),
+        );
+        l.startup_title = rect(
+            l.startup_btn.right + p(12),
+            startup_top + p(12),
+            right - p(18),
+            startup_top + p(46),
+        );
+        l.startup_hint = rect(
+            left + p(18),
+            startup_top + p(52),
+            right - p(18),
+            startup_top + p(74),
+        );
+
+        let status_top = l.startup_card.bottom + p(14);
         l.status_card = rect(left, status_top, right, status_top + p(80));
         l.status_text = rect(left + p(18), status_top + p(12), right - p(40), status_top + p(38));
         l.status_dot = (right - p(26), status_top + p(25), p(5));
@@ -1015,6 +1070,10 @@ impl Layout {
                 column.value = mirror_rect(column.value, w);
                 column.plus = mirror_rect(column.plus, w);
             }
+            l.startup_card = mirror_rect(l.startup_card, w);
+            l.startup_title = mirror_rect(l.startup_title, w);
+            l.startup_hint = mirror_rect(l.startup_hint, w);
+            l.startup_btn = mirror_rect(l.startup_btn, w);
             l.status_card = mirror_rect(l.status_card, w);
             l.status_text = mirror_rect(l.status_text, w);
             l.status_note = mirror_rect(l.status_note, w);
@@ -1042,6 +1101,7 @@ fn build_hits(layout: &Layout, entries: &[AddrEntry]) -> Vec<Hit> {
         Hit { rect: layout.btn_copy_pin, action: HitAction::CopyPin },
         Hit { rect: layout.btn_change_pin, action: HitAction::ChangePin },
         Hit { rect: layout.lang_btn, action: HitAction::Language },
+        Hit { rect: layout.startup_btn, action: HitAction::Startup },
         Hit { rect: layout.update_btn, action: HitAction::Update },
     ];
     for (i, row) in layout.rows.iter().enumerate() {
@@ -1121,6 +1181,10 @@ struct GuiState {
     update_state: UpdateState,
     /// Transient feedback next to the "stream quality" title: (text, until, colour).
     settings_feedback: Option<(String, Instant, COLORREF)>,
+    /// Whether "Start with Windows" is currently registered for this user.
+    autostart: bool,
+    /// Transient feedback in the startup card: (text, until, colour).
+    startup_feedback: Option<(String, Instant, COLORREF)>,
     shutdown: Option<Shutdown>,
 }
 
@@ -1152,6 +1216,10 @@ impl GuiState {
                 10.0
             }
         };
+        if let Some(exe) = crate::updater::current_exe_path() {
+            startup::heal_autostart(&exe);
+        }
+        let autostart = startup::is_autostart_enabled();
         Self {
             hwnd: HWND(std::ptr::null_mut()),
             hinst,
@@ -1182,6 +1250,8 @@ impl GuiState {
             updater,
             update_state,
             settings_feedback: None,
+            autostart,
+            startup_feedback: None,
             shutdown: Some(shutdown),
         }
     }
@@ -1562,6 +1632,42 @@ impl GuiState {
                 );
             }
 
+            // ---- start with Windows card
+            fill_round(mem, &l.startup_card, l.radius_lg, C_CARD, C_CARD_BORDER);
+            let (startup_hint, startup_hint_color) = match &self.startup_feedback {
+                Some((text, until, color)) if now < *until => (text.as_str(), *color),
+                _ if self.autostart => (tr.startup_hint_on, C_FAINT),
+                _ => (tr.startup_hint_off, C_FAINT),
+            };
+            draw_text(
+                mem,
+                tr.startup_title,
+                &l.startup_title,
+                self.fonts.heading,
+                C_MUTED,
+                start | DT_END_ELLIPSIS,
+            );
+            draw_text(
+                mem,
+                startup_hint,
+                &l.startup_hint,
+                self.fonts.small,
+                startup_hint_color,
+                start | DT_END_ELLIPSIS,
+            );
+            let startup_label = if self.autostart {
+                tr.startup_turn_off
+            } else {
+                tr.startup_turn_on
+            };
+            self.draw_button(
+                mem,
+                &l.startup_btn,
+                startup_label,
+                false,
+                self.hover == Some(HitAction::Startup),
+            );
+
             // ---- status card
             fill_round(mem, &l.status_card, l.radius_lg, C_CARD, C_CARD_BORDER);
             let (dx, dy, dr) = l.status_dot;
@@ -1734,6 +1840,12 @@ impl GuiState {
                 dirty = true;
             }
         }
+        if let Some((_, until, _)) = &self.startup_feedback {
+            if Instant::now() >= *until {
+                self.startup_feedback = None;
+                dirty = true;
+            }
+        }
         if dirty {
             self.invalidate();
         }
@@ -1794,6 +1906,7 @@ impl GuiState {
             }
             HitAction::Step(setting, dir) => self.step_setting(setting, dir),
             HitAction::Language => self.toggle_language(),
+            HitAction::Startup => self.toggle_startup(),
             HitAction::Update => {
                 if !self.updater.state().is_busy() {
                     self.updater.request_update();
@@ -1845,6 +1958,38 @@ impl GuiState {
                 self.settings_feedback = Some((
                     self.lang.tr().save_failed.to_string(),
                     Instant::now() + Duration::from_millis(3500),
+                    C_RED,
+                ));
+            }
+        }
+        self.invalidate();
+    }
+
+    /// Turns "Start with Windows" on or off for the running executable and
+    /// shows the result in the startup card.
+    fn toggle_startup(&mut self) {
+        let enable = !self.autostart;
+        let result = if enable {
+            match crate::updater::current_exe_path() {
+                Some(exe) => startup::set_autostart_for(&exe),
+                None => Err("Could not locate the running agent executable".to_string()),
+            }
+        } else {
+            startup::clear_autostart()
+        };
+        match result {
+            Ok(()) => {
+                self.autostart = startup::is_autostart_enabled();
+                self.startup_feedback = Some((
+                    self.lang.tr().saved.to_string(),
+                    Instant::now() + Duration::from_millis(1800),
+                    C_GREEN,
+                ));
+            }
+            Err(err) => {
+                self.startup_feedback = Some((
+                    startup_error(self.lang, &err),
+                    Instant::now() + Duration::from_millis(4000),
                     C_RED,
                 ));
             }
@@ -2888,7 +3033,8 @@ mod tests {
             ar.note_dry_run, ar.close_title, ar.close_text, ar.dlg_caption, ar.dlg_title,
             ar.dlg_desc, ar.dlg_random, ar.dlg_save, ar.dlg_cancel, ar.dlg_new_code,
             ar.dlg_invalid, ar.update_title, ar.update_idle, ar.update_btn, ar.update_busy,
-            ar.update_checking,
+            ar.update_checking, ar.startup_title, ar.startup_hint_on, ar.startup_hint_off,
+            ar.startup_turn_on, ar.startup_turn_off,
         ];
         for field in ar_fields {
             assert!(has_arabic(field), "Arabic table field is not Arabic: {field:?}");
@@ -2902,7 +3048,8 @@ mod tests {
             en.note_dry_run, en.close_title, en.close_text, en.dlg_caption, en.dlg_title,
             en.dlg_desc, en.dlg_random, en.dlg_save, en.dlg_cancel, en.dlg_new_code,
             en.dlg_invalid, en.update_title, en.update_idle, en.update_btn, en.update_busy,
-            en.update_checking,
+            en.update_checking, en.startup_title, en.startup_hint_on, en.startup_hint_off,
+            en.startup_turn_on, en.startup_turn_off,
         ];
         for field in en_fields {
             assert!(!has_arabic(field), "English table field contains Arabic: {field:?}");
@@ -2915,6 +3062,9 @@ mod tests {
             assert!(three.contains('3'));
             assert_eq!(has_arabic(&three), lang == Lang::Ar);
             assert!(pin_save_error(lang, "disk full").contains("disk full"));
+            let startup_err = startup_error(lang, "access denied");
+            assert!(startup_err.contains("access denied"));
+            assert_eq!(has_arabic(&startup_err), lang == Lang::Ar);
             let bind = bind_error(lang, "0.0.0.0", 8765, "address in use");
             assert!(bind.contains("0.0.0.0:8765") && bind.contains("address in use"));
             assert_eq!(has_arabic(&bind), lang == Lang::Ar);
@@ -2978,6 +3128,10 @@ mod tests {
             (ar.pin_card, en.pin_card),
             (ar.addr_card, en.addr_card),
             (ar.settings_card, en.settings_card),
+            (ar.startup_card, en.startup_card),
+            (ar.startup_title, en.startup_title),
+            (ar.startup_hint, en.startup_hint),
+            (ar.startup_btn, en.startup_btn),
             (ar.status_card, en.status_card),
             (ar.status_pill, en.status_pill),
             (ar.lang_btn, en.lang_btn),
@@ -3035,6 +3189,11 @@ mod tests {
         assert!(en.update_btn.left >= w / 2);
         assert!(ar.update_value.left > ar.update_btn.right);
         assert!(en.update_value.right < en.update_btn.left);
+        // Same for the Start with Windows toggle, with its text on the other side.
+        assert!(ar.startup_btn.right <= w / 2);
+        assert!(en.startup_btn.left >= w / 2);
+        assert!(ar.startup_title.left > ar.startup_btn.right);
+        assert!(en.startup_title.right < en.startup_btn.left);
 
         for lang in [Lang::Ar, Lang::En] {
             let layout = Layout::compute(1.0, &entries, lang);
@@ -3045,8 +3204,11 @@ mod tests {
             assert!(hits
                 .iter()
                 .any(|h| h.action == HitAction::Update && h.rect == layout.update_btn));
+            assert!(hits
+                .iter()
+                .any(|h| h.action == HitAction::Startup && h.rect == layout.startup_btn));
             assert_eq!(hits.iter().filter(|h| matches!(h.action, HitAction::CopyUrl(_))).count(), 1);
-            assert_eq!(hits.len(), 11);
+            assert_eq!(hits.len(), 12);
             for hit in &hits {
                 assert!(
                     hit.rect.left >= 0
@@ -3107,6 +3269,9 @@ mod tests {
         assert_eq!(scrolled.online_hint.bottom, top.online_hint.bottom - 120);
         assert_eq!(scrolled.online_dot.1, top.online_dot.1 - 120);
         assert_eq!(scrolled.status_dot.1, top.status_dot.1 - 120);
+        assert_eq!(scrolled.startup_card.top, top.startup_card.top - 120);
+        assert_eq!(scrolled.startup_btn.top, top.startup_btn.top - 120);
+        assert_eq!(top.status_card.top, top.startup_card.bottom + 14);
         assert_eq!(scrolled.update_card.top, top.update_card.top - 120);
         assert_eq!(scrolled.update_btn.top, top.update_btn.top - 120);
         assert_eq!(top.update_card.top, top.online_card.bottom + 14);

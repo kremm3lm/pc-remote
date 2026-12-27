@@ -17,6 +17,7 @@ mod online;
 mod screen;
 mod security;
 mod server;
+mod startup;
 mod system_ops;
 mod temps;
 mod terminal;
@@ -90,6 +91,19 @@ struct Cli {
     /// Check whether a newer agent build is available and print the result
     #[arg(long = "check-update")]
     check_update: bool,
+
+    /// Install for this Windows user (copy to LocalAppData, Start Menu/Desktop
+    /// shortcuts, Start with Windows) and open the installed copy
+    #[arg(long)]
+    install: bool,
+
+    /// Remove the installed copy, its shortcuts and Start with Windows
+    #[arg(long)]
+    uninstall: bool,
+
+    /// Turn Start with Windows on or off: on | off, or print it with status
+    #[arg(long, value_name = "on|off|status")]
+    autostart: Option<String>,
 }
 
 /// Configuration after merging saved settings with command-line overrides.
@@ -259,9 +273,16 @@ fn main() -> ExitCode {
         .iter()
         .skip(1)
         .any(|arg| matches!(arg.to_str(), Some("--update" | "--check-update")));
+    let has_manage_flag = raw.iter().skip(1).any(|arg| {
+        arg.to_str().is_some_and(|value| {
+            matches!(value, "--install" | "--uninstall" | "--autostart")
+                || value.starts_with("--autostart=")
+        })
+    });
     let gui_mode = !is_help_or_version
         && !has_cli_flag
         && !has_update_flag
+        && !has_manage_flag
         && (raw.len() <= 1 || has_gui_flag);
 
     // A previous self-update renamed the old exe to `*.old`; clean leftovers
@@ -293,6 +314,15 @@ fn main() -> ExitCode {
 async fn run_cli() -> ExitCode {
     let cli = Cli::parse();
 
+    if cli.install {
+        return run_install_command(&cli);
+    }
+    if cli.uninstall {
+        return run_uninstall_command();
+    }
+    if let Some(mode) = &cli.autostart {
+        return run_autostart_command(mode);
+    }
     if cli.update || cli.check_update {
         return run_update_command(&cli);
     }
@@ -407,6 +437,177 @@ fn run_update_command(cli: &Cli) -> ExitCode {
         Err(err) => {
             eprintln!("Update failed: {err}");
             ExitCode::from(1)
+        }
+    }
+}
+
+/// `--install`: copies the agent into the current user's local Programs folder
+/// (migrating `agent_config.json` when it is not installed yet), turns on
+/// Start with Windows, adds Start Menu/Desktop shortcuts and opens the
+/// installed copy unless another agent is still listening on the port.
+fn run_install_command(cli: &Cli) -> ExitCode {
+    let Some(source_exe) = updater::current_exe_path() else {
+        eprintln!("Could not locate the running agent executable");
+        return ExitCode::from(1);
+    };
+    let dir = match startup::install_dir() {
+        Ok(dir) => dir,
+        Err(err) => {
+            eprintln!("Install failed: {err}");
+            return ExitCode::from(1);
+        }
+    };
+    let source_config = cli.config.clone().unwrap_or_else(|| {
+        source_exe
+            .parent()
+            .map(|parent| parent.join("agent_config.json"))
+            .unwrap_or_else(|| PathBuf::from("agent_config.json"))
+    });
+    let report = match startup::install_from(&source_exe, &dir, &source_config) {
+        Ok(report) => report,
+        Err(err) => {
+            eprintln!("Install failed: {err}");
+            return ExitCode::from(1);
+        }
+    };
+
+    println!("{APP_NAME} {APP_VERSION} installed for this Windows user:");
+    println!("  Folder     : {}", report.install_dir.display());
+    println!("  Executable : {}", report.exe.display());
+    if report.copied_exe {
+        println!("  Copied the agent executable.");
+    } else {
+        println!("  The agent was already running from the install folder.");
+    }
+    if report.copied_config {
+        println!("  Copied your existing settings (PIN and Online pairing are kept).");
+    }
+    if startup::is_autostart_enabled() {
+        println!("  Start with Windows: on (opens automatically when you sign in)");
+    } else {
+        println!("  Start with Windows: off");
+    }
+    if report.shortcuts.is_empty() {
+        println!("  Shortcuts  : none created");
+    } else {
+        for path in &report.shortcuts {
+            println!("  Shortcut   : {}", path.display());
+        }
+    }
+    println!("  Uninstall  : Windows Settings > Apps > PC Remote Agent, or run --uninstall");
+    for err in &report.errors {
+        eprintln!("  Problem    : {err}");
+    }
+    if !report.errors.is_empty() {
+        return ExitCode::from(1);
+    }
+
+    let config_path = report.install_dir.join("agent_config.json");
+    match startup::launch_installed(&report.exe, &config_path) {
+        Ok(startup::LaunchOutcome::Started) => {
+            println!("Started PC Remote Agent {APP_VERSION}.");
+        }
+        Ok(startup::LaunchOutcome::PortBusy { host, port }) => {
+            println!("PC Remote Agent is already running on {host}:{port}.");
+            println!(
+                "Close the old agent window, then open \"PC Remote\" from the Start Menu or Desktop (or sign out and back in)."
+            );
+        }
+        Err(err) => {
+            eprintln!("Installed, but could not start it: {err}");
+            return ExitCode::from(1);
+        }
+    }
+    ExitCode::SUCCESS
+}
+
+/// `--uninstall`: removes Start with Windows, shortcuts, the Apps entry and
+/// the installed folder. When run from the installed exe itself, a delayed
+/// helper deletes the locked exe and the folder after this process exits.
+fn run_uninstall_command() -> ExitCode {
+    let Some(current_exe) = updater::current_exe_path() else {
+        eprintln!("Could not locate the running agent executable");
+        return ExitCode::from(1);
+    };
+    let dir = match startup::install_dir() {
+        Ok(dir) => dir,
+        Err(err) => {
+            eprintln!("Uninstall failed: {err}");
+            return ExitCode::from(1);
+        }
+    };
+    let report = match startup::uninstall_from(&current_exe, &dir) {
+        Ok(report) => report,
+        Err(err) => {
+            eprintln!("Uninstall failed: {err}");
+            return ExitCode::from(1);
+        }
+    };
+    if report.removed_install {
+        if report.scheduled_cleanup {
+            println!("Removed PC Remote Agent from this Windows user.");
+            println!(
+                "The installed files in {} are deleted automatically in a moment — close the agent window if it is open.",
+                dir.display()
+            );
+        } else {
+            println!("Removed PC Remote Agent and its files from {}.", dir.display());
+        }
+    } else {
+        println!("Removed Start with Windows, shortcuts and the Apps entry.");
+    }
+    for path in &report.removed_shortcuts {
+        println!("  Removed shortcut: {}", path.display());
+    }
+    for err in &report.errors {
+        eprintln!("  Problem: {err}");
+    }
+    if report.errors.is_empty() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(1)
+    }
+}
+
+/// `--autostart on|off|status`: changes or prints the Start with Windows entry.
+fn run_autostart_command(mode: &str) -> ExitCode {
+    match mode.trim().to_ascii_lowercase().as_str() {
+        "on" | "enable" => {
+            let Some(exe) = updater::current_exe_path() else {
+                eprintln!("Could not locate the running agent executable");
+                return ExitCode::from(1);
+            };
+            match startup::set_autostart_for(&exe) {
+                Ok(()) => {
+                    println!("Start with Windows: on ({} --gui)", exe.display());
+                    ExitCode::SUCCESS
+                }
+                Err(err) => {
+                    eprintln!("Could not enable Start with Windows: {err}");
+                    ExitCode::from(1)
+                }
+            }
+        }
+        "off" | "disable" => match startup::clear_autostart() {
+            Ok(()) => {
+                println!("Start with Windows: off");
+                ExitCode::SUCCESS
+            }
+            Err(err) => {
+                eprintln!("Could not disable Start with Windows: {err}");
+                ExitCode::from(1)
+            }
+        },
+        "status" => {
+            match startup::autostart_command() {
+                Some(command) => println!("Start with Windows: on ({command})"),
+                None => println!("Start with Windows: off"),
+            }
+            ExitCode::SUCCESS
+        }
+        _ => {
+            eprintln!("Use --autostart on, off, or status");
+            ExitCode::from(2)
         }
     }
 }
@@ -625,6 +826,17 @@ mod tests {
             hash_secret("123456"),
             "2effd9670ea413d60113921d7ddeb97b377ebed1614644b4868b8f1998cd446f"
         );
+    }
+
+    #[test]
+    fn cli_parses_install_uninstall_and_autostart_options() {
+        let cli = Cli::try_parse_from(["pc-remote-agent", "--install"]).unwrap();
+        assert!(cli.install && !cli.uninstall && cli.autostart.is_none());
+        let cli = Cli::try_parse_from(["pc-remote-agent", "--uninstall"]).unwrap();
+        assert!(cli.uninstall && !cli.install);
+        let cli = Cli::try_parse_from(["pc-remote-agent", "--autostart", "on"]).unwrap();
+        assert_eq!(cli.autostart.as_deref(), Some("on"));
+        assert!(!cli.install && !cli.uninstall);
     }
 
     #[test]
