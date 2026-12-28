@@ -59,6 +59,17 @@ test("serves the agent exe bytes with attachment headers", async () => {
   assert.deepEqual(new Uint8Array(await res.arrayBuffer()), exeBytes);
 });
 
+test("serves the Windows setup exe bytes with attachment headers", async () => {
+  const setupBytes = new Uint8Array([0x4d, 0x5a, 0x90, 0x00, 0x03]);
+  const env = fakeEnv(fakeKv({ "agent/PC-Remote-Setup.exe": setupBytes }));
+  const res = await worker.fetch(new Request("https://relay.test/updates/agent/PC-Remote-Setup.exe"), env);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("content-type"), "application/octet-stream");
+  assert.equal(res.headers.get("content-disposition"), 'attachment; filename="PC-Remote-Setup.exe"');
+  assert.equal(res.headers.get("content-length"), String(setupBytes.length));
+  assert.deepEqual(new Uint8Array(await res.arrayBuffer()), setupBytes);
+});
+
 test("serves the android manifest and apk", async () => {
   const apk = new Uint8Array([0x50, 0x4b, 0x03, 0x04]);
   const env = fakeEnv(

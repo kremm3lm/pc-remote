@@ -17,11 +17,12 @@ use futures_util::{SinkExt, StreamExt};
 use rand::rngs::OsRng;
 use rand::RngCore;
 use serde_json::{json, Value};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio::time::interval;
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::config::AgentConfig;
+use crate::netmode::NetMode;
 use crate::server::AppState;
 use crate::system_ops::{
     get_disks, get_system_info, hostname, kill_process, list_processes, list_processes_page,
@@ -56,6 +57,10 @@ pub struct OnlineSnapshot {
     pub linked: bool,
     pub username: Option<String>,
     pub code: String,
+    /// True while Local-only mode blocks all outbound internet traffic.
+    /// The window uses this to show the Local-only indicator and the blocked
+    /// state of the Online card.
+    pub local_only: bool,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -69,10 +74,11 @@ struct StatusInner {
 pub struct OnlineStatus {
     code: String,
     inner: Mutex<StatusInner>,
+    net: std::sync::Arc<NetMode>,
 }
 
 impl OnlineStatus {
-    pub fn new(code: String) -> Self {
+    pub fn new(code: String, net: std::sync::Arc<NetMode>) -> Self {
         Self {
             code,
             inner: Mutex::new(StatusInner {
@@ -80,16 +86,28 @@ impl OnlineStatus {
                 linked: false,
                 username: None,
             }),
+            net,
+        }
+    }
+
+    /// Switches Local-only mode at runtime. Turning it on immediately closes
+    /// the relay tunnel and hides any previous link state.
+    pub fn set_local_only(&self, on: bool) {
+        self.net.set_local_only(on);
+        if on {
+            self.set_disconnected();
         }
     }
 
     pub fn snapshot(&self) -> OnlineSnapshot {
+        let local_only = self.net.local_only();
         let inner = self.inner.lock().unwrap_or_else(|err| err.into_inner());
         OnlineSnapshot {
-            connected: inner.connected,
-            linked: inner.linked,
-            username: inner.username.clone(),
+            connected: !local_only && inner.connected,
+            linked: !local_only && inner.linked,
+            username: if local_only { None } else { inner.username.clone() },
             code: self.code.clone(),
+            local_only,
         }
     }
 
@@ -300,37 +318,69 @@ fn agent_display_name() -> String {
 // ------------------------------------------------------------------ tunnel
 
 /// Starts the reconnect loop in the background. Requires a Tokio runtime.
+///
+/// While Local-only mode is on, the loop waits before touching credentials or
+/// the network, and any live relay socket is closed immediately when the mode
+/// is switched on from the window.
 pub fn spawn(
     state: std::sync::Arc<AppState>,
     online: std::sync::Arc<OnlineStatus>,
     relay_override: Option<String>,
 ) {
     tokio::spawn(async move {
-        let (id, secret) = ensure_credentials(&state).await;
+        let mut net = online.net.subscribe();
         let name = agent_display_name();
         let mut backoff_secs: u64 = 1;
         loop {
+            if *net.borrow() {
+                online.set_disconnected();
+                match net.changed().await {
+                    Ok(()) => continue,
+                    Err(_) => return,
+                }
+            }
+            let (id, secret) = ensure_credentials(&state).await;
             let mut connected_once = false;
-            run_session(
+            let blocked = run_session(
                 &state,
                 &online,
                 &id,
                 &secret,
                 &name,
                 relay_override.as_deref(),
+                &mut net,
                 &mut connected_once,
             )
             .await;
             online.set_disconnected();
+            if blocked {
+                backoff_secs = 1;
+                continue;
+            }
             if connected_once {
                 backoff_secs = 1;
             }
-            tokio::time::sleep(Duration::from_secs(backoff_secs)).await;
+            tokio::select! {
+                _ = tokio::time::sleep(Duration::from_secs(backoff_secs)) => {}
+                changed = net.changed() => {
+                    if changed.is_err() {
+                        return;
+                    }
+                    if *net.borrow() {
+                        backoff_secs = 1;
+                        continue;
+                    }
+                }
+            }
             backoff_secs = (backoff_secs * 2).min(MAX_BACKOFF_SECS);
         }
     });
 }
 
+/// Runs one relay connection. Returns `true` when it stopped because
+/// Local-only mode was switched on (so the caller skips the retry backoff and
+/// waits for the user to allow internet again).
+#[allow(clippy::too_many_arguments)]
 async fn run_session(
     state: &std::sync::Arc<AppState>,
     online: &OnlineStatus,
@@ -338,24 +388,53 @@ async fn run_session(
     secret: &str,
     name: &str,
     relay_override: Option<&str>,
+    net: &mut watch::Receiver<bool>,
     connected_once: &mut bool,
-) {
+) -> bool {
+    if *net.borrow() {
+        return true;
+    }
     let base = relay_url(state, relay_override).await;
+    if *net.borrow() {
+        return true;
+    }
     let Some(url) = build_agent_url(&base, id, secret, &online.code, name) else {
         eprintln!("Online relay URL is not valid");
-        return;
+        return false;
     };
-    let ws = match tokio::time::timeout(CONNECT_TIMEOUT, tokio_tungstenite::connect_async(url.as_str())).await {
-        Ok(Ok((ws, _response))) => ws,
-        Ok(Err(err)) => {
-            eprintln!("Online relay connection failed: {err}");
-            return;
-        }
-        Err(_) => {
-            eprintln!("Online relay connection timed out");
-            return;
+    let connect = tokio::time::timeout(CONNECT_TIMEOUT, tokio_tungstenite::connect_async(url.as_str()));
+    tokio::pin!(connect);
+    let ws = loop {
+        tokio::select! {
+            result = &mut connect => {
+                match result {
+                    Ok(Ok((ws, _response))) => break ws,
+                    Ok(Err(err)) => {
+                        eprintln!("Online relay connection failed: {err}");
+                        return false;
+                    }
+                    Err(_) => {
+                        eprintln!("Online relay connection timed out");
+                        return false;
+                    }
+                }
+            }
+            changed = net.changed() => {
+                if changed.is_err() {
+                    return true;
+                }
+                if *net.borrow() {
+                    return true;
+                }
+                // Switched back to internet allowed while still connecting.
+            }
         }
     };
+    if *net.borrow() {
+        let (mut sink, _stream) = ws.split();
+        let _ = sink.close().await;
+        return true;
+    }
     *connected_once = true;
     let (mut sink, mut stream) = ws.split();
     let (out_tx, mut out_rx) = mpsc::unbounded_channel::<Message>();
@@ -364,6 +443,7 @@ async fn run_session(
     let mut ping_timer = interval(PING_EVERY);
     ping_timer.tick().await;
     let mut ping_sent: Option<Instant> = None;
+    let mut blocked = false;
 
     loop {
         tokio::select! {
@@ -417,9 +497,20 @@ async fn run_session(
                 }
                 ping_sent = Some(Instant::now());
             }
+            changed = net.changed() => {
+                if changed.is_err() {
+                    blocked = *net.borrow();
+                    break;
+                }
+                if *net.borrow() {
+                    blocked = true;
+                    break;
+                }
+            }
         }
     }
     let _ = sink.close().await;
+    blocked
 }
 
 async fn handle_relay_message(
@@ -753,6 +844,71 @@ async fn run_term_poll(state: &AppState, shell: ShellKind) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::ConfigStore;
+
+    #[tokio::test]
+    async fn local_only_keeps_the_relay_offline_until_allowed() {
+        let dir = std::env::temp_dir().join(format!(
+            "pc-remote-relay-guard-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = ConfigStore::new(Some(dir.join("config.json")));
+        let mut config = AgentConfig::default();
+        config.online_id = Some("0123456789abcdef0123456789abcdef".to_string());
+        config.online_secret = Some("abcdefghijklmnopqrstuvwxyz0123456789ABCDEF".to_string());
+        let state = std::sync::Arc::new(AppState::new(store, config, true));
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let net = NetMode::new(true);
+        let status = std::sync::Arc::new(OnlineStatus::new("12345678".to_string(), net.clone()));
+        spawn(state, status.clone(), Some(format!("ws://{addr}")));
+
+        // Local-only from the start: the relay endpoint must not be contacted.
+        assert!(
+            tokio::time::timeout(Duration::from_millis(300), listener.accept())
+                .await
+                .is_err(),
+            "relay was contacted while Local-only mode was on"
+        );
+        assert!(!status.snapshot().connected && status.snapshot().local_only);
+
+        // Allowing internet lets the tunnel connect.
+        net.set_local_only(false);
+        let (stream, _) = tokio::time::timeout(Duration::from_secs(3), listener.accept())
+            .await
+            .expect("relay did not connect after internet was allowed")
+            .unwrap();
+        let mut ws = tokio_tungstenite::accept_async(stream).await.unwrap();
+
+        // Turning Local-only back on must close the live socket immediately.
+        net.set_local_only(true);
+        let closed = tokio::time::timeout(Duration::from_secs(3), async {
+            loop {
+                match ws.next().await {
+                    None | Some(Ok(Message::Close(_))) | Some(Err(_)) => break true,
+                    Some(Ok(_)) => continue,
+                }
+            }
+        })
+        .await
+        .unwrap_or(false);
+        assert!(closed, "relay socket stayed open after Local-only was turned on");
+
+        // And no reconnect may be attempted while it stays on.
+        assert!(
+            tokio::time::timeout(Duration::from_millis(300), listener.accept())
+                .await
+                .is_err(),
+            "relay reconnected while Local-only mode was on"
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn pairing_code_is_eight_digits() {
@@ -870,9 +1026,10 @@ mod tests {
 
     #[test]
     fn online_status_tracks_link_state() {
-        let status = OnlineStatus::new("12345678".to_string());
+        let status = OnlineStatus::new("12345678".to_string(), NetMode::new(false));
         let initial = status.snapshot();
         assert!(!initial.connected && !initial.linked && initial.code == "12345678");
+        assert!(!initial.local_only);
         status.update(true, false, None);
         assert!(status.snapshot().connected && !status.snapshot().linked);
         status.set_linked(true, Some("@someone".to_string()));
@@ -882,5 +1039,24 @@ mod tests {
         assert!(!status.snapshot().linked && status.snapshot().username.is_none());
         status.set_disconnected();
         assert!(!status.snapshot().connected);
+    }
+
+    #[test]
+    fn local_only_hides_online_state_and_unblock_reconnects_cleanly() {
+        let net = NetMode::new(false);
+        let status = OnlineStatus::new("12345678".to_string(), net.clone());
+        status.update(true, true, Some("@someone".to_string()));
+        assert!(status.snapshot().connected);
+
+        status.set_local_only(true);
+        let snap = status.snapshot();
+        assert!(snap.local_only && net.local_only());
+        assert!(!snap.connected && !snap.linked && snap.username.is_none());
+        assert_eq!(snap.code, "12345678");
+
+        status.set_local_only(false);
+        assert!(!net.local_only());
+        let snap = status.snapshot();
+        assert!(!snap.local_only && !snap.connected && !snap.linked);
     }
 }

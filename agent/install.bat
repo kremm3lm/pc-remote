@@ -4,7 +4,7 @@ cd /d "%~dp0"
 
 if not exist "pc-remote-agent.exe" (
     echo pc-remote-agent.exe was not found next to install.bat.
-    echo Extract the whole PC-Remote-Agent.zip first, then run install.bat again.
+    echo Build pc-remote-agent.exe next to install.bat first, or use PC-Remote-Setup.exe from the release.
     pause
     exit /b 1
 )

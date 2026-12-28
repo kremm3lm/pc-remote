@@ -4,7 +4,7 @@
 
 **Control your Windows PC from your Android phone — on your local Wi-Fi or from anywhere with a Telegram bot. Lightweight, native, and bilingual.**
 
-[![Version](https://img.shields.io/badge/version-1.6.0-22D3EE?style=flat-square)](https://github.com/kremm3lm/pc-remote/releases/tag/v1.6.0)
+[![Version](https://img.shields.io/badge/version-1.7.0-22D3EE?style=flat-square)](https://github.com/kremm3lm/pc-remote/releases/tag/v1.7.0)
 [![Agent](https://img.shields.io/badge/agent-Rust%20%E2%80%A2%20~2.0%20MB-10B981?style=flat-square&logo=rust&logoColor=white)](agent/)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20%E2%80%A2%20~550%20KB-3DDC84?style=flat-square&logo=android&logoColor=white)](android/)
 [![Relay](https://img.shields.io/badge/relay-Cloudflare%20free-F38020?style=flat-square&logo=cloudflare&logoColor=white)](cloudflare/)
@@ -24,8 +24,9 @@ A fast, zero-bloat remote control suite pairing a **native Rust Windows agent** 
 
 - **Obsidian Dark UI:** Clean dark-navy interface (`#05070B` / `#131A26`) with cyan/emerald accents, gradient progress bars, custom SVG line icons, and zero system-dialog clutter.
 - **Bilingual (English & Arabic):** Both the app and the Windows agent auto-detect your device language and let you switch live with instant RTL/LTR mirroring. All **354** UI strings are mirrored key-for-key in both languages.
-- **Native Agent GUI:** Lightweight Win32/GDI desktop window (no Electron or WebView) showing the LAN pairing PIN, LAN addresses, live connection status, stream quality controls with labeled **Resolution** presets (144p to 4320p, with pixel dimensions), a **Start with Windows** card with a one-click on/off toggle, the **Online** card (pairing code or linked Telegram account), and a **Software update** card with a one-click **Update** button. The window is freely resizable and maximizable; the content column stays centered and scrolls vertically when the window is short.
-- **Per-User Install & Start with Windows (new in 1.5.0):** double-click `install.bat` (or run `pc-remote-agent.exe --install`) to install for the current Windows account — no administrator rights, no service, no runtime. The agent copies itself (and your existing `agent_config.json`, so the PIN and Online pairing are kept) to `%LOCALAPPDATA%\Programs\PC Remote Agent`, adds **Start Menu** and **Desktop** shortcuts named **PC Remote**, lists itself under **Windows Settings → Apps**, and opens automatically when you sign in to Windows. Flip **Start with Windows** on or off any time from the agent window, `--autostart on|off|status`, or uninstall cleanly from Settings → Apps or `--uninstall`.
+- **Native Agent GUI:** Lightweight Win32/GDI desktop window (no Electron or WebView) showing the LAN pairing PIN, LAN addresses, live connection status, stream quality controls with labeled **Resolution** presets (144p to 4320p, with pixel dimensions), a **Network mode & privacy** card with a one-click **Block internet (Local only) / Allow internet** toggle, a **Start with Windows** card with a one-click on/off toggle, the **Online** card (pairing code or linked Telegram account), and a **Software update** card with a one-click **Update** button. The window is freely resizable and maximizable; the content column stays centered and scrolls vertically when the window is short.
+- **Local-only Mode (new in 1.7.0):** one switch stops every outbound internet connection the agent could make — the Telegram relay tunnel and update checks/downloads — while LAN control on the same Wi‑Fi keeps working. The header pill always shows the current state: green **Local only**, amber **Online** when the Telegram relay is connected, or amber **Internet allowed** when internet is on but the relay is offline; the Online card shows "Blocked — Local only" and the update button is disabled while blocked. Also available from the CLI with `--local-only on|off|status`. Off by default so existing installs keep working as before.
+- **Single-EXE Windows Setup (new in 1.7.0):** download **`PC-Remote-Setup.exe`** and run it like any normal Windows program — no ZIP, no extraction, no administrator rights. The bilingual wizard (English / العربية) lets you choose the install folder, decide whether the agent **starts with Windows** (on by default), and optionally create a Desktop shortcut. It adds a Start Menu shortcut, registers **PC Remote Agent** in Windows Settings → Apps, keeps your existing `agent_config.json` (PIN and Online pairing) when upgrading, and includes a clean uninstaller. The agent's **Start with Windows** switch and `--autostart` still work after installation.
 - **Live Screen & Input (Local):** JPEG screen streaming (~10 FPS default) over WebSocket with full touch-mouse gestures and keyboard shortcuts (including Arabic text input).
 - **Remote Landscape Fullscreen, Multi-Monitor & Volume Keys (new in 1.6.0):** rotate the phone in the Remote tab or tap the fullscreen button to hide the status/navigation bars and use the whole landscape width; the phone screen stays on while Remote is open. When the PC has more than one display, a chip above the stream lets you pick which monitor to stream — touch coordinates follow the selected monitor. Quick keys now include **Vol −**, **Mute**, and **Vol +**.
 - **Hardware & Temperature Monitor:** Real-time CPU, GPU, VRAM, RAM, uptime, battery, and hardware temperatures (AMD ADL GPU edge/hotspot + CPU thermal zones when exposed; missing sensors stay hidden, never faked).
@@ -72,14 +73,15 @@ A fast, zero-bloat remote control suite pairing a **native Rust Windows agent** 
 ```
 PC-Remote/
 ├─ dist/
-│  ├─ PC-Remote.apk            ← the app (version 1.6.0, versionCode 10 — ready to install)
-│  └─ PC-Remote-Agent.zip      ← the agent (ready to install on any Windows PC)
-│                                  ZIP contents: pc-remote-agent.exe + install.bat + run_agent.bat + README.md
+│  ├─ PC-Remote.apk            ← the app (version 1.7.0, versionCode 11 — ready to install)
+│  └─ PC-Remote-Setup.exe      ← the Windows installer (single EXE — no ZIP or extraction)
 ├─ agent/                      ← Rust agent (LAN server + GUI + Online relay client)
 │  ├─ Cargo.toml
-│  ├─ install.bat              ← per-user installer (runs pc-remote-agent.exe --install)
+│  ├─ installer/PC-Remote.iss  ← Inno Setup script for PC-Remote-Setup.exe
+│  ├─ install.bat              ← legacy source-tree wrapper (runs pc-remote-agent.exe --install)
 │  ├─ src/
 │  └─ target\release\pc-remote-agent.exe   ← build output
+├─ scripts/build-setup.mjs     ← builds dist/PC-Remote-Setup.exe with Inno Setup 6
 ├─ android/                    ← Android app (Kotlin + XML Views, no Compose/AndroidX)
 ├─ cloudflare/                 ← free Worker + Durable Object relay for the Telegram bot
 ├─ docs/                       ← PC-Remote-App-Design.md (single-file design snapshot)
@@ -99,37 +101,39 @@ PC-Remote/
 ### Local (same Wi-Fi)
 
 1. **Install the app:** copy `dist\PC-Remote.apk` to your phone and install it (allow installs from unknown sources if prompted). It updates older versions in place.
-2. **Install the agent on the PC (recommended — opens with Windows):**
-   - Extract `dist\PC-Remote-Agent.zip` to any folder and double-click **`install.bat`** (or run `pc-remote-agent.exe --install` in a console).
-   - It installs for the current Windows user — **no administrator rights** needed: the agent is copied to `%LOCALAPPDATA%\Programs\PC Remote Agent` (keeping an existing `agent_config.json` on upgrades, so the PIN and Online pairing survive), **PC Remote** shortcuts are added to the Start Menu and Desktop, **PC Remote Agent** appears in **Windows Settings → Apps**, **Start with Windows** is turned on, and the installed agent window opens.
+2. **Install the agent on the PC:** double-click **`dist\PC-Remote-Setup.exe`** (or `PC-Remote-Setup.exe` from the GitHub release) and follow the wizard:
+   - Choose the language (English / العربية), the **install folder** (default `%LOCALAPPDATA%\Programs\PC Remote Agent`), whether to **start with Windows** (checked by default — uncheck it if you want to open the agent manually), and optionally a Desktop shortcut. It installs for the current Windows user — **no administrator rights** needed, no service, no runtime.
+   - Setup copies the agent and keeps an existing `agent_config.json` when upgrading, so the PIN and Online pairing survive. **PC Remote** is added to the Start Menu, **PC Remote Agent** appears in **Windows Settings → Apps**, and the uninstaller is included.
    - If Windows Defender / SmartScreen warns (the exe is not code-signed): click **More info**, then **Run anyway**.
    - If Windows Firewall asks when the agent opens, allow **Private networks** (see [Firewall & Connectivity](#firewall--connectivity)).
-   - If an older portable agent is still open on the same port, the installer says so: close that window, then open **PC Remote** from the Start Menu or Desktop (or sign out and back in). Your extracted ZIP folder is only the installer — you can delete it after installing.
-   - **No install?** Just double-click `pc-remote-agent.exe` (or `run_agent.bat`) from the extracted folder to run it portably; you can still toggle Start with Windows inside the window.
-3. **The agent window** has 7 cards:
+   - If the agent is already running when you start setup (for example when upgrading), close its window and click **OK** in the setup prompt; older copies without the new mutex are closed automatically.
+   - The Finish page can open the installed agent right away (checked by default). You can delete the downloaded `PC-Remote-Setup.exe` afterward.
+   - **Portable / source run:** building from source produces `agent\target\release\pc-remote-agent.exe`, which runs directly without installing.
+3. **The agent window** has 8 cards:
    - **Pairing code (PIN):** the big number you type in the app. **Copy** copies it; **Change PIN** opens a small dialog with a fresh random PIN (keep it or type your own, 4–12 digits) and saves it as a hash in `agent_config.json`. After a restart the old PIN is no longer shown ("PIN hidden"): click **Change PIN** to set a new one.
    - **Phone address:** the PC's LAN addresses (e.g. `http://192.168.1.2:8765`), each with a **Copy** button. Use the one on the same network as the phone.
    - **Stream quality:** **Quality** (25–90, steps of 5), **Resolution** (standard 144p–4320p presets), and **FPS** (1–20). The resolution stepper shows both the quality name and pixel dimensions: `144p` (256×144), `240p` (426×240), `360p` (640×360), `480p (SD)` (854×480), `720p (HD)` (1280×720), `1080p (Full HD/FHD)` (1920×1080), `1440p (2K/QHD)` (2560×1440), `2160p (4K/UHD)` (3840×2160), and `4320p (8K/UHD)` (7680×4320). The stream keeps the monitor's aspect ratio and never upscales above the native screen size; older custom `--max-width` values are shown as pixels until you step to a preset. Changes apply to the live stream immediately and are saved automatically.
    - **Start with Windows:** shows whether the agent opens automatically when you sign in to Windows and has a one-click **Turn on / Turn off** button. It changes the per-user startup entry for the executable that is running, applies immediately, and is independent of Local and Online mode. If the registered executable was moved or deleted, it is pointed back at the running copy on the next launch.
    - **Phone connection status:** "Phone connected — streaming" while the phone streams, otherwise "No phone connected". Dry-run mode shows an amber warning.
-   - **Online (Telegram bot):** shows either the 8-digit pairing code to send to the bot, or the linked Telegram account; amber "Connecting…" when the relay is unreachable. This card is independent of Local mode.
-   - **Software update:** shows the result of the last check and a **Update / تحديث** button. It checks the relay's update endpoint, downloads a newer agent build, verifies its SHA-256, replaces the running exe, restarts the agent, and leaves `agent_config.json` untouched. The button is disabled while checking/downloading/installing.
-   - The window is DPI-aware, defaults to the Windows display language, and has a language switch (`العربية` / `English`) in the header that saves the choice.
+   - **Network mode & privacy:** shows whether the agent is **Local only — internet blocked** or **Internet allowed**, with a one-line hint about what is happening (nothing leaves your network, Telegram relay connected/linked, relay connected and waiting for the bot code, or relay unreachable). The button toggles between **Block internet (Local only)** and **Allow internet**, applies immediately, and is saved in `agent_config.json`. While blocked, the Telegram tunnel is closed right away and update checks/downloads are refused; LAN access is unaffected.
+   - **Online (Telegram bot):** shows either the 8-digit pairing code to send to the bot, or the linked Telegram account; amber "Connecting…" when the relay is unreachable, or "Blocked — Local only" while Local-only mode is on. This card is independent of Local mode.
+   - **Software update:** shows the result of the last check and a **Update / تحديث** button. It checks the relay's update endpoint, downloads a newer agent build, verifies its SHA-256, replaces the running exe, restarts the agent, and leaves `agent_config.json` untouched. The button is disabled while checking/downloading/installing, and while Local-only mode blocks the internet.
+   - The header status pill shows the mode at a glance: green **Local only** (internet blocked), amber **Online** (Telegram relay connected, so data can leave to Telegram), or amber **Internet allowed** (internet allowed but the relay is not connected yet). The window is DPI-aware, defaults to the Windows display language, and has a language switch (`العربية` / `English`) in the header that saves the choice.
 4. **Connect from the phone:**
    - Open the app, and in **Local network (same Wi-Fi)** enter the agent address (e.g. `192.168.1.2:8765`, or just `192.168.1.2` to use port `8765`) and the **pairing code (PIN)**.
    - Optionally keep **Remember this PC** checked to save the address and session; uncheck it if you want to re-enter the PIN next launch.
    - Tap **Connect**.
 5. **Keep the agent running** while using the phone (minimizing is fine). Closing the window asks for confirmation and stops the agent until you open it again (or next sign-in when **Start with Windows** is on); in CLI mode press `Ctrl+C`.
 
-> **Uninstall:** close the agent window, then open **Windows Settings → Apps → Installed apps → PC Remote Agent → Uninstall** (or run `"%LOCALAPPDATA%\Programs\PC Remote Agent\pc-remote-agent.exe" --uninstall`, or `--uninstall` from the extracted folder while the agent is closed). This removes Start with Windows, the Start Menu/Desktop shortcuts, the Apps entry, and the installed folder. If the uninstaller was started from the installed copy itself, Windows keeps the running exe locked, so its folder is deleted automatically a moment after the window closes. Your extracted ZIP folder is left untouched.
+> **Uninstall:** close the agent window, then open **Windows Settings → Apps → Installed apps → PC Remote Agent → Uninstall** (or run `"%LOCALAPPDATA%\Programs\PC Remote Agent\unins000.exe"`, or `pc-remote-agent.exe --uninstall` from the installed folder, which opens the same uninstaller). This removes Start with Windows, the Start Menu/Desktop shortcuts, the Apps entry, and the installed folder. Setup's uninstaller asks the agent to close first if it is still running.
 >
 > **Prefer the console?** Run `run_agent.bat --port 8765` (any argument switches to CLI mode) or `--cli`. `--gui` opens the window together with flags like `--pin` or `--dry-run`.
 >
-> The config file `agent_config.json` is created automatically next to the exe on first run. Configs from the older Python agent are compatible. When installed, it lives in the installed folder; the installer copies it there from the extracted folder the first time.
+> The config file `agent_config.json` is created automatically next to the exe on first run. Configs from the older Python agent are compatible. When installed, it lives in the folder you chose in setup (by default `%LOCALAPPDATA%\Programs\PC Remote Agent`).
 
 ### Online (Telegram bot)
 
-1. Start the agent on the PC and make sure it has internet. The **Online** card in the agent window shows an 8-digit pairing code (or already linked account).
+1. Start the agent on the PC and make sure it has internet and **Local-only mode is off** (header pill **Online** or **Internet allowed**; if it says **Local only**, click **Allow internet** in the Network mode & privacy card). The **Online** card in the agent window then shows an 8-digit pairing code (or already linked account).
 2. On the app's login screen, scroll to **Online (Telegram bot)**. Optionally type the 8-digit pairing code from the agent window, then tap **Open the Telegram bot** (it opens `https://t.me/pcremote_online_bot` or `https://t.me/pcremote_online_bot?start=<code>`).
 3. In the private chat with the bot, send the 8-digit code (or tap Start when the code was pre-filled). The bot replies **Linked to: <PC name>** and shows a command keyboard.
 4. Use the buttons or commands below. No port forwarding, VPN, or extra app is needed — the PC agent dials out to the relay.
@@ -178,8 +182,8 @@ Both the Windows agent and the Android app update themselves from the relay Work
 | URL | Contents |
 |---|---|
 | `/updates/agent/latest.json` | Agent manifest: `version`, `url`, `sha256`, `size`, `notes` |
-| `/updates/agent/pc-remote-agent.exe` | Latest agent executable |
-| `/updates/agent/PC-Remote-Agent.zip` | Latest full agent bundle (exe + `install.bat` + `run_agent.bat` + README) |
+| `/updates/agent/pc-remote-agent.exe` | Latest agent executable (used by self-update) |
+| `/updates/agent/PC-Remote-Setup.exe` | Latest Windows setup exe (same file as the GitHub release asset) |
 | `/updates/android/latest.json` | App manifest: `version`, `version_code`, `url`, `sha256`, `size`, `notes` |
 | `/updates/android/PC-Remote.apk` | Latest signed Android APK |
 
@@ -190,7 +194,7 @@ Both the Windows agent and the Android app update themselves from the relay Work
 - `agent_config.json` is not modified: the PIN hash, LAN session settings, `online_id`, `online_secret`, and `relay_url` stay in place.
 - Updates must download over **HTTPS** (plain HTTP is accepted only for loopback addresses used in tests). The download is capped at 64 MiB and a checksum, size, or HTTP failure leaves the current executable untouched.
 - From the console: `run_agent.bat --check-update` only checks and prints the result; `run_agent.bat --update` installs the newer build in place and starts it. Both respect `--relay <url>` (its `/updates` path) and the `PC_REMOTE_UPDATE_URL` environment variable. Normally the update base follows `DEFAULT_RELAY_URL` or your configured relay, so self-hosted relays serve their own updates.
-- An installed agent updates **inside its installed folder**, so the Start Menu/Desktop shortcuts, the Apps entry, and Start with Windows keep working without reinstalling. To move an installed agent to a new version manually, run `install.bat` from the newer ZIP again — it replaces the installed exe and keeps the installed `agent_config.json`.
+- An installed agent updates **inside its installed folder**, so the Start Menu/Desktop shortcuts, the Apps entry, and Start with Windows keep working without reinstalling. To move an installed agent to a new version manually, run the newer `PC-Remote-Setup.exe` — it remembers your chosen folder, replaces the installed exe, and keeps the installed `agent_config.json`.
 
 **Android app**
 - Open **Settings → App update** and tap the row. The app reads `android/latest.json`, compares `version_code` with the installed package, and downloads the APK into its private cache while hashing it. When the SHA-256 and size match, the row shows **Ready to install**; tap it again to open the Android system installer.
@@ -286,6 +290,12 @@ Quick buttons below the screen: **Keyboard** (type text including Arabic, restor
 - **File transfer and clipboard APIs require the same login token.** The file browser can read, write, rename, create folders, and delete anything the Windows user running the agent can access (deleting a folder removes its contents), and uploads replace existing files only when the app confirms first. `--dry-run` turns uploads, deletes, renames, and folder creation into simulated responses. LAN traffic is plain HTTP — see the previous bullet.
 - `agent_config.json` stores LAN PIN/token **hashes**, the per-install **online relay secret** (needed to authenticate the PC to the relay), and settings. Protect the file if other people use the same Windows account.
 
+### Local-only privacy mode
+
+- Turn on **Block internet (Local only)** (or run `pc-remote-agent.exe --local-only on`) when you want a guarantee that the PC agent sends nothing outside your private network. While it is on, the agent closes any live Telegram relay WebSocket, does not open new outbound connections, refuses update checks/downloads, and shows **Local only** in the window header; LAN control from the phone keeps working normally.
+- The setting is saved as `"local_only": true` in `agent_config.json` (default `false`). Turning it off in the window (`Allow internet`) or with `--local-only off` lets the Telegram relay reconnect and re-enables updates; `--local-only status` prints the saved state. The setting applies to the running agent immediately when switched in the window; CLI changes take effect on the next start (or use the window switch on a running copy).
+- This mode covers every outbound connection the agent itself makes (Telegram relay tunnel and self-update). The Android app is separate: it only talks to the PC over your LAN, opens Telegram when you tap **Open the Telegram bot**, and checks its own updates when you tap **App update**.
+
 ### Online mode
 
 - **Agent updates are verified:** the agent fetches only HTTPS update URLs (plus loopback HTTP for tests), caps downloads at 64 MiB, and checks both the manifest's size and SHA-256 before replacing the exe. `agent_config.json` is never overwritten by an update.
@@ -314,17 +324,18 @@ Want to try things safely? Start the agent with `--dry-run` (or `run_agent.bat -
 | `--max-width` | Max stream width in pixels (256–7680; GUI presets 144p–4320p) | `1280` (720p) |
 | `--quality` | JPEG quality (25–90) | `60` |
 | `--relay` | Override the Online relay base URL for this run only | built-in `DEFAULT_RELAY_URL` |
+| `--local-only <on\|off\|status>` | Block all outbound internet from the agent (Telegram relay + updates) and keep LAN only; `status` prints the saved setting. With no value it means `on` | off |
 | `--update` | Download, verify, install the latest agent build in place, then start it (no server needed) | off |
 | `--check-update` | Print whether a newer agent build is available, without installing | off |
-| `--install` | Install for this Windows user: copy exe + settings to `%LOCALAPPDATA%\Programs\PC Remote Agent`, add shortcuts and the Apps entry, turn on Start with Windows, and open the installed copy (no server needed) | off |
-| `--uninstall` | Remove Start with Windows, shortcuts, the Apps entry and the installed folder (use the installed exe, or close the agent first) | off |
+| `--install` | Legacy CLI installer (normal installs use `PC-Remote-Setup.exe`): copy exe + settings to `%LOCALAPPDATA%\Programs\PC Remote Agent`, add shortcuts and the Apps entry, turn on Start with Windows, and open the installed copy (no server needed) | off |
+| `--uninstall` | Uninstall the agent: launches the setup uninstaller (`unins000.exe`) when installed by `PC-Remote-Setup.exe`; otherwise removes Start with Windows, shortcuts, the Apps entry and the legacy install folder (close the agent first) | off |
 | `--autostart <on\|off\|status>` | Turn Start with Windows on/off for the running exe, or print whether it is on | — |
 | `--config` | Config file path | `agent_config.json` next to the exe |
 | `--gui` | Open the GUI window, optionally with other flags | the window is the default with no arguments |
 | `--cli` | Force console mode even with no arguments | — |
 | `--help` / `--version` | Show help / version | — |
 
-Examples: `run_agent.bat --fps 7 --quality 50 --max-width 1920` (CLI, 1080p cap), `run_agent.bat --gui --dry-run`, `run_agent.bat --check-update`, `install.bat` (same as `pc-remote-agent.exe --install`), `pc-remote-agent.exe --autostart on`, or `run_agent.bat --cli`. Launch-time flags (`--host`, `--port`, `--fps`, `--max-width`, `--quality`) are saved to `agent_config.json` on the first save; `--relay` is never saved (use the `PC_REMOTE_RELAY_URL` environment variable or `"relay_url"` in the config for a persistent override). `--update` and `--check-update` take their update base from the same relay choice; set `PC_REMOTE_UPDATE_URL` to use a different update host. `--install`, `--uninstall`, and `--autostart` work without admin rights and never start the LAN server; when installing, pass `--config <path>` if your existing settings are not in the same folder as the exe. The installer writes Start with Windows to `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (`PC Remote Agent` = `"<installed exe>" --gui`) and the Apps list entry to `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\PC Remote Agent`.
+Examples: `run_agent.bat --fps 7 --quality 50 --max-width 1920` (CLI, 1080p cap), `run_agent.bat --gui --dry-run`, `run_agent.bat --check-update`, `pc-remote-agent.exe --autostart on`, `pc-remote-agent.exe --local-only on`, or `run_agent.bat --cli`. Normal installation is `PC-Remote-Setup.exe` (bilingual wizard with folder and Start with Windows choices). Launch-time flags (`--host`, `--port`, `--fps`, `--max-width`, `--quality`) are saved to `agent_config.json` on the first save; `--relay` is never saved (use the `PC_REMOTE_RELAY_URL` environment variable or `"relay_url"` in the config for a persistent override). `--update` and `--check-update` take their update base from the same relay choice; set `PC_REMOTE_UPDATE_URL` to use a different update host. `--install`, `--uninstall`, `--autostart`, and `--local-only` work without admin rights and never start the LAN server; when using legacy `--install`, pass `--config <path>` if your existing settings are not in the same folder as the exe. `--local-only on|off` only saves the setting for the next start (use the window switch to toggle a running agent immediately); `--check-update` and `--update` refuse to touch the network while Local-only mode is on. Setup writes Start with Windows to `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` (`PC Remote Agent` = `"<installed exe>" --gui`) and registers the Apps entry under `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\{EF8C1810-7614-4F53-9A54-D9B44B92921C}_is1` (legacy `--install` uses `...\Uninstall\PC Remote Agent`).
 
 ---
 
@@ -336,6 +347,7 @@ Examples: `run_agent.bat --fps 7 --quality 50 --max-width 1920` (CLI, 1080p cap)
   ```
   Phone and PC must be on the same network (not an isolated guest network). Turn off VPNs on the phone while testing Local mode.
 - **Online mode:** no inbound firewall rule and no port forwarding. The PC only needs outbound HTTPS/WSS access to the relay (`*.workers.dev`) and Telegram.
+- **Local-only mode:** needs only the same LAN access as Local mode above — the agent makes no outbound internet connections at all, so it works with no internet or with outbound traffic blocked; Telegram and in-app updates stay off until you allow internet again.
 - Use a static DHCP reservation for the PC if its LAN IP changes often.
 
 ---
@@ -347,11 +359,15 @@ Examples: `run_agent.bat --fps 7 --quality 50 --max-width 1920` (CLI, 1080p cap)
 | "Could not reach the PC" | Make sure the agent window is open, the address is correct, the phone is on the same Wi-Fi, and Windows Firewall allows TCP 8765 on Private networks. |
 | "Wrong PIN" | Check the PIN in the agent window. If hidden, click **Change PIN** or run `run_agent.bat --pin 123456`. |
 | "Too many wrong attempts" | Wait 30 seconds and try again. |
-| SmartScreen warns on first run | **More info → Run anyway**, or build the exe yourself from `agent/`. |
+| SmartScreen warns on first run | The setup and agent exes are not code-signed: click **More info → Run anyway**, or build the exe yourself from `agent/`. |
+| Setup says PC Remote Agent is currently running | Close the agent window (right-click its taskbar button → Close, or use its close button), then click **OK** in the setup prompt to continue. |
 | "Access denied" when killing a process | Windows refused; run the agent as administrator if you need to close that process. |
 | Screen is black | The Windows lock screen is not streamed — unlock the PC first. |
 | Port 8765 is in use | Run with `--port 9000` (CLI) or `--gui --port 9000`, then use `IP:9000` in the app. |
 | Online card shows "Connecting…" | The PC cannot reach the relay: check internet/DNS/proxy/firewall for `*.workers.dev`; Local mode still works. |
+| Online card shows "Blocked — Local only" | Local-only mode is on and blocks internet by design. Click **Allow internet** in the Network mode & privacy card (or run `pc-remote-agent.exe --local-only off` and restart the agent) if you want to use the Telegram bot. |
+| Update card says updates are off / "blocked by Local-only mode" | Local-only mode is blocking the update server. Allow internet, then press **Update** again. |
+| Agent still cannot reach Telegram/updates after `--local-only off` | CLI changes are saved for the next start; toggle the switch in the agent window to apply immediately, or restart the agent. |
 | Telegram bot says the code is invalid or unknown | Use the current 8-digit code from the agent window; a restart generates a new code. |
 | Bot says the PC is not connected | The agent must be running and its Online card must show a code or linked account. |
 | Bot says the PC is linked to another account | Have that Telegram account send `/unlink` (confirm the button), then pair again with the current code. |
@@ -363,11 +379,11 @@ Examples: `run_agent.bat --fps 7 --quality 50 --max-width 1920` (CLI, 1080p cap)
 | Bot buttons say "old message" / nothing happens | Send `/start` again to refresh the keyboard. |
 | Terminal command hangs | Interactive commands wait for stdin; use **Stop** (or `/stop` in Online mode). |
 | Agent GUI vs console | No arguments → window. Any argument → CLI, except the management flags `--install`, `--uninstall`, and `--autostart` which never start the server. Add `--gui` for window with flags, `--cli` for console with no flags. |
-| Agent doesn't open when signing in to Windows | Turn on **Start with Windows** in the agent window (or run `pc-remote-agent.exe --autostart on`). If it still doesn't open, check that Windows Settings → Apps shows **PC Remote Agent** and that the installed exe still exists in `%LOCALAPPDATA%\Programs\PC Remote Agent`. |
-| Installer says "PC Remote Agent is already running on …" | An older copy (for example the portable exe) is still listening on that port. Close that window, then open **PC Remote** from the Start Menu or Desktop (or sign out and back in with Start with Windows on). |
+| Agent doesn't open when signing in to Windows | Turn on **Start with Windows** in the agent window (or run `pc-remote-agent.exe --autostart on`), or re-run `PC-Remote-Setup.exe` and keep the start-with-Windows task checked. If it still doesn't open, check that Windows Settings → Apps shows **PC Remote Agent** and that its installed exe still exists in the folder you chose. |
+| Legacy `install.bat` says "PC Remote Agent is already running on …" | An older copy is still listening on that port. Close that window, then open **PC Remote** from the Start Menu or Desktop (or sign out and back in with Start with Windows on). |
 | Start with Windows was on, but the exe was moved or deleted | Launch the agent once from its new location; the next launch re-points the startup entry at the running copy automatically. |
-| Leftover files after uninstalling while the agent was open | Use **Settings → Apps → PC Remote Agent → Uninstall** from the installed copy: it deletes locked files automatically a moment after its process exits. Otherwise close every agent window from that folder and run `--uninstall` again. |
-| How do I remove the agent completely? | Close the agent, then **Settings → Apps → Installed apps → PC Remote Agent → Uninstall** (or run the installed `pc-remote-agent.exe --uninstall`). This removes Start with Windows, the shortcuts, the Apps entry and `%LOCALAPPDATA%\Programs\PC Remote Agent`; the extracted ZIP folder is left for you to delete. |
+| Setup or uninstaller cannot replace/remove files | Close the agent window first, then run setup/uninstall again. Inno Setup asks before continuing when the agent is still running. |
+| How do I remove the agent completely? | Close the agent, then **Settings → Apps → Installed apps → PC Remote Agent → Uninstall** (or run `unins000.exe` in the folder you chose, or `pc-remote-agent.exe --uninstall` from the installed copy). This removes Start with Windows, the shortcuts, the Apps entry and the installed folder, including `agent_config.json`. |
 
 ---
 
@@ -384,9 +400,9 @@ cargo test
 ```
 
 - Output: `agent\target\release\pc-remote-agent.exe` (~2.0 MB; `opt-level = "s"` + LTO + strip + `panic = "abort"`, Windows GUI subsystem with console attachment in CLI mode).
-- **105 unit tests** cover config/security, login rate limiting, hardware stats/disks/processes (including paged listing), network info (local IP, Wi-Fi SSID, link speeds), power actions, input validation, clipboard/paste validation, file path resolution/listing/upload/overwrite/delete/rename/new-folder rules, multi-monitor selection and per-monitor input coordinates, monitor listing API and WebSocket monitor query/commands, screen capture/JPEG quality/monitor enumeration/resolution width clamping, terminal (CMD/PowerShell persistence, UTF-8, timeouts, cancel, output caps), GUI layout/translations/resolution presets/Start with Windows/update card, Online mode (pairing code/credentials, URL normalization/encoding, error mapping, status transitions), the self-updater (manifest parsing, version comparison, HTTPS/loopback URL rules, SHA-256, download + atomic exe swap, checksum rejection), and the per-user installer/startup module (registry string/DWORD round-trip, install copy + config migration, installed-exe replacement, shortcut creation, delayed cleanup).
+- **115 unit tests** cover config/security, login rate limiting, hardware stats/disks/processes (including paged listing), network info (local IP, Wi-Fi SSID, link speeds), power actions, input validation, clipboard/paste validation, file path resolution/listing/upload/overwrite/delete/rename/new-folder rules, multi-monitor selection and per-monitor input coordinates, monitor listing API and WebSocket monitor query/commands, screen capture/JPEG quality/monitor enumeration/resolution width clamping, terminal (CMD/PowerShell persistence, UTF-8, timeouts, cancel, output caps), GUI layout/translations/resolution presets/Start with Windows/Local-only/update card, Online mode (pairing code/credentials, URL normalization/encoding, error mapping, status transitions), the self-updater (manifest parsing, version comparison, HTTPS/loopback URL rules, SHA-256, download + atomic exe swap, checksum rejection), Local-only network blocking, and the per-user installer/startup module (registry string/DWORD round-trip, install copy + config migration, installed-exe replacement, shortcut creation, Inno setup-uninstaller detection, delayed cleanup).
 - Main crates: `axum` + `tokio` (HTTP/WebSocket), `tokio-tungstenite` with `native-tls` (Windows SChannel for the Online tunnel), `reqwest` with `native-tls` (blocking HTTPS downloads for self-update), `windows` (Win32 GDI/input/process/network APIs), `image` (JPEG), `sha2` + `base64` + `rand`, `clap`.
-- Sources: `online.rs` (relay tunnel + request handlers + update base URL), `updater.rs` (self-update manifest, download, verify, swap, restart helper), `startup.rs` (per-user install/uninstall, Start with Windows registry, Start Menu/Desktop shortcuts, Apps entry), `gui.rs` (Win32 GUI + Online + Start with Windows + Software update cards), `server.rs` (LAN REST/WS, `/api/monitors`, `/api/files/rename`, `/api/files/mkdir`, screen WebSocket `monitor` query), `files.rs` (safe folder listing, path resolution, file validation, delete, rename, folder creation), `terminal.rs`, `system_ops.rs`, `temps.rs`, `netinfo.rs`, `screen.rs`, `input.rs`, `security.rs`, `config.rs`.
+- Sources: `online.rs` (relay tunnel + request handlers + update base URL), `updater.rs` (self-update manifest, download, verify, swap, restart helper), `startup.rs` (instance mutex, legacy per-user install/uninstall, Start with Windows registry, shortcuts, Apps entry, hand-off to the setup uninstaller), `gui.rs` (Win32 GUI + Online + Start with Windows + Network mode + Software update cards), `server.rs` (LAN REST/WS, `/api/monitors`, `/api/files/rename`, `/api/files/mkdir`, screen WebSocket `monitor` query), `files.rs` (safe folder listing, path resolution, file validation, delete, rename, folder creation), `terminal.rs`, `system_ops.rs`, `temps.rs`, `netinfo.rs`, `screen.rs`, `input.rs`, `security.rs`, `config.rs`, `netmode.rs`.
 
 ### Relay (Cloudflare, free)
 
@@ -396,7 +412,7 @@ npm install
 npm test
 ```
 
-- `npm test` runs 7 update-endpoint checks, 5 publish-helper checks, and 35 end-to-end relay checks (mock Telegram API + fake agent + real `wrangler dev`): pairing, Arabic replies, rate limiting, callbacks, rich status/process/disk tables with RTL and plain-text fallback, status warnings and network/top-process rows, process pagination, live-socket selection, kill/power/unlink confirmations, HTML terminal code blocks with repeat and reply-to-run, monitor-selection screenshots, chunking, reconnect, unlink, and offline timeout.
+- `npm test` runs 8 update-endpoint checks, 5 publish-helper checks, and 35 end-to-end relay checks (mock Telegram API + fake agent + real `wrangler dev`): pairing, Arabic replies, rate limiting, callbacks, rich status/process/disk tables with RTL and plain-text fallback, status warnings and network/top-process rows, process pagination, live-socket selection, kill/power/unlink confirmations, HTML terminal code blocks with repeat and reply-to-run, monitor-selection screenshots, chunking, reconnect, unlink, and offline timeout.
 - Deploying the Worker, creating the `UPDATES` KV namespace, publishing agent/app releases, secrets, and webhook setup are documented in [`cloudflare/README.md`](cloudflare/README.md).
 
 ### App (Android)
@@ -419,16 +435,22 @@ gradlew.bat testDebugUnitTest
 
 ### Rebuilding the release artifacts
 
-1. Bump the version in `agent/Cargo.toml` and the matching `versionName` (plus `versionCode`) in `android/app/build.gradle.kts`, and update the badge/badge string in the app/resource files.
-2. Build the release agent and Android APK with the production `DEFAULT_RELAY_URL`, `DEFAULT_UPDATE_BASE`, and `online_bot_username`.
-3. Copy `android\app\build\outputs\apk\release\app-release.apk` to `dist\PC-Remote.apk`.
-4. Zip `agent\target\release\pc-remote-agent.exe`, `agent\install.bat`, `run_agent.bat`, and this `README.md` into `dist\PC-Remote-Agent.zip`.
-5. Publish the update files and manifests to the relay Worker's `UPDATES` KV namespace and verify them live (from `cloudflare/`, after `wrangler login` and `npm install`):
+Requirements for the installer: [Inno Setup 6](https://jrsoftware.org/isdl.php) (free). `scripts/build-setup.mjs` finds `ISCC.exe` via `--iscc`, `INNO_SETUP_ISCC`, PATH, or the default per-user/per-machine install folders.
+
+1. Bump the version in `agent/Cargo.toml` and the matching `versionName` (plus `versionCode`) in `android/app/build.gradle.kts`, update the fallback version in `MainActivity.kt` and the README badge, and build the release agent (`agent/cargo build --release`).
+2. Build the release Android APK with the production `DEFAULT_UPDATE_BASE` and `online_bot_username`, then copy `android\app\build\outputs\apk\release\app-release.apk` to `dist\PC-Remote.apk`.
+3. Build the single Windows setup exe (from the repository root):
+   ```
+   node scripts/build-setup.mjs
+   ```
+   Output: `dist\PC-Remote-Setup.exe` (~3 MB), built from `agent\installer\PC-Remote.iss` with the version read from `agent/Cargo.toml`. Options: `--agent <exe>`, `--output <dir>`, `--iscc <ISCC.exe>`, `--quiet`. No ZIP is built or distributed.
+4. Publish the update files and manifests to the relay Worker's `UPDATES` KV namespace and verify them live (from `cloudflare/`, after `wrangler login` and `npm install`):
    ```
    node scripts/publish-release.mjs --dry-run --notes "What changed"
    node scripts/publish-release.mjs --verify --notes "What changed"
    ```
-   The script checks that the agent and app versions match, hashes the exe/APK/zip, uploads assets before the `latest.json` manifests, and with `--verify` fetches both public manifests to confirm them. Use `--only agent`, `--only android`, `--no-zip`, or `--local` as needed. If the Worker code changed, redeploy it first with `npx wrangler deploy`.
+   The script checks that the agent and app versions match, hashes the exe/setup/APK, uploads assets (including `agent/PC-Remote-Setup.exe`) before the `latest.json` manifests, and with `--verify` fetches both public manifests to confirm them. Use `--only agent`, `--only android`, `--no-setup`, or `--local` as needed. If the Worker code changed, redeploy it first with `npx wrangler deploy`.
+5. Create the GitHub release (tag `v<version>`) and attach **`dist\PC-Remote-Setup.exe`** and **`dist\PC-Remote.apk`** as its only assets — the Windows download is the single setup EXE; no ZIP is uploaded.
 
 Installed agents and apps then pick up the new build from their **Update / App update** buttons; no new GitHub download is needed.
 
@@ -443,7 +465,7 @@ Installed agents and apps then pick up the new build from their **Update / App u
 - Some sensors depend on hardware/drivers: GPU temperatures need AMD ADL (`atiadlxx.dll`); CPU temperatures need firmware thermal zones or an AMD APU sensor.
 - **Online mode and in-app updates require internet** (the relay Worker). Online mode covers the bot commands listed above (no live screen stream/touch control); screenshot, terminal, and file-less commands only. Free Cloudflare quotas (Workers 100k requests/day, KV 100k reads + 1k writes/day) are far above normal personal use, but a heavily used shared bot could hit them.
 - **In-app updates keep the agent window/phone app under your control:** the Android system installer always asks for confirmation (and "install unknown apps" on first use); the agent closes and restarts its own window after swapping the exe (save any other work first).
-- **The APK is signed with the debug key** and the exe is not code-signed (no paid certificates). Seamless Android updates depend on every release being signed with the same key; switching keys requires one manual reinstall.
+- **The APK is signed with the debug key** and the exe/setup are not code-signed (no paid certificates), so Windows SmartScreen may warn on first run. Seamless Android updates depend on every release being signed with the same key; switching keys requires one manual reinstall.
 - **Tools need Local mode:** file browsing/transfers and clipboard sync talk directly to the agent on the same Wi‑Fi; they are not proxied through the Telegram Online mode. One transfer runs at a time; rotation is handled in place, so a running transfer keeps going, but it is cancelled if the app is closed. Rename, New folder, and image preview need agent 1.6.0+ (older agents show an error for the file operations and no monitor chip appears). The Android clipboard can only be read while the app is in the foreground, and phone → PC clipboard text is capped at 1 MB (Quick Paste and keyboard paste at 2000 characters).
 
 ---
@@ -452,12 +474,13 @@ Installed agents and apps then pick up the new build from their **Update / App u
 
 ```
 agent/src/
-├─ main.rs         ← CLI/GUI startup, banner (LAN PIN + Online pairing code), --update/--check-update/--install/--uninstall/--autostart
-├─ gui.rs          ← Win32/GDI window: PIN, addresses, stream quality, Start with Windows, Online + Software update cards
-├─ updater.rs      ← self-update: manifest, HTTPS download, SHA-256/size verify, exe swap, restart/cleanup
+├─ main.rs         ← CLI/GUI startup, banner (LAN PIN + Online pairing code), --update/--check-update/--install/--uninstall/--autostart/--local-only
+├─ gui.rs          ← Win32/GDI window: PIN, addresses, stream quality, Start with Windows, Network mode, Online + Software update cards
+├─ netmode.rs      ← Local-only mode guard shared by the relay tunnel and updater (blocks outbound internet)
+├─ updater.rs      ← self-update: manifest, HTTPS download, SHA-256/size verify, exe swap, restart/cleanup (refuses network while Local-only)
 ├─ startup.rs      ← per-user install/uninstall, Start with Windows registry, Start Menu/Desktop shortcuts, Apps entry
-├─ online.rs       ← outbound WSS tunnel to the relay, request handlers, update base URL
-├─ config.rs       ← settings, LAN PIN/token hashes, online_id / online_secret / relay_url
+├─ online.rs       ← outbound WSS tunnel to the relay, request handlers, update base URL (closed/held off while Local-only)
+├─ config.rs       ← settings, LAN PIN/token hashes, online_id / online_secret / relay_url, local_only
 ├─ server.rs       ← LAN REST + WebSocket routes (axum)
 ├─ system_ops.rs   ← stats, disks, processes, power
 ├─ temps.rs        ← optional hardware temperatures (ADL + thermal zones)
@@ -468,14 +491,16 @@ agent/src/
 ├─ terminal.rs     ← persistent PowerShell/CMD sessions
 └─ security.rs     ← login rate limiting
 
-agent/install.bat  ← one-click per-user installer wrapper (runs pc-remote-agent.exe --install)
+agent/installer/PC-Remote.iss ← Inno Setup script: per-user wizard, folder picker, Start with Windows task, shortcuts, uninstaller
+agent/install.bat  ← legacy CLI installer wrapper (runs pc-remote-agent.exe --install); the normal installer is PC-Remote-Setup.exe
+scripts/build-setup.mjs ← builds dist/PC-Remote-Setup.exe from the release exe and PC-Remote.iss
 
 cloudflare/
 ├─ src/index.js        ← Worker entry: /health, /telegram, /agent/ws, /updates/* (KV UPDATES)
 ├─ src/relay.js        ← Durable Object: pairing, bindings, WebSocket routing, Telegram API
 ├─ src/i18n.js         ← English/Arabic bot strings
 ├─ scripts/publish-release.mjs ← builds manifests, hashes artifacts, uploads to KV UPDATES
-├─ test/updates.test.mjs       ← 7 update-endpoint tests
+├─ test/updates.test.mjs       ← 8 update-endpoint tests
 ├─ test/publish.test.mjs       ← 5 publish-helper tests
 ├─ test/relay.integration.mjs  ← 35 end-to-end relay tests
 ├─ wrangler.jsonc      ← Worker, SQLite Durable Object, KV UPDATES binding

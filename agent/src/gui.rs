@@ -91,6 +91,9 @@ const C_AMBER: COLORREF = rgb(251, 191, 36);
 const C_OK_BG: COLORREF = rgb(13, 36, 31);
 const C_OK_BORDER: COLORREF = rgb(22, 78, 64);
 const C_OK_TEXT: COLORREF = rgb(209, 250, 229);
+const C_WARN_BG: COLORREF = rgb(48, 36, 8);
+const C_WARN_BORDER: COLORREF = rgb(120, 90, 18);
+const C_WARN_TEXT: COLORREF = rgb(254, 243, 199);
 const C_BTN: COLORREF = rgb(27, 42, 65);
 const C_BTN_HOVER: COLORREF = rgb(38, 58, 87);
 const C_BTN_BORDER: COLORREF = rgb(47, 70, 102);
@@ -350,7 +353,6 @@ fn parse_lang(value: &str) -> Option<Lang> {
 /// Every label drawn in the agent window, in one language.
 struct Tr {
     title: &'static str,
-    running: &'static str,
     /// Name of the *other* language, shown on the switch button.
     switch_label: &'static str,
     pin_label: &'static str,
@@ -382,6 +384,23 @@ struct Tr {
     online_hint_code: &'static str,
     online_hint_linked: &'static str,
     online_hint_connecting: &'static str,
+    online_blocked: &'static str,
+    online_hint_blocked: &'static str,
+    // network mode & privacy card
+    network_title: &'static str,
+    network_value_local: &'static str,
+    network_value_online: &'static str,
+    network_value_online_offline: &'static str,
+    network_hint_local: &'static str,
+    network_hint_online_linked: &'static str,
+    network_hint_online_waiting: &'static str,
+    network_hint_online_connecting: &'static str,
+    network_block_btn: &'static str,
+    network_allow_btn: &'static str,
+    // header status pill
+    pill_local: &'static str,
+    pill_online: &'static str,
+    pill_allowed: &'static str,
     // start with Windows card
     startup_title: &'static str,
     startup_hint_on: &'static str,
@@ -394,6 +413,7 @@ struct Tr {
     update_btn: &'static str,
     update_busy: &'static str,
     update_checking: &'static str,
+    update_blocked: &'static str,
     // PIN dialog
     dlg_caption: &'static str,
     dlg_title: &'static str,
@@ -407,7 +427,6 @@ struct Tr {
 
 const TR_AR: Tr = Tr {
     title: "ريموت الكمبيوتر",
-    running: "الوكيل يعمل",
     switch_label: "English",
     pin_label: "كود الربط (PIN) — اكتبه في تطبيق الموبايل",
     copy: "نسخ",
@@ -436,6 +455,21 @@ const TR_AR: Tr = Tr {
     online_hint_code: "ابعت الكود ده للبوت على تيليجرام لربط الكمبيوتر",
     online_hint_linked: "الكمبيوتر مربوط — افتح البوت من قسم Online في التطبيق",
     online_hint_connecting: "بيتصل بسيرفر البوت… محتاج إنترنت؛ وضع الشبكة المحلية شغال زي ما هو",
+    online_blocked: "مقفول — محلي فقط",
+    online_hint_blocked: "الإنترنت محظور — اسمح بالإنترنت من بطاقة وضع الشبكة عشان تستخدم البوت",
+    network_title: "وضع الشبكة والخصوصية",
+    network_value_local: "محلي فقط — الإنترنت محظور",
+    network_value_online: "الإنترنت مسموح — أونلاين شغال",
+    network_value_online_offline: "الإنترنت مسموح — السيرفر مش متصل",
+    network_hint_local: "مفيش بيانات بتطلع برا شبكتك: تيليجرام والتحديثات مقفولة، والشبكة المحلية شغالة",
+    network_hint_online_linked: "متصل بسيرفر تيليجرام برا شبكتك",
+    network_hint_online_waiting: "السيرفر متصل — ابعت كود الربط للبوت",
+    network_hint_online_connecting: "بيحاول يتصل بسيرفر البوت؛ الشبكة المحلية شغالة زي ما هي",
+    network_block_btn: "حظر الإنترنت (محلي فقط)",
+    network_allow_btn: "السماح بالإنترنت",
+    pill_local: "محلي فقط",
+    pill_online: "أونلاين",
+    pill_allowed: "الإنترنت مسموح",
     startup_title: "التشغيل مع الويندوز",
     startup_hint_on: "هيفتح تلقائيًا أول ما تسجل دخول الويندوز",
     startup_hint_off: "مش بيفتح لوحده — اضغط «تشغيل» عشان يفتح مع الويندوز",
@@ -446,6 +480,7 @@ const TR_AR: Tr = Tr {
     update_btn: "تحديث",
     update_busy: "جاري التحديث…",
     update_checking: "جاري فحص وجود تحديث…",
+    update_blocked: "التحديثات مقفولة — وضع محلي فقط بيمنع الإنترنت",
     dlg_caption: "تغيير كود الربط (PIN)",
     dlg_title: "كود ربط جديد",
     dlg_desc: "اكتب PIN من 4 لـ 12 رقم (أرقام فقط)",
@@ -458,7 +493,6 @@ const TR_AR: Tr = Tr {
 
 const TR_EN: Tr = Tr {
     title: "PC Remote",
-    running: "Agent running",
     switch_label: "العربية",
     pin_label: "Pairing PIN — type it in the phone app",
     copy: "Copy",
@@ -487,6 +521,21 @@ const TR_EN: Tr = Tr {
     online_hint_code: "Send this code to the Telegram bot to link this PC",
     online_hint_linked: "This PC is linked — open the bot from the app's Online section",
     online_hint_connecting: "Connecting to the bot service… needs internet; LAN mode above still works",
+    online_blocked: "Blocked — Local only",
+    online_hint_blocked: "Internet is blocked — allow it in the network card above to use the bot",
+    network_title: "Network mode & privacy",
+    network_value_local: "Local only — internet blocked",
+    network_value_online: "Internet allowed — Online active",
+    network_value_online_offline: "Internet allowed — relay not connected",
+    network_hint_local: "No data leaves your network: Telegram relay and updates are off",
+    network_hint_online_linked: "Connected to the Telegram relay outside your network",
+    network_hint_online_waiting: "Relay connected — send the pairing code to the bot to link",
+    network_hint_online_connecting: "Trying to reach the Telegram relay; LAN still works on your network",
+    network_block_btn: "Block internet (Local only)",
+    network_allow_btn: "Allow internet",
+    pill_local: "Local only",
+    pill_online: "Online",
+    pill_allowed: "Internet allowed",
     startup_title: "Start with Windows",
     startup_hint_on: "Opens automatically when you sign in to Windows",
     startup_hint_off: "Does not open on its own — press Turn on to start it with Windows",
@@ -497,6 +546,7 @@ const TR_EN: Tr = Tr {
     update_btn: "Update",
     update_busy: "Updating…",
     update_checking: "Checking for updates…",
+    update_blocked: "Updates are off — Local-only mode blocks the internet",
     dlg_caption: "Change pairing PIN",
     dlg_title: "New pairing PIN",
     dlg_desc: "Enter a 4-12 digit PIN (numbers only)",
@@ -700,6 +750,8 @@ enum HitAction {
     Language,
     /// Turns "Start with Windows" on or off.
     Startup,
+    /// Turns Local-only (block internet) mode on or off.
+    LocalOnly,
     /// Checks for, downloads and installs a newer agent build.
     Update,
 }
@@ -809,6 +861,12 @@ struct Layout {
     status_text: RECT,
     status_dot: (i32, i32, i32),
     status_note: RECT,
+    network_card: RECT,
+    network_title: RECT,
+    network_value: RECT,
+    network_hint: RECT,
+    network_btn: RECT,
+    network_dot: (i32, i32, i32),
     online_card: RECT,
     online_title: RECT,
     online_value: RECT,
@@ -875,6 +933,13 @@ impl Layout {
         shift(&mut self.status_note);
         self.status_dot.0 += dx;
         self.status_dot.1 += dy;
+        shift(&mut self.network_card);
+        shift(&mut self.network_title);
+        shift(&mut self.network_value);
+        shift(&mut self.network_hint);
+        shift(&mut self.network_btn);
+        self.network_dot.0 += dx;
+        self.network_dot.1 += dy;
         shift(&mut self.online_card);
         shift(&mut self.online_title);
         shift(&mut self.online_value);
@@ -924,7 +989,7 @@ impl Layout {
         l.client_w = w;
         l.title = rect(left, p(18), right, p(54));
         l.subtitle = rect(left, p(52), right, p(72));
-        l.status_pill = rect(left, p(24), left + p(150), p(58));
+        l.status_pill = rect(left, p(24), left + p(172), p(58));
         l.lang_btn = rect(l.status_pill.right + p(8), p(24), l.status_pill.right + p(8) + p(92), p(58));
 
         let pin_top = p(88);
@@ -1024,7 +1089,20 @@ impl Layout {
         l.status_dot = (right - p(26), status_top + p(25), p(5));
         l.status_note = rect(left + p(18), status_top + p(42), right - p(18), status_top + p(64));
 
-        let online_top = l.status_card.bottom + p(14);
+        let network_top = l.status_card.bottom + p(14);
+        l.network_card = rect(left, network_top, right, network_top + p(136));
+        l.network_title = rect(left + p(18), network_top + p(12), right - p(40), network_top + p(32));
+        l.network_value = rect(left + p(18), network_top + p(34), right - p(18), network_top + p(58));
+        l.network_hint = rect(left + p(18), network_top + p(60), right - p(18), network_top + p(82));
+        l.network_btn = rect(
+            left + p(18),
+            network_top + p(88),
+            left + p(18) + p(240),
+            network_top + p(122),
+        );
+        l.network_dot = (right - p(26), network_top + p(22), p(5));
+
+        let online_top = l.network_card.bottom + p(14);
         l.online_card = rect(left, online_top, right, online_top + p(112));
         l.online_title = rect(left + p(18), online_top + p(12), right - p(40), online_top + p(32));
         l.online_value = rect(left + p(18), online_top + p(32), right - p(18), online_top + p(80));
@@ -1079,6 +1157,13 @@ impl Layout {
             l.status_note = mirror_rect(l.status_note, w);
             let (dx, dy, dr) = l.status_dot;
             l.status_dot = (w - dx, dy, dr);
+            l.network_card = mirror_rect(l.network_card, w);
+            l.network_title = mirror_rect(l.network_title, w);
+            l.network_value = mirror_rect(l.network_value, w);
+            l.network_hint = mirror_rect(l.network_hint, w);
+            l.network_btn = mirror_rect(l.network_btn, w);
+            let (dx, dy, dr) = l.network_dot;
+            l.network_dot = (w - dx, dy, dr);
             l.online_card = mirror_rect(l.online_card, w);
             l.online_title = mirror_rect(l.online_title, w);
             l.online_value = mirror_rect(l.online_value, w);
@@ -1102,6 +1187,7 @@ fn build_hits(layout: &Layout, entries: &[AddrEntry]) -> Vec<Hit> {
         Hit { rect: layout.btn_change_pin, action: HitAction::ChangePin },
         Hit { rect: layout.lang_btn, action: HitAction::Language },
         Hit { rect: layout.startup_btn, action: HitAction::Startup },
+        Hit { rect: layout.network_btn, action: HitAction::LocalOnly },
         Hit { rect: layout.update_btn, action: HitAction::Update },
     ];
     for (i, row) in layout.rows.iter().enumerate() {
@@ -1185,6 +1271,8 @@ struct GuiState {
     autostart: bool,
     /// Transient feedback in the startup card: (text, until, colour).
     startup_feedback: Option<(String, Instant, COLORREF)>,
+    /// Transient feedback in the network mode card: (text, until, colour).
+    network_feedback: Option<(String, Instant, COLORREF)>,
     shutdown: Option<Shutdown>,
 }
 
@@ -1252,6 +1340,7 @@ impl GuiState {
             settings_feedback: None,
             autostart,
             startup_feedback: None,
+            network_feedback: None,
             shutdown: Some(shutdown),
         }
     }
@@ -1420,18 +1509,27 @@ impl GuiState {
                 C_MUTED,
                 start,
             );
-            fill_round(mem, &l.status_pill, self.px(17), C_OK_BG, C_OK_BORDER);
+            let local_only = self.online_snapshot.local_only;
+            let online = !local_only && self.online_snapshot.connected;
+            let (pill_bg, pill_border, pill_dot, pill_text_color, pill_label) = if local_only {
+                (C_OK_BG, C_OK_BORDER, C_GREEN, C_OK_TEXT, tr.pill_local)
+            } else if online {
+                (C_WARN_BG, C_WARN_BORDER, C_AMBER, C_WARN_TEXT, tr.pill_online)
+            } else {
+                (C_WARN_BG, C_WARN_BORDER, C_AMBER, C_WARN_TEXT, tr.pill_allowed)
+            };
+            fill_round(mem, &l.status_pill, self.px(17), pill_bg, pill_border);
             let pill = l.status_pill;
             let cy = (pill.top + pill.bottom) / 2;
             let dot_x = if lang.is_rtl() { pill.left + self.px(20) } else { pill.right - self.px(20) };
-            fill_circle(mem, dot_x, cy, self.px(4), C_GREEN);
+            fill_circle(mem, dot_x, cy, self.px(4), pill_dot);
             let pill_text = if lang.is_rtl() {
                 rect(pill.left + self.px(34), pill.top, pill.right - self.px(12), pill.bottom)
             } else {
                 rect(pill.left + self.px(12), pill.top, pill.right - self.px(34), pill.bottom)
             };
             // The pill text sits next to the dot: left in Arabic, right in English.
-            draw_text(mem, tr.running, &pill_text, self.fonts.btn, C_OK_TEXT, end);
+            draw_text(mem, pill_label, &pill_text, self.fonts.btn, pill_text_color, end);
             self.draw_button(
                 mem,
                 &l.lang_btn,
@@ -1696,8 +1794,83 @@ impl GuiState {
                 start,
             );
 
-            // ---- online (Telegram bot) card
+            // ---- network mode & privacy card
             let snap = &self.online_snapshot;
+            fill_round(mem, &l.network_card, l.radius_lg, C_CARD, C_CARD_BORDER);
+            draw_text(
+                mem,
+                tr.network_title,
+                &l.network_title,
+                self.fonts.heading,
+                C_MUTED,
+                start,
+            );
+            let (ndx, ndy, ndr) = l.network_dot;
+            let (net_value, net_value_color, net_hint, net_hint_color) = if snap.local_only {
+                (
+                    tr.network_value_local.to_string(),
+                    C_GREEN,
+                    tr.network_hint_local,
+                    C_FAINT,
+                )
+            } else if snap.connected && snap.linked {
+                (
+                    tr.network_value_online.to_string(),
+                    C_AMBER,
+                    tr.network_hint_online_linked,
+                    C_FAINT,
+                )
+            } else if snap.connected {
+                (
+                    tr.network_value_online.to_string(),
+                    C_AMBER,
+                    tr.network_hint_online_waiting,
+                    C_FAINT,
+                )
+            } else {
+                (
+                    tr.network_value_online_offline.to_string(),
+                    C_AMBER,
+                    tr.network_hint_online_connecting,
+                    C_FAINT,
+                )
+            };
+            let net_dot_color = if snap.local_only { C_GREEN } else { C_AMBER };
+            fill_circle(mem, ndx, ndy, ndr, net_dot_color);
+            let (net_hint, net_hint_color) = match &self.network_feedback {
+                Some((text, until, color)) if now < *until => (text.as_str(), *color),
+                _ => (net_hint, net_hint_color),
+            };
+            draw_text(
+                mem,
+                &net_value,
+                &l.network_value,
+                self.fonts.status,
+                net_value_color,
+                start | DT_END_ELLIPSIS,
+            );
+            draw_text(
+                mem,
+                net_hint,
+                &l.network_hint,
+                self.fonts.small,
+                net_hint_color,
+                start | DT_END_ELLIPSIS,
+            );
+            let net_btn_label = if snap.local_only {
+                tr.network_allow_btn
+            } else {
+                tr.network_block_btn
+            };
+            self.draw_button(
+                mem,
+                &l.network_btn,
+                net_btn_label,
+                !snap.local_only,
+                self.hover == Some(HitAction::LocalOnly),
+            );
+
+            // ---- online (Telegram bot) card
             fill_round(mem, &l.online_card, l.radius_lg, C_CARD, C_CARD_BORDER);
             draw_text(
                 mem,
@@ -1708,7 +1881,9 @@ impl GuiState {
                 start,
             );
             let (dot_x, dot_y, dot_r) = l.online_dot;
-            let dot_color = if !snap.connected {
+            let dot_color = if snap.local_only {
+                C_MUTED
+            } else if !snap.connected {
                 C_AMBER
             } else if snap.linked {
                 C_GREEN
@@ -1716,7 +1891,14 @@ impl GuiState {
                 C_ACCENT
             };
             fill_circle(mem, dot_x, dot_y, dot_r, dot_color);
-            let (value, value_color, hint, hint_color) = if !snap.connected {
+            let (value, value_color, hint, hint_color) = if snap.local_only {
+                (
+                    tr.online_blocked.to_string(),
+                    C_MUTED,
+                    tr.online_hint_blocked,
+                    C_FAINT,
+                )
+            } else if !snap.connected {
                 (
                     tr.online_connecting.to_string(),
                     C_AMBER,
@@ -1766,7 +1948,12 @@ impl GuiState {
                 C_MUTED,
                 start,
             );
-            let (update_line, update_color) = update_text(lang, &self.update_state);
+            let update_blocked = snap.local_only;
+            let (update_line, update_color) = if update_blocked {
+                (tr.update_blocked.to_string(), C_AMBER)
+            } else {
+                update_text(lang, &self.update_state)
+            };
             draw_text(
                 mem,
                 &update_line,
@@ -1775,7 +1962,7 @@ impl GuiState {
                 update_color,
                 start | DT_END_ELLIPSIS,
             );
-            let update_busy = self.update_state.is_busy();
+            let update_busy = self.update_state.is_busy() || update_blocked;
             let update_hover = !update_busy && self.hover == Some(HitAction::Update);
             let (fill, border, txt) = if update_busy {
                 (C_BTN, C_BTN_BORDER, C_MUTED)
@@ -1846,6 +2033,12 @@ impl GuiState {
                 dirty = true;
             }
         }
+        if let Some((_, until, _)) = &self.network_feedback {
+            if Instant::now() >= *until {
+                self.network_feedback = None;
+                dirty = true;
+            }
+        }
         if dirty {
             self.invalidate();
         }
@@ -1907,8 +2100,9 @@ impl GuiState {
             HitAction::Step(setting, dir) => self.step_setting(setting, dir),
             HitAction::Language => self.toggle_language(),
             HitAction::Startup => self.toggle_startup(),
+            HitAction::LocalOnly => self.toggle_local_only(),
             HitAction::Update => {
-                if !self.updater.state().is_busy() {
+                if !self.updater.state().is_busy() && !self.online_snapshot.local_only {
                     self.updater.request_update();
                     self.update_state = self.updater.state();
                     self.invalidate();
@@ -1990,6 +2184,42 @@ impl GuiState {
                 self.startup_feedback = Some((
                     startup_error(self.lang, &err),
                     Instant::now() + Duration::from_millis(4000),
+                    C_RED,
+                ));
+            }
+        }
+        self.invalidate();
+    }
+
+    /// Saves and applies Local-only mode from the network card. Turning it on
+    /// immediately closes the Telegram relay tunnel; turning it off lets the
+    /// relay reconnect in the background.
+    fn toggle_local_only(&mut self) {
+        let next = !self.online_snapshot.local_only;
+        let mut config = self.state.config.blocking_write();
+        let mut updated = config.clone();
+        updated.local_only = next;
+        match self.state.store.save(&updated) {
+            Ok(()) => {
+                *config = updated;
+                drop(config);
+                self.online.set_local_only(next);
+                self.online_snapshot = self.online.snapshot();
+                if !next {
+                    self.updater.clear_blocked();
+                }
+                self.update_state = self.updater.state();
+                self.network_feedback = Some((
+                    self.lang.tr().saved.to_string(),
+                    Instant::now() + Duration::from_millis(1800),
+                    C_GREEN,
+                ));
+            }
+            Err(_) => {
+                drop(config);
+                self.network_feedback = Some((
+                    self.lang.tr().save_failed.to_string(),
+                    Instant::now() + Duration::from_millis(3500),
                     C_RED,
                 ));
             }
@@ -3025,7 +3255,7 @@ mod tests {
         let ar = Lang::Ar.tr();
         let en = Lang::En.tr();
         let ar_fields = [
-            ar.title, ar.running, ar.pin_label, ar.copy, ar.copied, ar.change_pin,
+            ar.title, ar.pin_label, ar.copy, ar.copied, ar.change_pin,
             ar.pin_hint_copy, ar.pin_hint_hidden, ar.addr_title, ar.no_lan,
             ar.settings_title, ar.settings_note, ar.saved, ar.save_failed, ar.quality,
             ar.resolution,
@@ -3033,14 +3263,20 @@ mod tests {
             ar.note_dry_run, ar.close_title, ar.close_text, ar.dlg_caption, ar.dlg_title,
             ar.dlg_desc, ar.dlg_random, ar.dlg_save, ar.dlg_cancel, ar.dlg_new_code,
             ar.dlg_invalid, ar.update_title, ar.update_idle, ar.update_btn, ar.update_busy,
-            ar.update_checking, ar.startup_title, ar.startup_hint_on, ar.startup_hint_off,
-            ar.startup_turn_on, ar.startup_turn_off,
+            ar.update_checking, ar.update_blocked, ar.startup_title, ar.startup_hint_on,
+            ar.startup_hint_off, ar.startup_turn_on, ar.startup_turn_off,
+            ar.online_title, ar.online_blocked, ar.online_hint_blocked,
+            ar.network_title, ar.network_value_local, ar.network_value_online,
+            ar.network_value_online_offline, ar.network_hint_local,
+            ar.network_hint_online_linked, ar.network_hint_online_waiting,
+            ar.network_hint_online_connecting, ar.network_block_btn, ar.network_allow_btn,
+            ar.pill_local, ar.pill_online, ar.pill_allowed,
         ];
         for field in ar_fields {
             assert!(has_arabic(field), "Arabic table field is not Arabic: {field:?}");
         }
         let en_fields = [
-            en.title, en.running, en.pin_label, en.copy, en.copied, en.change_pin,
+            en.title, en.pin_label, en.copy, en.copied, en.change_pin,
             en.pin_hint_copy, en.pin_hint_hidden, en.addr_title, en.no_lan,
             en.settings_title, en.settings_note, en.saved, en.save_failed, en.quality,
             en.resolution,
@@ -3048,8 +3284,14 @@ mod tests {
             en.note_dry_run, en.close_title, en.close_text, en.dlg_caption, en.dlg_title,
             en.dlg_desc, en.dlg_random, en.dlg_save, en.dlg_cancel, en.dlg_new_code,
             en.dlg_invalid, en.update_title, en.update_idle, en.update_btn, en.update_busy,
-            en.update_checking, en.startup_title, en.startup_hint_on, en.startup_hint_off,
-            en.startup_turn_on, en.startup_turn_off,
+            en.update_checking, en.update_blocked, en.startup_title, en.startup_hint_on,
+            en.startup_hint_off, en.startup_turn_on, en.startup_turn_off,
+            en.online_title, en.online_blocked, en.online_hint_blocked,
+            en.network_title, en.network_value_local, en.network_value_online,
+            en.network_value_online_offline, en.network_hint_local,
+            en.network_hint_online_linked, en.network_hint_online_waiting,
+            en.network_hint_online_connecting, en.network_block_btn, en.network_allow_btn,
+            en.pill_local, en.pill_online, en.pill_allowed,
         ];
         for field in en_fields {
             assert!(!has_arabic(field), "English table field contains Arabic: {field:?}");
@@ -3146,6 +3388,11 @@ mod tests {
             (ar.settings_note, en.settings_note),
             (ar.status_text, en.status_text),
             (ar.status_note, en.status_note),
+            (ar.network_card, en.network_card),
+            (ar.network_title, en.network_title),
+            (ar.network_value, en.network_value),
+            (ar.network_hint, en.network_hint),
+            (ar.network_btn, en.network_btn),
             (ar.online_card, en.online_card),
             (ar.online_title, en.online_title),
             (ar.online_value, en.online_value),
@@ -3166,6 +3413,11 @@ mod tests {
             assert_eq!(en.settings[i].value, mirror_rect(ar.settings[i].value, w));
         }
         assert_eq!(en.status_dot.0, w - ar.status_dot.0);
+        assert_eq!(en.network_dot.0, w - ar.network_dot.0);
+        assert_eq!(en.network_dot.1, ar.network_dot.1);
+        // The Local-only switch sits on the reading-start side: left in Arabic, right in English.
+        assert!(ar.network_btn.right <= w / 2);
+        assert!(en.network_btn.left >= w / 2);
         // The copy-PIN button is on the left in Arabic and on the right in English.
         assert!(ar.btn_copy_pin.right <= w / 2);
         assert!(en.btn_copy_pin.left >= w / 2);
@@ -3207,8 +3459,11 @@ mod tests {
             assert!(hits
                 .iter()
                 .any(|h| h.action == HitAction::Startup && h.rect == layout.startup_btn));
+            assert!(hits
+                .iter()
+                .any(|h| h.action == HitAction::LocalOnly && h.rect == layout.network_btn));
             assert_eq!(hits.iter().filter(|h| matches!(h.action, HitAction::CopyUrl(_))).count(), 1);
-            assert_eq!(hits.len(), 12);
+            assert_eq!(hits.len(), 13);
             for hit in &hits {
                 assert!(
                     hit.rect.left >= 0
@@ -3268,10 +3523,14 @@ mod tests {
         assert_eq!(scrolled.online_card.top, top.online_card.top - 120);
         assert_eq!(scrolled.online_hint.bottom, top.online_hint.bottom - 120);
         assert_eq!(scrolled.online_dot.1, top.online_dot.1 - 120);
+        assert_eq!(scrolled.network_dot.1, top.network_dot.1 - 120);
+        assert_eq!(scrolled.network_btn.top, top.network_btn.top - 120);
         assert_eq!(scrolled.status_dot.1, top.status_dot.1 - 120);
         assert_eq!(scrolled.startup_card.top, top.startup_card.top - 120);
         assert_eq!(scrolled.startup_btn.top, top.startup_btn.top - 120);
         assert_eq!(top.status_card.top, top.startup_card.bottom + 14);
+        assert_eq!(top.network_card.top, top.status_card.bottom + 14);
+        assert_eq!(top.online_card.top, top.network_card.bottom + 14);
         assert_eq!(scrolled.update_card.top, top.update_card.top - 120);
         assert_eq!(scrolled.update_btn.top, top.update_btn.top - 120);
         assert_eq!(top.update_card.top, top.online_card.bottom + 14);

@@ -13,6 +13,7 @@ mod files;
 mod gui;
 mod input;
 mod netinfo;
+mod netmode;
 mod online;
 mod screen;
 mod security;
@@ -84,6 +85,16 @@ struct Cli {
     #[arg(long)]
     relay: Option<String>,
 
+    /// Block all outbound internet traffic (Telegram relay and updates):
+    /// on | off, or print the current mode with status
+    #[arg(
+        long = "local-only",
+        value_name = "on|off|status",
+        num_args = 0..=1,
+        default_missing_value = "on"
+    )]
+    local_only: Option<String>,
+
     /// Install the latest agent update in place and exit (no console needed)
     #[arg(long)]
     update: bool,
@@ -92,12 +103,12 @@ struct Cli {
     #[arg(long = "check-update")]
     check_update: bool,
 
-    /// Install for this Windows user (copy to LocalAppData, Start Menu/Desktop
-    /// shortcuts, Start with Windows) and open the installed copy
+    /// Legacy CLI install for this Windows user (normal installs use PC-Remote-Setup.exe):
+    /// copy to LocalAppData, add shortcuts and Start with Windows, then open the installed copy
     #[arg(long)]
     install: bool,
 
-    /// Remove the installed copy, its shortcuts and Start with Windows
+    /// Uninstall PC Remote Agent (opens the setup uninstaller when installed with PC-Remote-Setup.exe)
     #[arg(long)]
     uninstall: bool,
 
@@ -219,8 +230,13 @@ fn print_banner(config: &AgentConfig, shown_pin: Option<&str>, dry_run: bool, on
         println!("    Phone : http://{}:{}", config.host, config.port);
     }
     println!();
-    println!("  Online (Telegram bot): pairing code {online_code}");
-    println!("  Open the bot from the app's Online section and send this code.");
+    if config.local_only {
+        println!("  Local-only mode: ON — all internet traffic is blocked");
+        println!("  Telegram relay and software updates are off; LAN access keeps working.");
+    } else {
+        println!("  Online (Telegram bot): pairing code {online_code}");
+        println!("  Open the bot from the app's Online section and send this code.");
+    }
     println!();
     if dry_run {
         println!("  !! DRY-RUN MODE: no input, process closing or power action is executed.");
@@ -261,6 +277,16 @@ fn attach_parent_console() {
 
 fn main() -> ExitCode {
     let raw: Vec<std::ffi::OsString> = std::env::args_os().collect();
+    // `--uninstall` may hand off to the Inno Setup uninstaller in the installed
+    // folder; do not hold the instance mutex in that case or the uninstaller
+    // would think the agent is still running and refuse to start.
+    let uninstalling = raw.iter().skip(1).any(|arg| arg.to_str() == Some("--uninstall"));
+    if !uninstalling {
+        // Held from startup until exit; the setup/uninstaller checks for it via
+        // AppMutex and asks the user to close the agent before replacing files.
+        startup::hold_instance_mutex();
+    }
+
     let is_help_or_version = raw.iter().skip(1).any(|arg| {
         matches!(
             arg.to_str(),
@@ -275,8 +301,9 @@ fn main() -> ExitCode {
         .any(|arg| matches!(arg.to_str(), Some("--update" | "--check-update")));
     let has_manage_flag = raw.iter().skip(1).any(|arg| {
         arg.to_str().is_some_and(|value| {
-            matches!(value, "--install" | "--uninstall" | "--autostart")
+            matches!(value, "--install" | "--uninstall" | "--autostart" | "--local-only")
                 || value.starts_with("--autostart=")
+                || value.starts_with("--local-only=")
         })
     });
     let gui_mode = !is_help_or_version
@@ -323,6 +350,9 @@ async fn run_cli() -> ExitCode {
     if let Some(mode) = &cli.autostart {
         return run_autostart_command(mode);
     }
+    if let Some(mode) = &cli.local_only {
+        return run_local_only_command(&cli, mode);
+    }
     if cli.update || cli.check_update {
         return run_update_command(&cli);
     }
@@ -354,7 +384,8 @@ async fn run_cli() -> ExitCode {
     let app = router(state.clone());
 
     let online_code = online::new_pairing_code();
-    let online_status = Arc::new(online::OnlineStatus::new(online_code.clone()));
+    let net = netmode::NetMode::new(config.local_only);
+    let online_status = Arc::new(online::OnlineStatus::new(online_code.clone(), net));
     online::spawn(state, online_status, prepared.relay.clone());
 
     print_banner(&config, prepared.shown_pin.as_deref(), prepared.dry_run, &online_code);
@@ -383,6 +414,15 @@ fn run_update_command(cli: &Cli) -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if config.local_only {
+        let message = "Local-only mode is on — internet access is blocked (turn it off with --local-only off)";
+        if cli.check_update {
+            eprintln!("Update check failed: {message}");
+        } else {
+            eprintln!("Update failed: {message}");
+        }
+        return ExitCode::from(1);
+    }
     let base = online::update_base_url(&config, cli.relay.as_deref());
     if cli.check_update {
         return match updater::fetch_manifest(&base) {
@@ -422,7 +462,8 @@ fn run_update_command(cli: &Cli) -> ExitCode {
             println!("{line}");
         }
     };
-    match updater::perform_update(&base, &target, APP_VERSION, &mut on_state) {
+    let net = netmode::NetMode::new(config.local_only);
+    match updater::perform_update(&base, &target, APP_VERSION, &net, &mut on_state) {
         Ok(outcome) if outcome.updated => match updater::spawn_restarted_agent(&target) {
             Ok(()) => {
                 println!("Started PC Remote Agent v{}.", outcome.version);
@@ -529,6 +570,17 @@ fn run_uninstall_command() -> ExitCode {
         eprintln!("Could not locate the running agent executable");
         return ExitCode::from(1);
     };
+    // Installed by PC-Remote-Setup.exe: use its uninstaller so the Apps entry,
+    // shortcuts, shortcuts folder, registry and files are all removed cleanly.
+    if let Some(uninstaller) = startup::inno_uninstaller_near(&current_exe) {
+        match std::process::Command::new(&uninstaller).spawn() {
+            Ok(_) => return ExitCode::SUCCESS,
+            Err(err) => {
+                eprintln!("Uninstall failed: could not start {}: {err}", uninstaller.display());
+                return ExitCode::from(1);
+            }
+        }
+    }
     let dir = match startup::install_dir() {
         Ok(dir) => dir,
         Err(err) => {
@@ -612,6 +664,60 @@ fn run_autostart_command(mode: &str) -> ExitCode {
     }
 }
 
+/// `--local-only on|off|status`: turns Local-only privacy mode on or off in
+/// the saved config, or prints the current setting.
+fn run_local_only_command(cli: &Cli, mode: &str) -> ExitCode {
+    let store = ConfigStore::new(cli.config.clone());
+    match mode.trim().to_ascii_lowercase().as_str() {
+        "on" | "enable" | "block" => match set_local_only(&store, true) {
+            Ok(()) => {
+                println!("Local-only mode: on (internet blocked — Telegram relay and updates are off; LAN still works)");
+                println!("Restart the agent or use the switch in its window to apply it to a running copy.");
+                ExitCode::SUCCESS
+            }
+            Err(err) => {
+                eprintln!("Could not save settings: {err}");
+                ExitCode::from(1)
+            }
+        },
+        "off" | "disable" | "allow" => match set_local_only(&store, false) {
+            Ok(()) => {
+                println!("Local-only mode: off (internet allowed — Telegram relay and updates can connect)");
+                println!("Restart the agent or use the switch in its window to apply it to a running copy.");
+                ExitCode::SUCCESS
+            }
+            Err(err) => {
+                eprintln!("Could not save settings: {err}");
+                ExitCode::from(1)
+            }
+        },
+        "status" => match store.load() {
+            Ok(config) if config.local_only => {
+                println!("Local-only mode: on (internet blocked)");
+                ExitCode::SUCCESS
+            }
+            Ok(_) => {
+                println!("Local-only mode: off (internet allowed)");
+                ExitCode::SUCCESS
+            }
+            Err(err) => {
+                eprintln!("Configuration error: {err}");
+                ExitCode::from(2)
+            }
+        },
+        _ => {
+            eprintln!("Use --local-only on, off, or status");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn set_local_only(store: &ConfigStore, on: bool) -> Result<(), String> {
+    let mut config = store.load().map_err(|err| err.0)?;
+    config.local_only = on;
+    store.save(&config).map_err(|err| err.0)
+}
+
 fn run_gui_mode() -> ExitCode {
     let cli = match Cli::try_parse() {
         Ok(cli) => cli,
@@ -646,18 +752,24 @@ fn run_gui_mode() -> ExitCode {
 
     let entries = build_entries(&config);
     let update_base = online::update_base_url(&config, prepared.relay.as_deref());
+    let net = netmode::NetMode::new(config.local_only);
     let Some(exe_path) = updater::current_exe_path() else {
         gui::show_error("Could not locate the running agent executable");
         return ExitCode::from(1);
     };
-    let updater = updater::Updater::new(update_base, exe_path.clone(), APP_VERSION.to_string());
+    let updater = updater::Updater::new(
+        update_base,
+        exe_path.clone(),
+        APP_VERSION.to_string(),
+        net.clone(),
+    );
     let state = Arc::new(AppState::new(
         prepared.store,
         config,
         prepared.dry_run,
     ));
     let app = router(state.clone());
-    let online_status = Arc::new(online::OnlineStatus::new(online::new_pairing_code()));
+    let online_status = Arc::new(online::OnlineStatus::new(online::new_pairing_code(), net));
 
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -837,6 +949,56 @@ mod tests {
         let cli = Cli::try_parse_from(["pc-remote-agent", "--autostart", "on"]).unwrap();
         assert_eq!(cli.autostart.as_deref(), Some("on"));
         assert!(!cli.install && !cli.uninstall);
+    }
+
+    #[test]
+    fn cli_parses_local_only_modes() {
+        let cli = Cli::try_parse_from(["pc-remote-agent", "--local-only"]).unwrap();
+        assert_eq!(cli.local_only.as_deref(), Some("on"));
+        let cli = Cli::try_parse_from(["pc-remote-agent", "--local-only", "status"]).unwrap();
+        assert_eq!(cli.local_only.as_deref(), Some("status"));
+        let cli = Cli::try_parse_from(["pc-remote-agent", "--local-only", "off"]).unwrap();
+        assert_eq!(cli.local_only.as_deref(), Some("off"));
+        let cli = Cli::try_parse_from(["pc-remote-agent", "--local-only=on"]).unwrap();
+        assert_eq!(cli.local_only.as_deref(), Some("on"));
+        let cli = Cli::try_parse_from(["pc-remote-agent"]).unwrap();
+        assert!(cli.local_only.is_none());
+    }
+
+    #[test]
+    fn local_only_command_persists_the_setting() {
+        let dir = std::env::temp_dir().join(format!(
+            "pc-remote-local-only-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = ConfigStore::new(Some(dir.join("config.json")));
+        assert!(!store.load().unwrap().local_only);
+        set_local_only(&store, true).unwrap();
+        assert!(store.load().unwrap().local_only);
+        set_local_only(&store, false).unwrap();
+        assert!(!store.load().unwrap().local_only);
+
+        let cli = Cli::try_parse_from([
+            "pc-remote-agent",
+            "--config",
+            dir.join("config.json").to_str().unwrap(),
+            "--local-only",
+            "on",
+        ])
+        .unwrap();
+        let code = run_local_only_command(&cli, cli.local_only.as_deref().unwrap());
+        assert_eq!(code, ExitCode::SUCCESS);
+        assert!(store.load().unwrap().local_only);
+        let status_code = run_local_only_command(&cli, "status");
+        assert_eq!(status_code, ExitCode::SUCCESS);
+        let bad_code = run_local_only_command(&cli, "maybe");
+        assert_eq!(bad_code, ExitCode::from(2));
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

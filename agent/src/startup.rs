@@ -16,6 +16,7 @@ use windows::core::{PCWSTR, Interface};
 use windows::Win32::Foundation::{
     ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND, ERROR_SUCCESS,
 };
+use windows::Win32::System::Threading::CreateMutexW;
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, IPersistFile,
     CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
@@ -40,7 +41,23 @@ const APP_NAME: &str = "PC Remote Agent";
 const PUBLISHER: &str = "PC Remote";
 const SHORTCUT_NAME: &str = "PC Remote.lnk";
 const EXE_NAME: &str = "pc-remote-agent.exe";
+const INNO_UNINSTALLER_NAME: &str = "unins000.exe";
 const CONFIG_NAME: &str = "agent_config.json";
+/// Named mutex shared with the Inno Setup installer (`AppMutex` in
+/// `agent/installer/PC-Remote.iss`). The installer refuses to overwrite or
+/// remove files while an agent process holds it.
+pub const INSTANCE_MUTEX_NAME: &str = "PC_Remote_Agent_Mutex";
+
+// ------------------------------------------------------------------ mutex
+
+/// Creates the per-session named mutex held for the rest of this process.
+/// The handle is intentionally not closed: Windows releases it on exit.
+pub fn hold_instance_mutex() {
+    let name = wide(INSTANCE_MUTEX_NAME);
+    unsafe {
+        let _ = CreateMutexW(None, false, PCWSTR(name.as_ptr()));
+    }
+}
 
 // ------------------------------------------------------------------ paths
 
@@ -551,6 +568,13 @@ pub fn launch_installed(
 
 // --------------------------------------------------------------- uninstall
 
+/// Path to the Inno Setup uninstaller next to `current_exe`, when the agent
+/// was installed by `PC-Remote-Setup.exe` rather than the legacy `--install`.
+pub fn inno_uninstaller_near(current_exe: &Path) -> Option<PathBuf> {
+    let path = current_exe.parent()?.join(INNO_UNINSTALLER_NAME);
+    path.is_file().then_some(path)
+}
+
 #[derive(Debug, Default)]
 pub struct UninstallReport {
     pub removed_install: bool,
@@ -784,6 +808,18 @@ mod tests {
         // Creating it again replaces the existing shortcut cleanly.
         create_shortcut(&link, &target, &base, APP_NAME).unwrap();
         assert!(fs::read(&link).unwrap().len() > 100);
+        let _ = fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn finds_inno_uninstaller_next_to_the_installed_exe() {
+        let base = temp_dir("unins");
+        let exe = base.join(EXE_NAME);
+        fs::write(&exe, b"exe").unwrap();
+        assert_eq!(inno_uninstaller_near(&exe), None);
+        let uninstaller = base.join(INNO_UNINSTALLER_NAME);
+        fs::write(&uninstaller, b"uninstaller").unwrap();
+        assert_eq!(inno_uninstaller_near(&exe), Some(uninstaller));
         let _ = fs::remove_dir_all(base);
     }
 

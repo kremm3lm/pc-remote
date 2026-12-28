@@ -9,9 +9,9 @@
 //   node scripts/publish-release.mjs --local       (wrangler dev KV)
 //
 // Defaults:
-//   agent exe -> ../agent/target/release/pc-remote-agent.exe
-//   agent zip -> ../dist/PC-Remote-Agent.zip (skipped with --no-zip)
-//   android   -> ../dist/PC-Remote.apk
+//   agent exe   -> ../agent/target/release/pc-remote-agent.exe
+//   agent setup -> ../dist/PC-Remote-Setup.exe (skipped with --no-setup)
+//   android     -> ../dist/PC-Remote.apk
 //
 // Versions are read from agent/Cargo.toml and android/app/build.gradle.kts.
 
@@ -73,10 +73,10 @@ export function inspectArtifact(filePath, kind) {
       `${kind} is ${bytes.length} bytes; Cloudflare KV values are limited to ${KV_VALUE_LIMIT} bytes`,
     );
   }
-  if (kind === "agent exe" && !(bytes[0] === 0x4d && bytes[1] === 0x5a)) {
+  if ((kind === "agent exe" || kind === "agent setup") && !(bytes[0] === 0x4d && bytes[1] === 0x5a)) {
     throw new Error(`${filePath} does not look like a Windows executable (missing MZ header)`);
   }
-  if ((kind === "android apk" || kind === "agent zip") && !(bytes[0] === 0x50 && bytes[1] === 0x4b)) {
+  if (kind === "android apk" && !(bytes[0] === 0x50 && bytes[1] === 0x4b)) {
     throw new Error(`${filePath} does not look like a ZIP archive`);
   }
   if (kind === "android apk" && !bytes.includes(Buffer.from("AndroidManifest.xml"))) {
@@ -92,12 +92,12 @@ function parseArgs(argv) {
   const opts = {
     agent: path.join(REPO_DIR, "agent", "target", "release", "pc-remote-agent.exe"),
     apk: path.join(REPO_DIR, "dist", "PC-Remote.apk"),
-    zip: path.join(REPO_DIR, "dist", "PC-Remote-Agent.zip"),
+    setup: path.join(REPO_DIR, "dist", "PC-Remote-Setup.exe"),
     notes: "",
     only: null,
     local: false,
     dryRun: false,
-    noZip: false,
+    noSetup: false,
     verify: false,
     baseUrl: DEFAULT_BASE,
     help: false,
@@ -115,8 +115,8 @@ function parseArgs(argv) {
       case "--apk":
         opts.apk = path.resolve(value());
         break;
-      case "--zip":
-        opts.zip = path.resolve(value());
+      case "--setup":
+        opts.setup = path.resolve(value());
         break;
       case "--notes":
         opts.notes = value();
@@ -133,8 +133,8 @@ function parseArgs(argv) {
       case "--dry-run":
         opts.dryRun = true;
         break;
-      case "--no-zip":
-        opts.noZip = true;
+      case "--no-setup":
+        opts.noSetup = true;
         break;
       case "--verify":
         opts.verify = true;
@@ -161,8 +161,8 @@ Options:
   --only agent|android Publish just one platform
   --agent <path>       Agent exe (default: agent/target/release/pc-remote-agent.exe)
   --apk <path>         Android APK (default: dist/PC-Remote.apk)
-  --zip <path>         Agent bundle zip (default: dist/PC-Remote-Agent.zip)
-  --no-zip             Do not upload the agent bundle zip
+  --setup <path>       Windows setup exe (default: dist/PC-Remote-Setup.exe)
+  --no-setup           Do not upload the Windows setup exe
   --local              Write to the local wrangler KV instead of production
   --dry-run            Print the manifests without uploading
   --verify             Fetch the public manifests after uploading
@@ -253,10 +253,10 @@ async function main(argv) {
     const manifest = buildAgentManifest({ version, ...exe, notes: opts.notes });
     manifests["agent/latest.json"] = manifest;
     uploads.push({ key: "agent/pc-remote-agent.exe", file: opts.agent });
-    if (!opts.noZip) {
-      const zip = inspectArtifact(opts.zip, "agent zip");
-      uploads.push({ key: "agent/PC-Remote-Agent.zip", file: opts.zip });
-      console.log(`  agent bundle zip: ${zip.size} bytes`);
+    if (!opts.noSetup) {
+      const setup = inspectArtifact(opts.setup, "agent setup");
+      uploads.push({ key: "agent/PC-Remote-Setup.exe", file: opts.setup });
+      console.log(`  agent setup: ${setup.size} bytes, sha256 ${setup.sha256}`);
     }
     uploads.push({ key: "agent/latest.json", file: writeManifest("agent-latest.json", manifest) });
     console.log(`  agent exe: ${exe.size} bytes, sha256 ${exe.sha256}`);

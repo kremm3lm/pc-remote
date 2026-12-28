@@ -57,6 +57,11 @@ pub struct AgentConfig {
     /// Optional relay base URL override (default: built-in public relay).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub relay_url: Option<String>,
+    /// Local-only privacy mode: block every outbound internet connection
+    /// (Telegram relay tunnel and update checks/downloads). LAN access keeps
+    /// working. Off by default; toggle it in the window or with `--local-only`.
+    #[serde(default)]
+    pub local_only: bool,
 }
 
 impl Default for AgentConfig {
@@ -73,6 +78,7 @@ impl Default for AgentConfig {
             online_id: None,
             online_secret: None,
             relay_url: None,
+            local_only: false,
         }
     }
 }
@@ -336,6 +342,22 @@ mod tests {
         arabic.lang = Some("ar".to_string());
         store.save(&arabic).unwrap();
         assert_eq!(store.load().unwrap().lang.as_deref(), Some("ar"));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn local_only_roundtrips_and_defaults_to_false() {
+        let dir = temp_dir("cfg6");
+        let path = dir.join("config.json");
+        let store = ConfigStore::new(Some(path.clone()));
+        let config = AgentConfig::default();
+        assert!(!config.local_only);
+        store.save(&config).unwrap();
+        assert!(!store.load().unwrap().local_only);
+        let mut blocked = store.load().unwrap();
+        blocked.local_only = true;
+        store.save(&blocked).unwrap();
+        assert!(store.load().unwrap().local_only);
         let _ = fs::remove_dir_all(dir);
     }
 

@@ -89,9 +89,15 @@ test("inspectArtifact hashes files and checks magic headers", () => {
     assert.equal(info.size, bytes.length);
     assert.equal(info.sha256, createHash("sha256").update(bytes).digest("hex"));
 
+    const setup = path.join(dir, "PC-Remote-Setup.exe");
+    const setupBytes = Buffer.from("MZ fake setup payload");
+    fs.writeFileSync(setup, setupBytes);
+    assert.equal(inspectArtifact(setup, "agent setup").size, setupBytes.length);
+
     const notExe = path.join(dir, "agent.txt");
     fs.writeFileSync(notExe, "not an exe");
     assert.throws(() => inspectArtifact(notExe, "agent exe"), /MZ header/);
+    assert.throws(() => inspectArtifact(notExe, "agent setup"), /MZ header/);
 
     const apk = path.join(dir, "app.apk");
     const apkBytes = Buffer.concat([Buffer.from("PK\u0003\u0004"), Buffer.from("AndroidManifest.xml")]);

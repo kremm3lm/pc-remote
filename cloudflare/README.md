@@ -41,7 +41,7 @@ The repository's shared deployment uses:
 - Agent WebSocket: `wss://pc-remote-relay.pc-remote-relay.workers.dev/agent/ws`
 - Telegram webhook: `https://pc-remote-relay.pc-remote-relay.workers.dev/telegram`
 - Update base: `https://pc-remote-relay.pc-remote-relay.workers.dev/updates`
-  (`agent/latest.json`, `agent/pc-remote-agent.exe`, `agent/PC-Remote-Agent.zip`,
+  (`agent/latest.json`, `agent/pc-remote-agent.exe`, `agent/PC-Remote-Setup.exe`,
   `android/latest.json`, `android/PC-Remote.apk`)
 
 The bot token and webhook secret are stored as encrypted Worker secrets via
@@ -122,10 +122,11 @@ node scripts/publish-release.mjs --verify --notes "What changed"
 ```
 
 - Defaults: `agent\target\release\pc-remote-agent.exe`, `dist\PC-Remote.apk`,
-  and `dist\PC-Remote-Agent.zip`.
-- `--only agent` / `--only android` publish one platform; `--no-zip` skips the
-  agent bundle; `--local` writes to local `wrangler dev` KV instead of
-  production; `--agent`, `--apk`, `--zip` override paths; `--base-url` changes
+  and `dist\PC-Remote-Setup.exe` (built by `node scripts/build-setup.mjs` from the
+  repository root with Inno Setup 6).
+- `--only agent` / `--only android` publish one platform; `--no-setup` skips the
+  Windows setup exe; `--local` writes to local `wrangler dev` KV instead of
+  production; `--agent`, `--apk`, `--setup` override paths; `--base-url` changes
   the URL checked by `--verify`.
 - The script invokes Wrangler's JS entry point with Node directly, so it works
   from PowerShell/cmd without shell-quoting issues.
@@ -136,7 +137,7 @@ KV keys and endpoints:
 |---|---|---|
 | `agent/latest.json` | `/updates/agent/latest.json` | `{version,url,sha256,size,notes}`; `Cache-Control: no-cache` |
 | `agent/pc-remote-agent.exe` | `/updates/agent/pc-remote-agent.exe` | Windows executable; SHA-256 in manifest |
-| `agent/PC-Remote-Agent.zip` | `/updates/agent/PC-Remote-Agent.zip` | exe + `run_agent.bat` + README bundle |
+| `agent/PC-Remote-Setup.exe` | `/updates/agent/PC-Remote-Setup.exe` | Windows setup wizard (same exe as the GitHub release asset) |
 | `android/latest.json` | `/updates/android/latest.json` | `{version,version_code,url,sha256,size,notes}`; `Cache-Control: no-cache` |
 | `android/PC-Remote.apk` | `/updates/android/PC-Remote.apk` | signed APK; SHA-256 in manifest |
 
@@ -150,7 +151,7 @@ KV keys and endpoints:
   Clients verify the SHA-256 and byte size before installing; keep the manifest
   and uploaded file in sync by always using the publish script.
 - Free KV limits (1 GB storage, 100k reads/day, 1k writes/day, 25 MiB per
-  value) are far above what the ~2 MB exe, ~1 MB agent zip, and ~0.5 MB APK
+  value) are far above what the ~2.3 MB exe, ~3 MB setup exe, and ~0.55 MB APK
   need. Publish writes 2-5 keys per release.
 
 The agent checks `<update-base>/agent/latest.json` from its **Software update**
@@ -172,13 +173,13 @@ npm test
 
 `npm test` runs three plain-Node suites:
 
-- `test/updates.test.mjs` (7 checks) — `GET`/`HEAD` on every `/updates/*` route,
+- `test/updates.test.mjs` (8 checks) — `GET`/`HEAD` on every `/updates/*` route,
   `404` for missing keys/unknown paths, `405` for non-GET methods, `503` when
   the `UPDATES` binding is absent, manifest/no-cache headers, attachment headers
   and exact content lengths for binary files.
 - `test/publish.test.mjs` (5 checks) — version parsing/matching from
   `Cargo.toml` and `build.gradle.kts`, manifest shapes, SHA-256/size
-  computation, and magic-header validation for exe/APK/zip.
+  computation, and magic-header validation for exe/setup/APK.
 - `test/relay.integration.mjs` (35 checks) — starts `wrangler dev` on
   `127.0.0.1:8787` and a mock Telegram API on `127.0.0.1:9911`, then checks
   webhook secret, pairing/rate limiting, Arabic replies, callbacks, rich
@@ -190,7 +191,7 @@ npm test
 
 The suites need no real bot token and do not touch production. To test the
 update endpoints against a local Worker, run `wrangler dev --local` and publish
-to local KV with `node scripts/publish-release.mjs --local --no-zip` (or
+to local KV with `node scripts/publish-release.mjs --local --no-setup` (or
 `--only android`).
 
 To exercise the real Rust agent against a local relay:

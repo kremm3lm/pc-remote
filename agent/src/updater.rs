@@ -20,6 +20,8 @@ use reqwest::blocking::Client;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
+use crate::netmode::{NetMode, BLOCKED_ERROR};
+
 /// Upper bound for an update download; the agent exe is ~1.6 MB.
 pub const MAX_UPDATE_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_MANIFEST_BYTES: usize = 64 * 1024;
@@ -98,15 +100,22 @@ pub struct Updater {
     target_exe: PathBuf,
     current_version: String,
     state: Mutex<UpdateState>,
+    net: Arc<NetMode>,
 }
 
 impl Updater {
-    pub fn new(base_url: String, target_exe: PathBuf, current_version: String) -> Arc<Self> {
+    pub fn new(
+        base_url: String,
+        target_exe: PathBuf,
+        current_version: String,
+        net: Arc<NetMode>,
+    ) -> Arc<Self> {
         Arc::new(Self {
             base_url: base_url.trim_end_matches('/').to_string(),
             target_exe,
             current_version,
             state: Mutex::new(UpdateState::Idle),
+            net,
         })
     }
 
@@ -127,9 +136,27 @@ impl Updater {
         matches!(self.state(), UpdateState::Restarting { .. })
     }
 
+    /// Clears a "blocked by Local-only mode" failure once internet is allowed
+    /// again, so the card returns to its normal idle text.
+    pub fn clear_blocked(&self) {
+        let mut state = self.state.lock().unwrap_or_else(|err| err.into_inner());
+        if let UpdateState::Failed { message } = &*state {
+            if message == BLOCKED_ERROR {
+                *state = UpdateState::Idle;
+            }
+        }
+    }
+
     /// Starts a background update attempt. Safe to call from the UI thread:
-    /// the network and disk work run on a plain OS thread.
+    /// the network and disk work run on a plain OS thread. While Local-only
+    /// mode is on, no request is made and the card shows a blocked message.
     pub fn request_update(self: &Arc<Self>) {
+        if self.net.local_only() {
+            self.set_state(UpdateState::Failed {
+                message: BLOCKED_ERROR.to_string(),
+            });
+            return;
+        }
         {
             let mut state = self.state.lock().unwrap_or_else(|err| err.into_inner());
             if state.is_busy() {
@@ -146,6 +173,7 @@ impl Updater {
                     &updater.base_url,
                     &updater.target_exe,
                     &updater.current_version,
+                    &updater.net,
                     &mut emit,
                 ) {
                     updater.set_state(UpdateState::Failed { message });
@@ -356,8 +384,12 @@ fn download_release(
     client: &Client,
     release: &AgentRelease,
     target_exe: &Path,
+    net: &NetMode,
     on_state: &mut dyn FnMut(UpdateState),
 ) -> Result<PathBuf, String> {
+    if net.local_only() {
+        return Err(BLOCKED_ERROR.to_string());
+    }
     let staged = staged_path(target_exe);
     if let Some(parent) = staged.parent() {
         if !parent.as_os_str().is_empty() {
@@ -398,6 +430,9 @@ fn download_release(
         let mut buffer = [0u8; 64 * 1024];
         let mut last_percent = 255u8;
         loop {
+            if net.local_only() {
+                return Err(BLOCKED_ERROR.to_string());
+            }
             let read = resp
                 .read(&mut buffer)
                 .map_err(|err| format!("download failed: {err}"))?;
@@ -495,11 +530,18 @@ pub fn perform_update(
     base_url: &str,
     target_exe: &Path,
     current_version: &str,
+    net: &NetMode,
     on_state: &mut dyn FnMut(UpdateState),
 ) -> Result<UpdateOutcome, String> {
+    if net.local_only() {
+        return Err(BLOCKED_ERROR.to_string());
+    }
     on_state(UpdateState::Checking);
     let client = http_client()?;
     let release = fetch_manifest_with(&client, base_url)?;
+    if net.local_only() {
+        return Err(BLOCKED_ERROR.to_string());
+    }
     if !is_newer_version(&release.version, current_version)? {
         on_state(UpdateState::UpToDate {
             version: current_version.to_string(),
@@ -514,7 +556,11 @@ pub fn perform_update(
         version: release.version.clone(),
         percent: 0,
     });
-    let staged = download_release(&client, &release, target_exe, on_state)?;
+    let staged = download_release(&client, &release, target_exe, net, on_state)?;
+    if net.local_only() {
+        let _ = fs::remove_file(&staged);
+        return Err(BLOCKED_ERROR.to_string());
+    }
     on_state(UpdateState::Installing {
         version: release.version.clone(),
     });
@@ -709,7 +755,8 @@ mod tests {
 
         let mut states = Vec::new();
         let mut emit = |state: UpdateState| states.push(state);
-        let outcome = perform_update(&base, &target, "1.2.1", &mut emit).unwrap();
+        let net = NetMode::new(false);
+        let outcome = perform_update(&base, &target, "1.2.1", &net, &mut emit).unwrap();
         assert!(outcome.updated);
         assert_eq!(outcome.previous, "1.2.1");
         assert_eq!(outcome.version, "1.3.0");
@@ -749,7 +796,8 @@ mod tests {
 
         let mut states = Vec::new();
         let mut emit = |state: UpdateState| states.push(state);
-        let outcome = perform_update(&base, &target, "1.3.0", &mut emit).unwrap();
+        let net = NetMode::new(false);
+        let outcome = perform_update(&base, &target, "1.3.0", &net, &mut emit).unwrap();
         assert!(!outcome.updated);
         assert_eq!(fs::read(&target).unwrap(), b"agent");
         assert!(!old_executable_path(&target).exists());
@@ -782,13 +830,53 @@ mod tests {
 
         let mut states = Vec::new();
         let mut emit = |state: UpdateState| states.push(state);
-        let err = perform_update(&base, &target, "1.3.0", &mut emit).unwrap_err();
+        let net = NetMode::new(false);
+        let err = perform_update(&base, &target, "1.3.0", &net, &mut emit).unwrap_err();
         assert!(err.contains("checksum mismatch"), "unexpected error: {err}");
         assert_eq!(fs::read(&target).unwrap(), b"old agent");
         assert!(!staged_path(&target).exists());
         assert!(!old_executable_path(&target).exists());
         assert!(!states.contains(&UpdateState::Restarting { version: "9.9.9".to_string() }));
         drop(server);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn local_only_stops_updates_before_any_network_request() {
+        let dir = temp_dir("blocked");
+        let target = dir.join("pc-remote-agent.exe");
+        fs::write(&target, b"old agent").unwrap();
+        let (base, server) = spawn_http_server(HashMap::new());
+        let net = NetMode::new(true);
+
+        let mut states = Vec::new();
+        let mut emit = |state: UpdateState| states.push(state);
+        let err = perform_update(&base, &target, "1.0.0", &net, &mut emit).unwrap_err();
+        assert!(err.contains("Local-only"), "unexpected error: {err}");
+        assert!(states.is_empty());
+        assert_eq!(fs::read(&target).unwrap(), b"old agent");
+
+        drop(server);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn request_update_reports_blocked_when_local_only_is_on() {
+        let dir = temp_dir("blocked-gui");
+        let target = dir.join("pc-remote-agent.exe");
+        let updater = Updater::new(
+            "http://127.0.0.1:1".to_string(),
+            target,
+            "1.0.0".to_string(),
+            NetMode::new(true),
+        );
+        updater.request_update();
+        match updater.state() {
+            UpdateState::Failed { message } => assert!(message.contains("Local-only")),
+            other => panic!("unexpected state: {other:?}"),
+        }
+        updater.clear_blocked();
+        assert_eq!(updater.state(), UpdateState::Idle);
         let _ = fs::remove_dir_all(dir);
     }
 }

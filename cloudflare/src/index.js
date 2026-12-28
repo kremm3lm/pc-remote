@@ -40,10 +40,10 @@ const UPDATE_ROUTES = {
     contentType: "application/octet-stream",
     filename: "pc-remote-agent.exe",
   },
-  "/updates/agent/PC-Remote-Agent.zip": {
-    key: "agent/PC-Remote-Agent.zip",
-    contentType: "application/zip",
-    filename: "PC-Remote-Agent.zip",
+  "/updates/agent/PC-Remote-Setup.exe": {
+    key: "agent/PC-Remote-Setup.exe",
+    contentType: "application/octet-stream",
+    filename: "PC-Remote-Setup.exe",
   },
   "/updates/android/latest.json": {
     key: "android/latest.json",
