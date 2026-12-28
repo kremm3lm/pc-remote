@@ -13,7 +13,8 @@ import android.widget.TextView
 class FileAdapter(
     private val onClick: (FileEntry) -> Unit,
     private val onDownload: (FileEntry) -> Unit,
-    private val onDelete: (FileEntry) -> Unit
+    private val onDelete: (FileEntry) -> Unit,
+    private val onRename: (FileEntry) -> Unit
 ) : BaseAdapter() {
 
     private var items: List<FileEntry> = emptyList()
@@ -66,6 +67,8 @@ class FileAdapter(
             holder.download.contentDescription = context.getString(R.string.files_download_desc, item.name)
             holder.download.setOnClickListener { if (!transferBusy) onDownload(item) }
         }
+        holder.rename.contentDescription = context.getString(R.string.files_rename_desc, item.name)
+        holder.rename.setOnClickListener { onRename(item) }
         holder.delete.contentDescription = context.getString(R.string.files_delete_desc, item.name)
         holder.delete.setOnClickListener { onDelete(item) }
         return view
@@ -76,6 +79,7 @@ class FileAdapter(
         val icon: ImageView = view.findViewById(R.id.fileIcon)
         val name: TextView = view.findViewById(R.id.fileName)
         val meta: TextView = view.findViewById(R.id.fileMeta)
+        val rename: ImageView = view.findViewById(R.id.fileRename)
         val download: ImageView = view.findViewById(R.id.fileDownload)
         val delete: ImageView = view.findViewById(R.id.fileDelete)
     }

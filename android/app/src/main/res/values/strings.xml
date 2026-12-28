@@ -206,7 +206,7 @@ If you change the connection you will need to enter the PIN again.</string>
     <string name="remote_double_click">Double click</string>
     <string name="remote_quick_keys">Quick keys</string>
     <string name="remote_shortcuts">Shortcuts</string>
-    <string name="remote_note">Note: the stream shows the primary display only. If the screen is black or missing, make sure the PC is not locked and the agent is still running.</string>
+    <string name="remote_note">Note: the stream shows the primary display by default; with agent 1.6.0+ you can pick another display from the chip above the screen. Rotate the phone or tap the fullscreen button to hide the bars and use the wide landscape view. If the screen is black or missing, make sure the PC is not locked and the agent is still running.</string>
     <string name="remote_waiting">Waiting for the screen stream...</string>
     <string name="remote_connecting">Connecting to the screen stream...</string>
     <string name="remote_streaming">WebSocket • ~10 FPS</string>
@@ -216,6 +216,16 @@ If you change the connection you will need to enter the PIN again.</string>
     <string name="remote_not_ready">The screen stream is still connecting... wait a second and try again.</string>
     <string name="remote_text_hint">Type text to send to the PC...</string>
     <string name="remote_send_text">Send text</string>
+    <string name="remote_fullscreen_desc">Fullscreen (landscape)</string>
+    <string name="remote_exit_fullscreen_desc">Exit fullscreen</string>
+    <string name="remote_monitor_pick">Choose a display</string>
+    <string name="remote_monitor_name">Display %1$d</string>
+    <string name="remote_monitor_primary">Primary</string>
+    <string name="remote_monitor_row_sub">%1$d×%2$d • %3$s</string>
+    <string name="remote_monitor_cant_load">Could not load the display list: %1$s</string>
+    <string name="remote_vol_down">Vol -</string>
+    <string name="remote_vol_mute">Mute</string>
+    <string name="remote_vol_up">Vol +</string>
 
     <string name="kb_dialog_title">Send text to the PC</string>
     <string name="kb_dialog_desc">Type text and it will be pasted into the active place on the PC (Arabic and English supported).</string>
@@ -363,9 +373,40 @@ If you change the connection you will need to enter the PIN again.</string>
     <string name="files_err_unreachable">Could not reach the PC. Make sure the agent is running and the phone is on the same network.</string>
     <string name="files_err_access">Windows refused access to this item (permission denied).</string>
     <string name="files_err_not_found">This item no longer exists on the PC.</string>
-    <string name="files_err_drive_root">Drive roots cannot be deleted.</string>
+    <string name="files_err_drive_root">Drive roots cannot be deleted or renamed.</string>
     <string name="files_err_local_save">Could not save the file on the phone: %1$s</string>
     <string name="files_err_conflict">An item with the same name already exists.</string>
     <string name="files_err_invalid">The PC rejected the name or path: %1$s</string>
     <string name="files_err_failed">Request failed: %1$s</string>
+
+    <!-- Wi-Fi files: rename, new folder, search, sort, preview (1.6.0) -->
+    <string name="files_search_hint">Search in this folder</string>
+    <string name="files_sort_name">Name</string>
+    <string name="files_sort_size">Size</string>
+    <string name="files_sort_date">Date</string>
+    <string name="files_new_folder">New folder</string>
+    <string name="files_rename">Rename</string>
+    <string name="files_rename_desc">Rename %1$s</string>
+    <string name="files_rename_title">Rename %1$s</string>
+    <string name="files_rename_msg">Type the new name for this item. It stays in the same folder.</string>
+    <string name="files_rename_hint">New name</string>
+    <string name="files_new_folder_title">New folder</string>
+    <string name="files_new_folder_desc">Enter a name for the new folder in this folder.</string>
+    <string name="files_new_folder_hint">Folder name</string>
+    <string name="files_name_empty">Type a name first.</string>
+    <string name="files_rename_confirm">Rename</string>
+    <string name="files_create_confirm">Create</string>
+    <string name="files_renamed">Renamed to %1$s</string>
+    <string name="files_rename_failed">Could not rename: %1$s</string>
+    <string name="files_folder_created">Created folder %1$s</string>
+    <string name="files_create_failed">Could not create the folder: %1$s</string>
+    <string name="files_need_folder">Open a folder on the PC first.</string>
+    <string name="files_op_busy">Another file operation is still running. Wait for it to finish.</string>
+    <string name="files_search_summary">%1$d of %2$d items match</string>
+    <string name="files_empty_search">No items in this folder match “%1$s”.</string>
+    <string name="files_preview">Image preview</string>
+    <string name="files_preview_loading">Loading preview…</string>
+    <string name="files_preview_failed">Could not show the preview: %1$s</string>
+    <string name="files_preview_too_large">This image is larger than 20 MB, so it cannot be previewed. Download it instead.</string>
+    <string name="files_preview_bad_image">The file is not a supported image.</string>
 </resources>

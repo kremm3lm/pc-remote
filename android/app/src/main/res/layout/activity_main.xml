@@ -400,6 +400,7 @@
         android:visibility="gone">
 
         <LinearLayout
+            android:id="@+id/mainHeader"
             android:layout_width="match_parent"
             android:layout_height="56dp"
             android:background="@drawable/bg_header"
@@ -687,6 +688,12 @@
         <include layout="@layout/dialog_confirm" />
 
         <include layout="@layout/dialog_keyboard" />
+
+        <include layout="@layout/dialog_name" />
+
+        <include layout="@layout/dialog_monitors" />
+
+        <include layout="@layout/dialog_preview" />
 
         <TextView
             android:id="@+id/toastPill"

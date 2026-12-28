@@ -110,7 +110,8 @@ impl ScreenCapturer {
     }
 
     /// Request one JPEG frame of the primary display. Resolves to `None` when
-    /// capture fails.
+    /// capture fails. Only the unit tests need the single-display shortcut.
+    #[cfg(test)]
     pub async fn grab(&self) -> Option<Vec<u8>> {
         self.grab_monitor(None).await
     }

@@ -7,7 +7,11 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.ActivityInfo
 import android.content.res.ColorStateList
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
@@ -24,10 +28,13 @@ import android.text.TextWatcher
 import android.text.method.PasswordTransformationMethod
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.CheckBox
@@ -41,6 +48,7 @@ import android.widget.TextView
 import okhttp3.Call
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -87,6 +95,12 @@ class MainActivity : Activity() {
     private var lastRemoteY = 0.5f
     private var lastRemoteDims = ""
     private var lastRemoteHintAt = 0L
+    // Remote 1.6.0: fullscreen/landscape mode and multi-monitor selection.
+    private var remoteFullscreen = false
+    private var remoteImmersive = false
+    private var remoteMonitors: List<MonitorInfo> = emptyList()
+    private var remoteMonitorIndex: Int? = null
+    private var remoteMonitorSeq = 0
 
     // Terminal
     private var termShell = SHELL_POWERSHELL
@@ -111,11 +125,22 @@ class MainActivity : Activity() {
     private var filesEntries: List<FileEntry> = emptyList()
     private var filesFolderLoaded = false
     private var filesDeleting = false
+    private var filesMutating = false
+    private var filesOpSeq = 0
+    private var filesSort = Sync.SORT_NAME
+    private var filesQuery = ""
     private var pendingUploadDir: String? = null
     private var pendingDownload: FileEntry? = null
     private var fileAdapter: FileAdapter? = null
     private var activeTransfer: Transfer? = null
     private var transferSeq = 0
+    // Rename / new-folder dialog and image preview state.
+    private var nameDialogMode = NAME_DIALOG_NONE
+    private var nameDialogEntry: FileEntry? = null
+    private var previewCall: Call? = null
+    private var previewTemp: File? = null
+    private var previewBitmap: Bitmap? = null
+    private var previewLoading = false
 
     private var clipboardLoading = false
     private var clipboardLoadSeq = 0
@@ -157,6 +182,8 @@ class MainActivity : Activity() {
     private lateinit var loginOpenBot: TextView
 
     private lateinit var mainRoot: View
+    private lateinit var mainHeader: View
+    private lateinit var bottomNav: View
     private lateinit var topHostname: TextView
     private lateinit var connectionPill: View
     private lateinit var statusDot: View
@@ -203,6 +230,25 @@ class MainActivity : Activity() {
     private lateinit var kbClose: TextView
     private lateinit var kbSend: TextView
 
+    private lateinit var nameOverlay: View
+    private lateinit var nameScrim: View
+    private lateinit var nameTitle: TextView
+    private lateinit var nameDesc: TextView
+    private lateinit var nameInput: EditText
+    private lateinit var nameCancel: TextView
+    private lateinit var nameConfirm: TextView
+
+    private lateinit var monitorOverlay: View
+    private lateinit var monitorScrim: View
+    private lateinit var monitorOptions: LinearLayout
+    private lateinit var monitorCancel: TextView
+
+    private lateinit var imageOverlay: View
+    private lateinit var imageScrim: View
+    private lateinit var imageTitle: TextView
+    private lateinit var imagePreview: ImageView
+    private lateinit var imageClose: TextView
+
     private lateinit var dashboardView: View
     private lateinit var dashHostname: TextView
     private lateinit var dashOs: TextView
@@ -248,9 +294,21 @@ class MainActivity : Activity() {
     private lateinit var disksEmptyText: TextView
 
     private lateinit var remoteView: View
+    private lateinit var remoteContent: LinearLayout
+    private lateinit var remoteScreenCard: View
+    private lateinit var remoteScreenHolder: View
+    private lateinit var remoteHeader: View
+    private lateinit var remoteHint: View
+    private lateinit var remoteTextRow: View
+    private lateinit var remoteQuickCard: View
+    private lateinit var remoteShortcutsCard: View
+    private lateinit var remoteNote: View
     private lateinit var remoteStatus: TextView
     private lateinit var remoteLiveDot: View
     private lateinit var remoteFrameInfo: TextView
+    private lateinit var remoteMonitor: TextView
+    private lateinit var remoteFullscreenBtn: ImageView
+    private lateinit var remoteExitFullscreen: ImageView
     private lateinit var remoteScreen: RemoteScreenView
     private lateinit var remoteTextInput: EditText
     private lateinit var remotePaste: ImageView
@@ -272,6 +330,13 @@ class MainActivity : Activity() {
     private lateinit var filesThisPc: TextView
     private lateinit var filesUploadBtn: View
     private lateinit var filesUploadLabel: TextView
+    private lateinit var filesSearchRow: View
+    private lateinit var filesSearch: EditText
+    private lateinit var filesToolbar: View
+    private lateinit var filesSortName: TextView
+    private lateinit var filesSortSize: TextView
+    private lateinit var filesSortDate: TextView
+    private lateinit var filesNewFolder: TextView
     private lateinit var filesTransferCard: View
     private lateinit var filesTransferTitle: TextView
     private lateinit var filesTransferCancel: TextView
@@ -400,18 +465,35 @@ class MainActivity : Activity() {
             refreshPhoneClipboard()
             loadPcClipboard(silent = true)
         }
+        // Re-apply immersive / keep-screen-on when coming back on the Remote tab.
+        applyRemoteMode()
     }
 
     override fun onStop() {
         appVisible = false
         stopPolling()
         stopRemote()
+        // Never keep the phone in forced landscape immersive mode in the background.
+        remoteFullscreen = false
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        applyRemoteMode()
+        closePreview()
+        hideNameDialog()
         handler.removeCallbacks(searchDebounce)
         handler.removeCallbacks(termPollRunnable)
         // Drop in-flight clipboard responses; running file transfers keep
         // going in the background and report back if the activity survives.
         cancelPendingClipboardWork()
         super.onStop()
+    }
+
+    /**
+     * Rotation is handled in place (the manifest lists configChanges) so the
+     * screen stream keeps running when the phone turns to landscape.
+     */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyRemoteMode()
     }
 
     /**
@@ -426,6 +508,10 @@ class MainActivity : Activity() {
                 android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT
             ) {
                 if (!dismissTopOverlay()) {
+                    if (loggedIn && currentTab == TAB_REMOTE && isRemoteFullscreenActive()) {
+                        exitRemoteFullscreen()
+                        return@registerOnBackInvokedCallback
+                    }
                     if (loggedIn && handleToolsBack()) return@registerOnBackInvokedCallback
                     if (loggedIn && currentTab != TAB_DASHBOARD) {
                         selectTab(TAB_DASHBOARD, refresh = false)
@@ -442,6 +528,10 @@ class MainActivity : Activity() {
     override fun onBackPressed() {
         if (Build.VERSION.SDK_INT >= 33) return
         if (dismissTopOverlay()) return
+        if (loggedIn && currentTab == TAB_REMOTE && isRemoteFullscreenActive()) {
+            exitRemoteFullscreen()
+            return
+        }
         if (loggedIn && handleToolsBack()) return
         if (loggedIn && currentTab != TAB_DASHBOARD) {
             selectTab(TAB_DASHBOARD, refresh = false)
@@ -454,6 +544,7 @@ class MainActivity : Activity() {
         activeTransfer?.call?.cancel()
         remoteSession?.close()
         remoteSession = null
+        closePreview()
         handler.removeCallbacksAndMessages(null)
         appUpdater.cancel()
         super.onDestroy()
@@ -476,6 +567,8 @@ class MainActivity : Activity() {
         loginOpenBot = findViewById(R.id.loginOpenBot)
 
         mainRoot = findViewById(R.id.mainRoot)
+        mainHeader = findViewById(R.id.mainHeader)
+        bottomNav = findViewById(R.id.bottomNav)
         topHostname = findViewById(R.id.topHostname)
         connectionPill = findViewById(R.id.connectionPill)
         statusDot = findViewById(R.id.statusDot)
@@ -520,6 +613,25 @@ class MainActivity : Activity() {
         kbPaste = findViewById(R.id.kbPaste)
         kbClose = findViewById(R.id.kbClose)
         kbSend = findViewById(R.id.kbSend)
+
+        nameOverlay = findViewById(R.id.nameOverlay)
+        nameScrim = findViewById(R.id.nameScrim)
+        nameTitle = findViewById(R.id.nameTitle)
+        nameDesc = findViewById(R.id.nameDesc)
+        nameInput = findViewById(R.id.nameInput)
+        nameCancel = findViewById(R.id.nameCancel)
+        nameConfirm = findViewById(R.id.nameConfirm)
+
+        monitorOverlay = findViewById(R.id.monitorOverlay)
+        monitorScrim = findViewById(R.id.monitorScrim)
+        monitorOptions = findViewById(R.id.monitorOptions)
+        monitorCancel = findViewById(R.id.monitorCancel)
+
+        imageOverlay = findViewById(R.id.imageOverlay)
+        imageScrim = findViewById(R.id.imageScrim)
+        imageTitle = findViewById(R.id.imageTitle)
+        imagePreview = findViewById(R.id.imagePreview)
+        imageClose = findViewById(R.id.imageClose)
 
         dashboardView = findViewById(R.id.dashboardView)
         dashHostname = findViewById(R.id.dashHostname)
@@ -566,9 +678,29 @@ class MainActivity : Activity() {
         disksEmptyText = findViewById(R.id.disksEmptyText)
 
         remoteView = findViewById(R.id.remoteView)
+        remoteContent = findViewById(R.id.remoteContent)
+        remoteView.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (!isRemoteFullscreenActive() || remoteView.height <= 0) return@addOnLayoutChangeListener
+            val params = remoteContent.layoutParams
+            if (params != null && params.height != remoteView.height) {
+                params.height = remoteView.height
+                remoteContent.layoutParams = params
+            }
+        }
+        remoteScreenCard = findViewById(R.id.remoteScreenCard)
+        remoteScreenHolder = findViewById(R.id.remoteScreenHolder)
+        remoteHeader = findViewById(R.id.remoteHeader)
+        remoteHint = findViewById(R.id.remoteHint)
+        remoteTextRow = findViewById(R.id.remoteTextRow)
+        remoteQuickCard = findViewById(R.id.remoteQuickCard)
+        remoteShortcutsCard = findViewById(R.id.remoteShortcutsCard)
+        remoteNote = findViewById(R.id.remoteNote)
         remoteStatus = findViewById(R.id.remoteStatus)
         remoteLiveDot = findViewById(R.id.remoteLiveDot)
         remoteFrameInfo = findViewById(R.id.remoteFrameInfo)
+        remoteMonitor = findViewById(R.id.remoteMonitor)
+        remoteFullscreenBtn = findViewById(R.id.remoteFullscreen)
+        remoteExitFullscreen = findViewById(R.id.remoteExitFullscreen)
         remoteScreen = findViewById(R.id.remoteScreen)
         remoteTextInput = findViewById(R.id.remoteTextInput)
         remotePaste = findViewById(R.id.remotePaste)
@@ -590,6 +722,13 @@ class MainActivity : Activity() {
         filesThisPc = findViewById(R.id.filesThisPc)
         filesUploadBtn = findViewById(R.id.filesUploadBtn)
         filesUploadLabel = findViewById(R.id.filesUploadLabel)
+        filesSearchRow = findViewById(R.id.filesSearchRow)
+        filesSearch = findViewById(R.id.filesSearch)
+        filesToolbar = findViewById(R.id.filesToolbar)
+        filesSortName = findViewById(R.id.filesSortName)
+        filesSortSize = findViewById(R.id.filesSortSize)
+        filesSortDate = findViewById(R.id.filesSortDate)
+        filesNewFolder = findViewById(R.id.filesNewFolder)
         filesTransferCard = findViewById(R.id.filesTransferCard)
         filesTransferTitle = findViewById(R.id.filesTransferTitle)
         filesTransferCancel = findViewById(R.id.filesTransferCancel)
@@ -634,9 +773,15 @@ class MainActivity : Activity() {
         procList.adapter = processAdapter
 
         fileAdapter = FileAdapter(
-            onClick = { entry -> if (entry.isDir) openFolder(entry.path) },
+            onClick = { entry ->
+                when {
+                    entry.isDir -> openFolder(entry.path)
+                    Sync.isImageFile(entry.name) -> previewImage(entry)
+                }
+            },
             onDownload = { entry -> requestDownload(entry) },
-            onDelete = { entry -> confirmDelete(entry) }
+            onDelete = { entry -> confirmDelete(entry) },
+            onRename = { entry -> showRenameDialog(entry) }
         )
         filesList.adapter = fileAdapter
     }
@@ -767,6 +912,27 @@ class MainActivity : Activity() {
             }
         }
 
+        // Rename / new-folder modal
+        nameScrim.setOnClickListener { hideNameDialog() }
+        nameCancel.setOnClickListener { hideNameDialog() }
+        nameConfirm.setOnClickListener { submitNameDialog() }
+        nameInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_ACTION_GO) {
+                submitNameDialog()
+                true
+            } else {
+                false
+            }
+        }
+
+        // Monitor picker modal
+        monitorScrim.setOnClickListener { hideMonitorDialog() }
+        monitorCancel.setOnClickListener { hideMonitorDialog() }
+
+        // Image preview modal
+        imageScrim.setOnClickListener { closePreview() }
+        imageClose.setOnClickListener { closePreview() }
+
         findViewById<View>(R.id.btnShutdown).setOnClickListener { confirmPower(ACTION_SHUTDOWN) }
         findViewById<View>(R.id.btnRestart).setOnClickListener { confirmPower(ACTION_RESTART) }
         findViewById<View>(R.id.btnLock).setOnClickListener { confirmPower(ACTION_LOCK) }
@@ -787,6 +953,18 @@ class MainActivity : Activity() {
         filesThisPc.setOnClickListener { showRoots() }
         filesUploadBtn.setOnClickListener { pickUploadFile() }
         filesTransferCancel.setOnClickListener { cancelActiveTransfer(showToast = true) }
+        filesSearch.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                filesQuery = s?.toString().orEmpty()
+                applyFilesView()
+            }
+        })
+        filesSortName.setOnClickListener { setFilesSort(Sync.SORT_NAME) }
+        filesSortSize.setOnClickListener { setFilesSort(Sync.SORT_SIZE) }
+        filesSortDate.setOnClickListener { setFilesSort(Sync.SORT_DATE) }
+        filesNewFolder.setOnClickListener { showNewFolderDialog() }
         clipboardPcRefresh.setOnClickListener {
             loadPcClipboard(silent = false)
             refreshPhoneClipboard()
@@ -868,6 +1046,9 @@ class MainActivity : Activity() {
             clickAt(lastRemoteX, lastRemoteY, "left", 2)
         }
         findViewById<View>(R.id.remoteReconnect).setOnClickListener { restartRemote() }
+        remoteFullscreenBtn.setOnClickListener { enterRemoteFullscreen() }
+        remoteExitFullscreen.setOnClickListener { exitRemoteFullscreen() }
+        remoteMonitor.setOnClickListener { showMonitorDialog() }
         remoteSendText.setOnClickListener { submitRemoteText() }
         remoteTextInput.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEND || actionId == EditorInfo.IME_ACTION_DONE) {
@@ -888,7 +1069,10 @@ class MainActivity : Activity() {
             R.id.keyUp to "up",
             R.id.keyDown to "down",
             R.id.keyLeft to "left",
-            R.id.keyRight to "right"
+            R.id.keyRight to "right",
+            R.id.keyVolumeUp to "volumeup",
+            R.id.keyVolumeDown to "volumedown",
+            R.id.keyVolumeMute to "volumemute"
         )
         singleKeys.forEach { (id, key) ->
             findViewById<View>(id).setOnClickListener { sendKey(key) }
@@ -912,6 +1096,9 @@ class MainActivity : Activity() {
         loggedIn = false
         stopPolling()
         stopRemote()
+        remoteFullscreen = false
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        applyRemoteMode()
         resetTools()
         hideAllOverlays()
         mainRoot.visibility = View.GONE
@@ -1060,10 +1247,23 @@ class MainActivity : Activity() {
         resetRemoteUi()
         resetTerminal()
         resetTools()
+        applyRemoteMode()
     }
 
     // ------------------------------------------------------------- overlays
     private fun dismissTopOverlay(): Boolean {
+        if (::imageOverlay.isInitialized && imageOverlay.visibility == View.VISIBLE) {
+            closePreview()
+            return true
+        }
+        if (::monitorOverlay.isInitialized && monitorOverlay.visibility == View.VISIBLE) {
+            hideMonitorDialog()
+            return true
+        }
+        if (::nameOverlay.isInitialized && nameOverlay.visibility == View.VISIBLE) {
+            hideNameDialog()
+            return true
+        }
         if (::keyboardOverlay.isInitialized && keyboardOverlay.visibility == View.VISIBLE) {
             hideKeyboardDialog()
             return true
@@ -1085,6 +1285,9 @@ class MainActivity : Activity() {
 
     private fun hideAllOverlays() {
         if (!::overlayRoot.isInitialized) return
+        closePreview()
+        hideMonitorDialog()
+        hideNameDialog()
         hideKeyboardDialog()
         hideConfirm()
         hideLanguageDialog()
@@ -1104,7 +1307,7 @@ class MainActivity : Activity() {
             packageManager.getPackageInfo(packageName, 0).versionName
         } catch (e: Exception) {
             null
-        } ?: "1.5.0"
+        } ?: "1.6.0"
         sheetVersion.text = getString(R.string.settings_version_format, version)
         sheetLanguageValue.text = currentLangLabel()
         renderUpdateState(appUpdater.state)
@@ -1294,7 +1497,7 @@ class MainActivity : Activity() {
         currentTab = tab
         applyTabVisibility()
         updateBottomNav()
-        if (previous == TAB_REMOTE && tab != TAB_REMOTE) stopRemote()
+        if (previous == TAB_REMOTE && tab != TAB_REMOTE) leaveRemoteTab() else applyRemoteMode()
         if (previous == TAB_TERMINAL && tab != TAB_TERMINAL) handler.removeCallbacks(termPollRunnable)
         if (!loggedIn) return
         if (tab == TAB_REMOTE) {
@@ -1888,7 +2091,244 @@ class MainActivity : Activity() {
         lastRemoteY = 0.5f
         remoteFrameInfo.text = ""
         remoteFrameInfo.visibility = View.GONE
+        remoteMonitorSeq++
+        remoteMonitors = emptyList()
+        remoteMonitorIndex = null
+        remoteMonitor.visibility = View.GONE
+        hideMonitorDialog()
         setRemoteStatus(getString(R.string.status_offline), R.color.text_secondary)
+    }
+
+    // ------------------------------------------------- remote: fullscreen mode
+
+    private fun isLandscape(): Boolean =
+        resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    /** True while the Remote screen should fill the whole phone screen. */
+    private fun isRemoteFullscreenActive(): Boolean =
+        loggedIn && appVisible && currentTab == TAB_REMOTE && (remoteFullscreen || isLandscape())
+
+    /** Keeps the screen on in Remote and hides/shows system bars + app chrome. */
+    private fun applyRemoteMode() {
+        if (!::remoteView.isInitialized) return
+        val onRemote = loggedIn && appVisible && currentTab == TAB_REMOTE
+        if (!onRemote) remoteFullscreen = false
+        val fullscreen = isRemoteFullscreenActive()
+        if (onRemote) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        applyImmersive(fullscreen)
+        mainHeader.visibility = if (fullscreen) View.GONE else View.VISIBLE
+        bottomNav.visibility = if (fullscreen) View.GONE else View.VISIBLE
+        val side = if (fullscreen) 0 else dp(14)
+        remoteContent.setPadding(side, if (fullscreen) 0 else dp(12), side, if (fullscreen) 0 else dp(24))
+        remoteContent.gravity = if (fullscreen) Gravity.CENTER_VERTICAL else Gravity.TOP
+        val chrome = if (fullscreen) View.GONE else View.VISIBLE
+        remoteHeader.visibility = chrome
+        remoteHint.visibility = chrome
+        remoteTextRow.visibility = chrome
+        remoteQuickCard.visibility = chrome
+        remoteShortcutsCard.visibility = chrome
+        remoteNote.visibility = chrome
+        // ScrollView measures its child with an unbounded height, so in
+        // fullscreen pin the content to the visible viewport height. The
+        // layout listener below keeps it in sync across rotations.
+        val viewport = remoteView.height
+        val contentParams = remoteContent.layoutParams as? ViewGroup.LayoutParams
+        if (contentParams != null) {
+            contentParams.height = when {
+                !fullscreen -> ViewGroup.LayoutParams.WRAP_CONTENT
+                viewport > 0 -> viewport
+                else -> ViewGroup.LayoutParams.MATCH_PARENT
+            }
+            remoteContent.layoutParams = contentParams
+        }
+        val cardParams = remoteScreenCard.layoutParams as? ViewGroup.LayoutParams
+        if (cardParams != null) {
+            cardParams.height = if (fullscreen) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT
+            remoteScreenCard.layoutParams = cardParams
+        }
+        val holderParams = remoteScreenHolder.layoutParams as? ViewGroup.MarginLayoutParams
+        val screenParams = remoteScreen.layoutParams as? ViewGroup.LayoutParams
+        if (fullscreen) {
+            remoteScreenCard.setBackgroundColor(Color.TRANSPARENT)
+            remoteScreenCard.setPadding(0, 0, 0, 0)
+            holderParams?.height = ViewGroup.LayoutParams.MATCH_PARENT
+            holderParams?.topMargin = 0
+            screenParams?.height = ViewGroup.LayoutParams.MATCH_PARENT
+            remoteExitFullscreen.visibility = View.VISIBLE
+        } else {
+            remoteScreenCard.setBackgroundResource(R.drawable.bg_card)
+            val pad = dp(12)
+            remoteScreenCard.setPadding(pad, pad, pad, pad)
+            holderParams?.height = ViewGroup.LayoutParams.WRAP_CONTENT
+            holderParams?.topMargin = dp(10)
+            screenParams?.height = ViewGroup.LayoutParams.WRAP_CONTENT
+            remoteExitFullscreen.visibility = View.GONE
+        }
+        if (holderParams != null) remoteScreenHolder.layoutParams = holderParams
+        if (screenParams != null) remoteScreen.layoutParams = screenParams
+        remoteScreen.fillParentHeight = fullscreen
+        remoteScreen.requestLayout()
+        if (!onRemote) hideMonitorDialog()
+    }
+
+    private fun applyImmersive(immersive: Boolean) {
+        if (remoteImmersive == immersive) return
+        remoteImmersive = immersive
+        if (Build.VERSION.SDK_INT >= 30) {
+            val controller = window.insetsController
+            if (immersive) {
+                window.setDecorFitsSystemWindows(false)
+                controller?.systemBarsBehavior =
+                    WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller?.hide(WindowInsets.Type.systemBars())
+            } else {
+                controller?.show(WindowInsets.Type.systemBars())
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = if (immersive) {
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                    View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+                    View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                    View.SYSTEM_UI_FLAG_FULLSCREEN
+            } else {
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                    View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                    View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            }
+        }
+    }
+
+    private fun enterRemoteFullscreen() {
+        if (!loggedIn || currentTab != TAB_REMOTE) return
+        remoteFullscreen = true
+        if (!isLandscape()) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
+        applyRemoteMode()
+    }
+
+    private fun exitRemoteFullscreen() {
+        remoteFullscreen = false
+        if (isLandscape()) {
+            // Hold the phone in portrait until the user taps fullscreen again.
+            // Clearing to UNSPECIFIED here would immediately rotate back into
+            // landscape fullscreen while the phone is still held sideways.
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        } else {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
+        applyRemoteMode()
+    }
+
+    /** Leaving the Remote tab ends fullscreen mode and restores the bars. */
+    private fun leaveRemoteTab() {
+        stopRemote()
+        remoteFullscreen = false
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        hideMonitorDialog()
+        applyRemoteMode()
+    }
+
+    // ------------------------------------------------- remote: monitor picker
+
+    private fun currentRemoteMonitor(): MonitorInfo? {
+        val list = remoteMonitors
+        if (list.isEmpty()) return null
+        return list.firstOrNull { it.index == remoteMonitorIndex }
+            ?: list.firstOrNull { it.primary }
+            ?: list.firstOrNull()
+    }
+
+    private fun monitorName(monitor: MonitorInfo): String =
+        getString(R.string.remote_monitor_name, monitor.index + 1)
+
+    private fun loadMonitors(client: ApiClient) {
+        val seq = ++remoteMonitorSeq
+        client.getMonitors(object : ApiCallback<MonitorList> {
+            override fun onSuccess(value: MonitorList) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (api !== client || !loggedIn || seq != remoteMonitorSeq) return@runOnUiThread
+                    remoteMonitors = value.monitors
+                    val selected = remoteMonitorIndex
+                    if (selected != null && value.monitors.none { it.index == selected }) {
+                        remoteMonitorIndex = null
+                        if (remoteWanted && currentTab == TAB_REMOTE) restartRemote()
+                    }
+                    renderRemoteMonitorChip()
+                }
+            }
+
+            override fun onError(error: ApiException) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (api !== client || !loggedIn || seq != remoteMonitorSeq) return@runOnUiThread
+                    if (error.isUnauthorized) {
+                        handleUnauthorized(getString(R.string.session_expired))
+                        return@runOnUiThread
+                    }
+                    renderRemoteMonitorChip()
+                    // Agents before 1.6.0 have no /api/monitors: keep the single-screen UI.
+                    if (error.code != 404 && remoteMonitors.isEmpty()) {
+                        toast(getString(R.string.remote_monitor_cant_load, filesErrorText(error, upload = false)))
+                    }
+                }
+            }
+        })
+    }
+
+    private fun renderRemoteMonitorChip() {
+        val current = currentRemoteMonitor()
+        if (remoteMonitors.size <= 1 || current == null) {
+            remoteMonitor.visibility = View.GONE
+            return
+        }
+        val text = monitorName(current)
+        remoteMonitor.text = text
+        remoteMonitor.contentDescription = text
+        remoteMonitor.visibility = View.VISIBLE
+    }
+
+    private fun showMonitorDialog() {
+        if (remoteMonitors.size <= 1) return
+        monitorOptions.removeAllViews()
+        val inflater = LayoutInflater.from(this)
+        val selected = currentRemoteMonitor()?.index
+        for (monitor in remoteMonitors) {
+            val row = inflater.inflate(R.layout.item_root, monitorOptions, false)
+            row.findViewById<TextView>(R.id.rootName).text = monitorName(monitor)
+            val tag = if (monitor.primary) {
+                getString(R.string.remote_monitor_primary)
+            } else {
+                "${monitor.x}, ${monitor.y}"
+            }
+            row.findViewById<TextView>(R.id.rootSub).text =
+                getString(R.string.remote_monitor_row_sub, monitor.width, monitor.height, tag)
+            row.findViewById<ImageView>(R.id.rootIcon).setImageResource(R.drawable.ic_monitor)
+            row.setBackgroundResource(
+                if (monitor.index == selected) R.drawable.bg_chip_selected else R.drawable.bg_card_ripple
+            )
+            row.setOnClickListener {
+                val changed = monitor.index != selected
+                remoteMonitorIndex = monitor.index
+                hideMonitorDialog()
+                renderRemoteMonitorChip()
+                if (changed) restartRemote()
+            }
+            monitorOptions.addView(row)
+        }
+        monitorOverlay.visibility = View.VISIBLE
+    }
+
+    private fun hideMonitorDialog() {
+        if (::monitorOverlay.isInitialized) monitorOverlay.visibility = View.GONE
     }
 
     private fun setRemoteStatus(text: String, colorRes: Int) {
@@ -1914,10 +2354,16 @@ class MainActivity : Activity() {
         remoteFrameInfo.visibility = View.GONE
         setRemoteStatus(getString(R.string.remote_connecting), R.color.text_secondary)
 
+        // The router runs without network I/O; refresh the display list in the background.
+        loadMonitors(client)
+        renderRemoteMonitorChip()
+        applyRemoteMode()
+
         val session = RemoteSession(
             baseUrl = client.baseUrl,
             token = client.token,
             client = ApiClient.httpClient,
+            monitor = remoteMonitorIndex,
             listener = object : RemoteSession.Listener {
                 override fun onScreenOpen(session: RemoteSession) {
                     if (remoteSession !== session) return
@@ -2604,13 +3050,22 @@ class MainActivity : Activity() {
         filesRootsLoaded = false
         filesFolderLoaded = false
         filesDeleting = false
+        filesMutating = false
+        filesOpSeq++
         filesHome = ""
         filesRoots = emptyList()
         filesCurrentPath = null
         filesCurrentParent = null
         filesEntries = emptyList()
+        filesSort = Sync.SORT_NAME
+        filesQuery = ""
         pendingUploadDir = null
         pendingDownload = null
+        closePreview()
+        hideNameDialog()
+        if (filesSearch.text.isNotEmpty()) filesSearch.setText("")
+        updateFilesSortChips()
+        setFilesFolderTools(false)
         fileAdapter?.submit(emptyList())
         filesRootsContainer.removeAllViews()
         filesRootsScroll.visibility = View.GONE
@@ -2622,6 +3077,56 @@ class MainActivity : Activity() {
         filesSummary.text = ""
         setUpEnabled(false)
         hideTransferCard()
+    }
+
+    /** Search box and sort/new-folder toolbar are only useful inside a folder. */
+    private fun setFilesFolderTools(visible: Boolean) {
+        filesSearchRow.visibility = if (visible) View.VISIBLE else View.GONE
+        filesToolbar.visibility = if (visible) View.VISIBLE else View.GONE
+    }
+
+    /** Re-renders the open folder from the cached listing (search + sort). */
+    private fun applyFilesView() {
+        if (filesMode != FILES_MODE_FOLDER || filesCurrentPath == null) return
+        val visible = Sync.arrangeEntries(filesEntries, filesQuery, filesSort)
+        fileAdapter?.submit(visible)
+        val folders = filesEntries.count { it.isDir }
+        val query = filesQuery.trim()
+        filesSummary.text = if (query.isNotEmpty()) {
+            getString(R.string.files_search_summary, visible.size, filesEntries.size)
+        } else {
+            getString(R.string.files_folder_summary, folders, filesEntries.size - folders)
+        }
+        if (filesEntries.isEmpty()) {
+            filesEmpty.text = getString(R.string.files_empty)
+            filesEmpty.visibility = View.VISIBLE
+        } else if (visible.isEmpty()) {
+            filesEmpty.text = getString(R.string.files_empty_search, query)
+            filesEmpty.visibility = View.VISIBLE
+        } else {
+            filesEmpty.visibility = View.GONE
+        }
+    }
+
+    private fun setFilesSort(sort: String) {
+        if (filesSort == sort) return
+        filesSort = sort
+        updateFilesSortChips()
+        applyFilesView()
+    }
+
+    private fun updateFilesSortChips() {
+        val chips = listOf(
+            filesSortName to Sync.SORT_NAME,
+            filesSortSize to Sync.SORT_SIZE,
+            filesSortDate to Sync.SORT_DATE
+        )
+        for ((view, value) in chips) {
+            val selected = value == filesSort
+            view.setBackgroundResource(if (selected) R.drawable.bg_chip_selected else R.drawable.bg_chip)
+            view.setTextColor(getColor(if (selected) R.color.primary else R.color.text_secondary))
+            view.typeface = resources.getFont(if (selected) R.font.cairo_bold else R.font.cairo_regular)
+        }
     }
 
     private fun setUpEnabled(enabled: Boolean) {
@@ -2709,6 +3214,9 @@ class MainActivity : Activity() {
         filesCurrentPath = null
         filesCurrentParent = null
         filesEntries = emptyList()
+        filesQuery = ""
+        if (filesSearch.text.isNotEmpty()) filesSearch.setText("")
+        setFilesFolderTools(false)
         fileAdapter?.submit(emptyList())
         filesLoadingView.visibility = View.GONE
         filesList.visibility = View.GONE
@@ -2825,17 +3333,20 @@ class MainActivity : Activity() {
         filesCurrentPath = path
         filesCurrentParent = listing.parent
         filesEntries = listing.entries
-        fileAdapter?.submit(listing.entries)
         filesLoadingView.visibility = View.GONE
         filesRootsScroll.visibility = View.GONE
         filesList.visibility = View.VISIBLE
         filesPath.text = path
         setUpEnabled(listing.parent != null)
-        val folders = listing.entries.count { it.isDir }
-        filesSummary.text = getString(R.string.files_folder_summary, folders, listing.entries.size - folders)
-        filesEmpty.text = getString(R.string.files_empty)
-        filesEmpty.visibility = if (listing.entries.isEmpty()) View.VISIBLE else View.GONE
-        if (changed) filesList.setSelection(0)
+        setFilesFolderTools(true)
+        if (changed) {
+            // A fresh folder starts with an empty search box; sort order sticks.
+            filesQuery = ""
+            if (filesSearch.text.isNotEmpty()) filesSearch.setText("")
+            filesEmpty.text = getString(R.string.files_empty)
+            filesList.setSelection(0)
+        }
+        applyFilesView()
         if (listing.truncated) toast(getString(R.string.files_truncated_toast))
     }
 
@@ -3143,6 +3654,10 @@ class MainActivity : Activity() {
     // --------------------------------------------------------- files: delete
     private fun confirmDelete(entry: FileEntry) {
         if (!loggedIn || filesDeleting) return
+        if (filesMutating) {
+            toast(getString(R.string.files_op_busy))
+            return
+        }
         if (activeTransfer != null) {
             toast(getString(R.string.files_upload_busy))
             return
@@ -3189,6 +3704,290 @@ class MainActivity : Activity() {
                 }
             }
         })
+    }
+
+    // ------------------------------------------------- files: rename + mkdir
+    private fun showRenameDialog(entry: FileEntry) {
+        if (!loggedIn) return
+        if (filesMutating || filesDeleting) {
+            toast(getString(R.string.files_op_busy))
+            return
+        }
+        if (activeTransfer != null) {
+            toast(getString(R.string.files_upload_busy))
+            return
+        }
+        nameDialogMode = NAME_DIALOG_RENAME
+        nameDialogEntry = entry
+        nameTitle.text = getString(R.string.files_rename_title, entry.name)
+        nameDesc.text = getString(R.string.files_rename_msg)
+        nameInput.hint = getString(R.string.files_rename_hint)
+        nameConfirm.text = getString(R.string.files_rename_confirm)
+        nameInput.setText(entry.name)
+        showNameDialog()
+    }
+
+    private fun showNewFolderDialog() {
+        if (!loggedIn) return
+        val dir = filesCurrentPath
+        if (filesMode != FILES_MODE_FOLDER || dir == null) {
+            toast(getString(R.string.files_need_folder))
+            return
+        }
+        if (filesMutating || filesDeleting) {
+            toast(getString(R.string.files_op_busy))
+            return
+        }
+        if (activeTransfer != null) {
+            toast(getString(R.string.files_upload_busy))
+            return
+        }
+        nameDialogMode = NAME_DIALOG_MKDIR
+        nameDialogEntry = null
+        nameTitle.text = getString(R.string.files_new_folder_title)
+        nameDesc.text = getString(R.string.files_new_folder_desc)
+        nameInput.hint = getString(R.string.files_new_folder_hint)
+        nameConfirm.text = getString(R.string.files_create_confirm)
+        nameInput.setText("")
+        showNameDialog()
+    }
+
+    private fun showNameDialog() {
+        nameOverlay.visibility = View.VISIBLE
+        nameInput.post {
+            if (nameOverlay.visibility != View.VISIBLE) return@post
+            nameInput.requestFocus()
+            nameInput.setSelection(nameInput.text.length)
+            val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.showSoftInput(nameInput, InputMethodManager.SHOW_IMPLICIT)
+        }
+    }
+
+    private fun hideNameDialog() {
+        if (!::nameOverlay.isInitialized) return
+        hideKeyboard(nameInput)
+        nameOverlay.visibility = View.GONE
+        nameDialogMode = NAME_DIALOG_NONE
+        nameDialogEntry = null
+    }
+
+    private fun submitNameDialog() {
+        val mode = nameDialogMode
+        if (mode == NAME_DIALOG_NONE) return
+        val name = nameInput.text.toString().trim()
+        if (name.isEmpty()) {
+            toast(getString(R.string.files_name_empty))
+            return
+        }
+        val entry = nameDialogEntry
+        val dir = filesCurrentPath
+        hideNameDialog()
+        if (!loggedIn) return
+        if (filesMutating || filesDeleting) {
+            toast(getString(R.string.files_op_busy))
+            return
+        }
+        if (activeTransfer != null) {
+            toast(getString(R.string.files_upload_busy))
+            return
+        }
+        when (mode) {
+            NAME_DIALOG_RENAME -> {
+                if (entry == null || name == entry.name) return
+                val conflict = Sync.findConflict(filesEntries, name)
+                if (conflict != null && conflict.path != entry.path) {
+                    toast(getString(R.string.files_err_conflict))
+                    return
+                }
+                requestRename(entry, name)
+            }
+            NAME_DIALOG_MKDIR -> {
+                if (dir == null || filesMode != FILES_MODE_FOLDER) {
+                    toast(getString(R.string.files_need_folder))
+                    return
+                }
+                if (Sync.findConflict(filesEntries, name) != null) {
+                    toast(getString(R.string.files_err_conflict))
+                    return
+                }
+                requestCreateFolder(dir, name)
+            }
+        }
+    }
+
+    private fun requestRename(entry: FileEntry, name: String) {
+        val client = api ?: return
+        filesMutating = true
+        val seq = ++filesOpSeq
+        client.renameFile(entry.path, name, object : ApiCallback<FileOpResult> {
+            override fun onSuccess(value: FileOpResult) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (api !== client || !loggedIn || seq != filesOpSeq) return@runOnUiThread
+                    filesMutating = false
+                    if (value.dryRun) {
+                        toast(getString(R.string.files_dry_run))
+                    } else {
+                        toast(getString(R.string.files_renamed, value.name.ifBlank { name }))
+                        if (filesCurrentPath != null) reloadCurrentFolder()
+                    }
+                }
+            }
+
+            override fun onError(error: ApiException) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (api !== client || !loggedIn || seq != filesOpSeq) return@runOnUiThread
+                    filesMutating = false
+                    if (error.isUnauthorized) {
+                        handleUnauthorized(getString(R.string.session_expired))
+                        return@runOnUiThread
+                    }
+                    if (error.code == 404) reloadCurrentFolder()
+                    toast(getString(R.string.files_rename_failed, filesErrorText(error, upload = false)))
+                }
+            }
+        })
+    }
+
+    private fun requestCreateFolder(dir: String, name: String) {
+        val client = api ?: return
+        filesMutating = true
+        val seq = ++filesOpSeq
+        client.createFolder(dir, name, object : ApiCallback<FileOpResult> {
+            override fun onSuccess(value: FileOpResult) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (api !== client || !loggedIn || seq != filesOpSeq) return@runOnUiThread
+                    filesMutating = false
+                    if (value.dryRun) {
+                        toast(getString(R.string.files_dry_run))
+                    } else {
+                        toast(getString(R.string.files_folder_created, value.name.ifBlank { name }))
+                        if (dir == filesCurrentPath) reloadCurrentFolder()
+                    }
+                }
+            }
+
+            override fun onError(error: ApiException) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (api !== client || !loggedIn || seq != filesOpSeq) return@runOnUiThread
+                    filesMutating = false
+                    if (error.isUnauthorized) {
+                        handleUnauthorized(getString(R.string.session_expired))
+                        return@runOnUiThread
+                    }
+                    if (error.code == 404 && dir == filesCurrentPath) reloadCurrentFolder()
+                    toast(getString(R.string.files_create_failed, filesErrorText(error, upload = false)))
+                }
+            }
+        })
+    }
+
+    // --------------------------------------------------- files: image preview
+    private fun previewImage(entry: FileEntry) {
+        if (!loggedIn) return
+        if (previewLoading) {
+            toast(getString(R.string.files_preview_loading))
+            return
+        }
+        if (entry.size > Sync.MAX_PREVIEW_BYTES) {
+            toast(getString(R.string.files_preview_too_large))
+            return
+        }
+        val client = api ?: return
+        closePreview()
+        previewLoading = true
+        val temp = File(cacheDir, "preview_image.tmp")
+        previewTemp = temp
+        toast(getString(R.string.files_preview_loading))
+        val call = client.downloadPreview(
+            path = entry.path,
+            dest = temp,
+            maxBytes = Sync.MAX_PREVIEW_BYTES,
+            cb = object : ApiCallback<Long> {
+                override fun onSuccess(value: Long) {
+                    val bitmap = decodePreview(temp)
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) {
+                            bitmap?.recycle()
+                            temp.delete()
+                            return@runOnUiThread
+                        }
+                        if (api !== client || !loggedIn || previewTemp !== temp) {
+                            bitmap?.recycle()
+                            temp.delete()
+                            return@runOnUiThread
+                        }
+                        previewCall = null
+                        previewLoading = false
+                        if (bitmap == null) {
+                            temp.delete()
+                            previewTemp = null
+                            toast(getString(R.string.files_preview_failed, getString(R.string.files_preview_bad_image)))
+                            return@runOnUiThread
+                        }
+                        previewBitmap = bitmap
+                        imageTitle.text = entry.name
+                        imagePreview.setImageBitmap(bitmap)
+                        imageOverlay.visibility = View.VISIBLE
+                    }
+                }
+
+                override fun onError(error: ApiException) {
+                    temp.delete()
+                    runOnUiThread {
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        if (api !== client || !loggedIn || previewTemp !== temp) return@runOnUiThread
+                        previewCall = null
+                        previewLoading = false
+                        previewTemp = null
+                        if (error.isUnauthorized) {
+                            handleUnauthorized(getString(R.string.session_expired))
+                            return@runOnUiThread
+                        }
+                        if (error.code == ApiClient.PREVIEW_TOO_LARGE_ERROR) {
+                            toast(getString(R.string.files_preview_too_large))
+                        } else {
+                            toast(getString(R.string.files_preview_failed, filesErrorText(error, upload = false)))
+                        }
+                    }
+                }
+            }
+        )
+        previewCall = call
+    }
+
+    /** Decodes downsampled (max side 2048 px) so huge photos never exhaust memory. */
+    private fun decodePreview(file: File): Bitmap? {
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            var sample = 1
+            val longest = maxOf(bounds.outWidth, bounds.outHeight)
+            while (longest / sample > 2048) sample *= 2
+            val options = BitmapFactory.Options().apply { inSampleSize = sample }
+            BitmapFactory.decodeFile(file.absolutePath, options)
+        } catch (e: OutOfMemoryError) {
+            null
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun closePreview() {
+        if (!::imageOverlay.isInitialized) return
+        imageOverlay.visibility = View.GONE
+        imagePreview.setImageDrawable(null)
+        previewBitmap?.let { if (!it.isRecycled) it.recycle() }
+        previewBitmap = null
+        previewCall?.cancel()
+        previewCall = null
+        previewLoading = false
+        previewTemp?.delete()
+        previewTemp = null
     }
 
     private fun filesErrorText(error: ApiException, upload: Boolean): String {
@@ -3584,6 +4383,9 @@ class MainActivity : Activity() {
 
         private const val FILES_MODE_ROOTS = 0
         private const val FILES_MODE_FOLDER = 1
+        private const val NAME_DIALOG_NONE = 0
+        private const val NAME_DIALOG_RENAME = 1
+        private const val NAME_DIALOG_MKDIR = 2
         private const val REQ_UPLOAD_FILE = 4101
         private const val REQ_SAVE_DOWNLOAD = 4102
 

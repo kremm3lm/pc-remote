@@ -166,6 +166,33 @@ data class DownloadResult(
     val bytes: Long
 )
 
+data class FileOpResult(
+    val ok: Boolean,
+    val dryRun: Boolean,
+    val name: String,
+    val path: String,
+    val newPath: String,
+    val kind: String
+)
+
+// ------------------------------------------------------------ displays
+
+data class MonitorInfo(
+    val index: Int,
+    val name: String,
+    val device: String,
+    val x: Int,
+    val y: Int,
+    val width: Int,
+    val height: Int,
+    val primary: Boolean
+)
+
+data class MonitorList(
+    val monitors: List<MonitorInfo>,
+    val primaryIndex: Int?
+)
+
 object Models {
 
     fun parseLogin(o: JSONObject): LoginResult = LoginResult(
@@ -367,4 +394,35 @@ object Models {
         path = o.optString("path", ""),
         kind = o.optString("kind", "")
     )
+
+    fun parseFileOpResult(o: JSONObject): FileOpResult = FileOpResult(
+        ok = o.optBoolean("ok", false),
+        dryRun = o.optBoolean("dry_run", false),
+        name = o.optString("name", ""),
+        path = o.optString("path", ""),
+        newPath = o.optString("new_path", ""),
+        kind = o.optString("kind", "")
+    )
+
+    fun parseMonitors(o: JSONObject): MonitorList {
+        val array = o.optJSONArray("monitors") ?: JSONArray()
+        val monitors = ArrayList<MonitorInfo>(array.length())
+        for (i in 0 until array.length()) {
+            val m = array.optJSONObject(i) ?: continue
+            monitors.add(
+                MonitorInfo(
+                    index = m.optInt("index", monitors.size),
+                    name = m.optString("name", ""),
+                    device = m.optString("device", ""),
+                    x = m.optInt("x", 0),
+                    y = m.optInt("y", 0),
+                    width = m.optInt("width", 0),
+                    height = m.optInt("height", 0),
+                    primary = m.optBoolean("primary", false)
+                )
+            )
+        }
+        val primaryIndex = if (o.isNull("primary_index")) null else o.optInt("primary_index")
+        return MonitorList(monitors = monitors, primaryIndex = primaryIndex)
+    }
 }

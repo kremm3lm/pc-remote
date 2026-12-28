@@ -25,7 +25,7 @@ use tokio::time::{interval, interval_at, Instant, MissedTickBehavior};
 use crate::config::{verify_secret, verify_token, AgentConfig, ConfigStore};
 use crate::files;
 use crate::input::{read_clipboard, write_clipboard, RemoteController};
-use crate::screen::ScreenCapturer;
+use crate::screen::{list_monitors, ScreenCapturer};
 use crate::security::LoginThrottle;
 use crate::system_ops::{
     get_disks, get_system_info, hostname, kill_process, list_processes, power_action, OperationError,
@@ -116,6 +116,9 @@ pub fn router(state: Arc<AppState>) -> Router {
         .route("/api/files/download", get(api_files_download))
         .route("/api/files/upload", post(api_files_upload))
         .route("/api/files/delete", post(api_files_delete))
+        .route("/api/files/rename", post(api_files_rename))
+        .route("/api/files/mkdir", post(api_files_mkdir))
+        .route("/api/monitors", get(api_monitors))
         .route("/api/remote/paste", post(api_remote_paste))
         .route("/api/remote/text", post(api_remote_text))
         .route("/ws/screen", get(screen_socket))
@@ -993,6 +996,106 @@ async fn api_files_delete(
     }
 }
 
+async fn api_files_rename(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(response) = authorized(&state, &headers).await {
+        return response;
+    }
+    let payload: Value = match serde_json::from_slice(&body) {
+        Ok(value) => value,
+        Err(_) => return error(StatusCode::UNPROCESSABLE_ENTITY, "Invalid JSON body"),
+    };
+    let Some(path) = payload.get("path").and_then(Value::as_str) else {
+        return error(StatusCode::UNPROCESSABLE_ENTITY, "path must be a string");
+    };
+    let Some(name) = payload.get("name").and_then(Value::as_str) else {
+        return error(StatusCode::UNPROCESSABLE_ENTITY, "name must be a string");
+    };
+    let path = path.to_string();
+    let name = name.to_string();
+    let dry_run = state.dry_run;
+    match tokio::task::spawn_blocking(move || files::rename_path(&path, &name, dry_run)).await {
+        Ok(Ok(result)) => Json(result).into_response(),
+        Ok(Err(exc)) => operation_error(exc),
+        Err(_) => error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Could not rename the item",
+        ),
+    }
+}
+
+async fn api_files_mkdir(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(response) = authorized(&state, &headers).await {
+        return response;
+    }
+    let payload: Value = match serde_json::from_slice(&body) {
+        Ok(value) => value,
+        Err(_) => return error(StatusCode::UNPROCESSABLE_ENTITY, "Invalid JSON body"),
+    };
+    let Some(dir) = payload.get("dir").and_then(Value::as_str) else {
+        return error(StatusCode::UNPROCESSABLE_ENTITY, "dir must be a string");
+    };
+    let Some(name) = payload.get("name").and_then(Value::as_str) else {
+        return error(StatusCode::UNPROCESSABLE_ENTITY, "name must be a string");
+    };
+    let dir = dir.to_string();
+    let name = name.to_string();
+    let dry_run = state.dry_run;
+    match tokio::task::spawn_blocking(move || files::create_folder(&dir, &name, dry_run)).await {
+        Ok(Ok(result)) => Json(result).into_response(),
+        Ok(Err(exc)) => operation_error(exc),
+        Err(_) => error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Could not create the folder",
+        ),
+    }
+}
+
+// ------------------------------------------------------------- displays
+
+async fn api_monitors(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if let Err(response) = authorized(&state, &headers).await {
+        return response;
+    }
+    match tokio::task::spawn_blocking(list_monitors).await {
+        Ok(monitors) => {
+            let primary_index = monitors.iter().position(|monitor| monitor.primary);
+            let list: Vec<Value> = monitors
+                .iter()
+                .enumerate()
+                .map(|(index, monitor)| {
+                    json!({
+                        "index": index,
+                        "name": format!("Display {}", index + 1),
+                        "device": monitor.device,
+                        "x": monitor.x,
+                        "y": monitor.y,
+                        "width": monitor.width,
+                        "height": monitor.height,
+                        "primary": monitor.primary,
+                    })
+                })
+                .collect();
+            Json(json!({
+                "primary_index": primary_index,
+                "monitors": list,
+            }))
+            .into_response()
+        }
+        Err(_) => error(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Could not list the displays",
+        ),
+    }
+}
+
 // ------------------------------------------------------------ quick paste
 
 /// Sends Ctrl+V to the active window on the PC so the phone can offer a
@@ -1070,17 +1173,32 @@ async fn api_remote_text(
 
 // ------------------------------------------------------------ remote screen
 
+/// Parses the optional `monitor` query parameter of `/ws/screen`.
+fn parse_monitor_param(raw: Option<&str>) -> Result<Option<usize>, &'static str> {
+    match raw.map(str::trim) {
+        None | Some("") => Ok(None),
+        Some(text) => text
+            .parse::<usize>()
+            .map(Some)
+            .map_err(|_| "monitor must be a non-negative integer"),
+    }
+}
+
 async fn screen_socket(
     ws: WebSocketUpgrade,
     State(state): State<Arc<AppState>>,
     Query(params): Query<HashMap<String, String>>,
 ) -> Response {
     let token = params.get("token").cloned();
+    let monitor = match parse_monitor_param(params.get("monitor").map(String::as_str)) {
+        Ok(monitor) => monitor,
+        Err(message) => return error(StatusCode::UNPROCESSABLE_ENTITY, message),
+    };
     let valid = {
         let config = state.config.read().await;
         verify_token(&config, token.as_deref())
     };
-    ws.on_upgrade(move |socket| handle_socket(socket, state, valid))
+    ws.on_upgrade(move |socket| handle_socket(socket, state, valid, monitor))
 }
 
 /// Frame rate for the stream, clamped to the supported range.
@@ -1096,12 +1214,26 @@ fn frame_interval(fps: f64) -> Duration {
     Duration::from_secs_f64(1.0 / fps)
 }
 
-async fn handle_socket(socket: WebSocket, state: Arc<AppState>, valid: bool) {
+async fn handle_socket(
+    socket: WebSocket,
+    state: Arc<AppState>,
+    valid: bool,
+    requested_monitor: Option<usize>,
+) {
     if !valid {
         reject_socket(socket).await;
         return;
     }
     let _client = state.track_client();
+
+    // A selection that no longer exists (or is out of range) streams the
+    // primary display. The phone can also switch displays while connected by
+    // sending `{"type":"monitor","index":N}` (or `null` for the primary).
+    let monitor_count = tokio::task::spawn_blocking(|| list_monitors().len())
+        .await
+        .unwrap_or(0);
+    let mut monitor = requested_monitor.filter(|index| *index < monitor_count);
+    let monitor_shared = Arc::new(AtomicUsize::new(monitor.unwrap_or(usize::MAX)));
 
     let mut fps = {
         let config = state.config.read().await;
@@ -1114,11 +1246,14 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>, valid: bool) {
     // double-click delays, ...) never stall frame streaming for other clients.
     let (command_tx, mut command_rx) = tokio::sync::mpsc::unbounded_channel::<Value>();
     let controller = state.controller.clone();
+    let worker_monitor = monitor_shared.clone();
     let worker = std::thread::Builder::new()
         .name("input-worker".to_string())
         .spawn(move || {
             while let Some(command) = command_rx.blocking_recv() {
-                let _ = controller.execute(&command);
+                let selected = worker_monitor.load(Ordering::Relaxed);
+                let selected = (selected != usize::MAX).then_some(selected);
+                let _ = controller.execute_on(&command, selected);
             }
         });
 
@@ -1144,7 +1279,7 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>, valid: bool) {
                     frame_timer = interval_at(Instant::now() + period, period);
                     frame_timer.set_missed_tick_behavior(MissedTickBehavior::Delay);
                 }
-                if let Some(jpeg) = state.capturer.grab().await {
+                if let Some(jpeg) = state.capturer.grab_monitor(monitor).await {
                     if sender.send(Message::Binary(jpeg.into())).await.is_err() {
                         break;
                     }
@@ -1154,7 +1289,24 @@ async fn handle_socket(socket: WebSocket, state: Arc<AppState>, valid: bool) {
                 match incoming {
                     Some(Ok(Message::Text(text))) => {
                         if let Ok(command) = serde_json::from_str::<Value>(text.as_str()) {
-                            let _ = command_tx.send(command);
+                            if command.get("type").and_then(Value::as_str) == Some("monitor") {
+                                let next = match command.get("index") {
+                                    None | Some(Value::Null) => Some(None),
+                                    Some(value) => value.as_u64().map(|raw| {
+                                        let index = raw as usize;
+                                        if index < monitor_count { Some(index) } else { None }
+                                    }),
+                                };
+                                if let Some(selected) = next {
+                                    monitor = selected;
+                                    monitor_shared.store(
+                                        selected.unwrap_or(usize::MAX),
+                                        Ordering::Relaxed,
+                                    );
+                                }
+                            } else {
+                                let _ = command_tx.send(command);
+                            }
                         }
                     }
                     Some(Ok(Message::Close(_))) | None => {
@@ -1749,6 +1901,245 @@ mod tests {
         )
         .await;
         assert_eq!(root.status(), StatusCode::BAD_REQUEST);
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn parses_monitor_query_parameter() {
+        assert_eq!(parse_monitor_param(None), Ok(None));
+        assert_eq!(parse_monitor_param(Some("")), Ok(None));
+        assert_eq!(parse_monitor_param(Some("   ")), Ok(None));
+        assert_eq!(parse_monitor_param(Some("0")), Ok(Some(0)));
+        assert_eq!(parse_monitor_param(Some(" 2 ")), Ok(Some(2)));
+        for bad in ["-1", "abc", "1.5", "99999999999999999999999999"] {
+            assert!(parse_monitor_param(Some(bad)).is_err(), "should reject {bad:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn monitors_endpoint_authorizes_and_lists_displays() {
+        let (state, token) = test_state(true);
+
+        let unauthorized = api_monitors(State(state.clone()), HeaderMap::new()).await;
+        assert_eq!(unauthorized.status(), StatusCode::UNAUTHORIZED);
+
+        let response = api_monitors(State(state.clone()), auth(&token)).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = json_body(response).await;
+        let monitors = body["monitors"].as_array().unwrap();
+        assert!(!monitors.is_empty(), "expected at least one display");
+        let mut primary_count = 0;
+        for (index, monitor) in monitors.iter().enumerate() {
+            assert_eq!(monitor["index"], index);
+            assert_eq!(monitor["name"], format!("Display {}", index + 1));
+            assert!(monitor["device"].is_string());
+            assert!(monitor["width"].as_i64().unwrap() > 0);
+            assert!(monitor["height"].as_i64().unwrap() > 0);
+            assert!(monitor["x"].is_i64());
+            assert!(monitor["y"].is_i64());
+            if monitor["primary"] == true {
+                primary_count += 1;
+                assert_eq!(body["primary_index"], index);
+            }
+        }
+        assert!(primary_count <= 1);
+        if primary_count == 0 {
+            assert!(body["primary_index"].is_null());
+        }
+    }
+
+    #[tokio::test]
+    async fn rename_and_mkdir_endpoints_validate_and_respect_dry_run() {
+        let dir = temp_dir("rename-api");
+        std::fs::write(dir.join("old.txt"), b"hello").unwrap();
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("taken.txt"), b"keep").unwrap();
+        let old_path = dir.join("old.txt").to_string_lossy().into_owned();
+        let taken_path = dir.join("taken.txt").to_string_lossy().into_owned();
+        let dir_str = dir.to_string_lossy().into_owned();
+
+        // Dry-run state: every new endpoint authorizes and validates, then
+        // reports dry_run without touching the disk.
+        let (dry_state, dry_token) = test_state(true);
+        for (endpoint, body) in [
+            ("rename", json!({ "path": old_path, "name": "new.txt" })),
+            ("mkdir", json!({ "dir": dir_str, "name": "New Folder" })),
+        ] {
+            let unauthorized = if endpoint == "rename" {
+                api_files_rename(State(dry_state.clone()), HeaderMap::new(), json_bytes(&body)).await
+            } else {
+                api_files_mkdir(State(dry_state.clone()), HeaderMap::new(), json_bytes(&body)).await
+            };
+            assert_eq!(unauthorized.status(), StatusCode::UNAUTHORIZED);
+
+            let response = if endpoint == "rename" {
+                api_files_rename(State(dry_state.clone()), auth(&dry_token), json_bytes(&body)).await
+            } else {
+                api_files_mkdir(State(dry_state.clone()), auth(&dry_token), json_bytes(&body)).await
+            };
+            assert_eq!(response.status(), StatusCode::OK, "{endpoint}");
+            let value = json_body(response).await;
+            assert_eq!(value["ok"], true);
+            assert_eq!(value["dry_run"], true);
+        }
+        assert!(dir.join("old.txt").exists(), "dry run renamed nothing");
+        assert!(!dir.join("new.txt").exists());
+        assert!(!dir.join("New Folder").exists());
+
+        // Real state: validation errors.
+        let (state, token) = test_state(false);
+        for (endpoint, body) in [
+            ("rename", "not json"),
+            ("mkdir", "not json"),
+        ] {
+            let raw = Bytes::from_static(body.as_bytes());
+            let response = if endpoint == "rename" {
+                api_files_rename(State(state.clone()), auth(&token), raw).await
+            } else {
+                api_files_mkdir(State(state.clone()), auth(&token), raw).await
+            };
+            assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        }
+        for (endpoint, body) in [
+            ("rename", json!({ "path": old_path })),
+            ("rename", json!({ "name": "new.txt" })),
+            ("rename", json!({ "path": 5, "name": "new.txt" })),
+            ("rename", json!({ "path": old_path, "name": 5 })),
+            ("mkdir", json!({ "dir": dir_str })),
+            ("mkdir", json!({ "name": "New Folder" })),
+            ("mkdir", json!({ "dir": 5, "name": "New Folder" })),
+            ("mkdir", json!({ "dir": dir_str, "name": 5 })),
+        ] {
+            let raw = json_bytes(&body);
+            let response = if endpoint == "rename" {
+                api_files_rename(State(state.clone()), auth(&token), raw).await
+            } else {
+                api_files_mkdir(State(state.clone()), auth(&token), raw).await
+            };
+            assert_eq!(
+                response.status(),
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "{endpoint} {body}"
+            );
+        }
+
+        // Invalid names and traversal are rejected before touching disk.
+        for bad in ["..\\escape.txt", "a/b", "CON", "", "trail."] {
+            let response = api_files_rename(
+                State(state.clone()),
+                auth(&token),
+                json_bytes(&json!({ "path": old_path, "name": bad })),
+            )
+            .await;
+            assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY, "rename {bad:?}");
+            let response = api_files_mkdir(
+                State(state.clone()),
+                auth(&token),
+                json_bytes(&json!({ "dir": dir_str, "name": bad })),
+            )
+            .await;
+            assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY, "mkdir {bad:?}");
+        }
+        let traversal_path = api_files_rename(
+            State(state.clone()),
+            auth(&token),
+            json_bytes(&json!({ "path": "relative\\old.txt", "name": "x.txt" })),
+        )
+        .await;
+        assert_eq!(traversal_path.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        let missing_dir = api_files_mkdir(
+            State(state.clone()),
+            auth(&token),
+            json_bytes(&json!({ "dir": dir.join("missing").to_string_lossy(), "name": "x" })),
+        )
+        .await;
+        assert_eq!(missing_dir.status(), StatusCode::NOT_FOUND);
+        assert!(!dir.parent().unwrap().join("escape.txt").exists());
+
+        // Real rename: old name is gone, new name holds the same bytes.
+        let renamed = api_files_rename(
+            State(state.clone()),
+            auth(&token),
+            json_bytes(&json!({ "path": old_path, "name": "new.txt" })),
+        )
+        .await;
+        assert_eq!(renamed.status(), StatusCode::OK);
+        let value = json_body(renamed).await;
+        assert_eq!(value["ok"], true);
+        assert_eq!(value["dry_run"], false);
+        assert_eq!(value["name"], "new.txt");
+        assert_eq!(value["kind"], "file");
+        assert_eq!(
+            value["new_path"],
+            std::fs::canonicalize(dir.join("new.txt"))
+                .map(|path| files::display_path(&path))
+                .unwrap()
+        );
+        assert!(!dir.join("old.txt").exists());
+        assert_eq!(std::fs::read(dir.join("new.txt")).unwrap(), b"hello");
+
+        // Renaming over an existing item is refused and keeps both items.
+        let conflict = api_files_rename(
+            State(state.clone()),
+            auth(&token),
+            json_bytes(&json!({ "path": dir.join("new.txt").to_string_lossy(), "name": "taken.txt" })),
+        )
+        .await;
+        assert_eq!(conflict.status(), StatusCode::CONFLICT);
+        assert_eq!(std::fs::read(dir.join("taken.txt")).unwrap(), b"keep");
+        assert_eq!(std::fs::read(dir.join("new.txt")).unwrap(), b"hello");
+        let missing_rename = api_files_rename(
+            State(state.clone()),
+            auth(&token),
+            json_bytes(&json!({ "path": dir.join("nope.txt").to_string_lossy(), "name": "x.txt" })),
+        )
+        .await;
+        assert_eq!(missing_rename.status(), StatusCode::NOT_FOUND);
+        let root_rename = api_files_rename(
+            State(state.clone()),
+            auth(&token),
+            json_bytes(&json!({ "path": "C:\\", "name": "C-renamed" })),
+        )
+        .await;
+        assert_eq!(root_rename.status(), StatusCode::BAD_REQUEST);
+        assert!(PathBuf::from("C:\\").exists());
+
+        // Real mkdir: the folder is created and duplicates are refused.
+        let made = api_files_mkdir(
+            State(state.clone()),
+            auth(&token),
+            json_bytes(&json!({ "dir": dir_str, "name": "New Folder" })),
+        )
+        .await;
+        assert_eq!(made.status(), StatusCode::OK);
+        let value = json_body(made).await;
+        assert_eq!(value["ok"], true);
+        assert_eq!(value["dry_run"], false);
+        assert_eq!(value["kind"], "dir");
+        assert_eq!(value["name"], "New Folder");
+        assert!(dir.join("New Folder").is_dir());
+        let duplicate = api_files_mkdir(
+            State(state.clone()),
+            auth(&token),
+            json_bytes(&json!({ "dir": dir_str, "name": "New Folder" })),
+        )
+        .await;
+        assert_eq!(duplicate.status(), StatusCode::CONFLICT);
+        let duplicate_file = api_files_mkdir(
+            State(state.clone()),
+            auth(&token),
+            json_bytes(&json!({ "dir": dir_str, "name": "taken.txt" })),
+        )
+        .await;
+        assert_eq!(duplicate_file.status(), StatusCode::CONFLICT);
+        let not_dir = api_files_mkdir(
+            State(state.clone()),
+            auth(&token),
+            json_bytes(&json!({ "dir": taken_path, "name": "x" })),
+        )
+        .await;
+        assert_eq!(not_dir.status(), StatusCode::BAD_REQUEST);
 
         std::fs::remove_dir_all(&dir).unwrap();
     }

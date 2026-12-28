@@ -57,4 +57,55 @@ object Sync {
         if (epochSeconds <= 0L) return ""
         return MODIFIED_FORMAT.format(Instant.ofEpochSecond(epochSeconds))
     }
+
+    // ------------------------------------------------------------ files view
+
+    /** Largest image the app downloads into its cache for an inline preview. */
+    const val MAX_PREVIEW_BYTES = 20L * 1024L * 1024L
+
+    const val SORT_NAME = "name"
+    const val SORT_SIZE = "size"
+    const val SORT_DATE = "date"
+
+    private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp")
+
+    /** True for image files the Android BitmapFactory decoder can usually show. */
+    fun isImageFile(name: String): Boolean {
+        val dot = name.lastIndexOf('.')
+        if (dot <= 0 || dot == name.length - 1) return false
+        return name.substring(dot + 1).lowercase() in IMAGE_EXTENSIONS
+    }
+
+    /**
+     * Keeps entries whose name contains [query] (case-insensitive). A blank
+     * query returns the list unchanged.
+     */
+    fun filterEntries(entries: List<FileEntry>, query: String): List<FileEntry> {
+        val needle = query.trim()
+        if (needle.isEmpty()) return entries
+        return entries.filter { it.name.contains(needle, ignoreCase = true) }
+    }
+
+    /**
+     * Folders first, then files, mirroring the agent's listing. Folders are
+     * always sorted by name; files follow [sort] — name (A→Z), size (largest
+     * first) or date (newest first). Ties fall back to the name.
+     */
+    fun sortEntries(entries: List<FileEntry>, sort: String): List<FileEntry> {
+        val byName = compareBy<FileEntry> { it.name.lowercase() }.thenBy { it.name }
+        return entries.sortedWith { left, right ->
+            if (left.isDir != right.isDir) return@sortedWith if (left.isDir) -1 else 1
+            if (left.isDir || sort == SORT_NAME) return@sortedWith byName.compare(left, right)
+            val primary = when (sort) {
+                SORT_SIZE -> right.size.compareTo(left.size)
+                SORT_DATE -> right.modified.compareTo(left.modified)
+                else -> 0
+            }
+            if (primary != 0) primary else byName.compare(left, right)
+        }
+    }
+
+    /** Applies the folder search box and sort chip to the loaded entries. */
+    fun arrangeEntries(entries: List<FileEntry>, query: String, sort: String): List<FileEntry> =
+        sortEntries(filterEntries(entries, query), sort)
 }

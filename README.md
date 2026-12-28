@@ -4,16 +4,16 @@
 
 **Control your Windows PC from your Android phone — on your local Wi-Fi or from anywhere with a Telegram bot. Lightweight, native, and bilingual.**
 
-[![Version](https://img.shields.io/badge/version-1.5.0-22D3EE?style=flat-square)](https://github.com/kremm3lm/pc-remote/releases/tag/v1.5.0)
+[![Version](https://img.shields.io/badge/version-1.6.0-22D3EE?style=flat-square)](https://github.com/kremm3lm/pc-remote/releases/tag/v1.6.0)
 [![Agent](https://img.shields.io/badge/agent-Rust%20%E2%80%A2%20~2.0%20MB-10B981?style=flat-square&logo=rust&logoColor=white)](agent/)
-[![Android](https://img.shields.io/badge/Android-8.0%2B%20%E2%80%A2%20~520%20KB-3DDC84?style=flat-square&logo=android&logoColor=white)](android/)
+[![Android](https://img.shields.io/badge/Android-8.0%2B%20%E2%80%A2%20~550%20KB-3DDC84?style=flat-square&logo=android&logoColor=white)](android/)
 [![Relay](https://img.shields.io/badge/relay-Cloudflare%20free-F38020?style=flat-square&logo=cloudflare&logoColor=white)](cloudflare/)
 [![Languages](https://img.shields.io/badge/UI-English%20%7C%20%D8%A7%D9%84%D8%B9%D8%B1%D8%A8%D9%8A%D8%A9-F59E0B?style=flat-square)](#language-english--arabic)
 [![Platform](https://img.shields.io/badge/Windows-10%2F11%20(64--bit)-0078D6?style=flat-square&logo=windows&logoColor=white)](#requirements--files)
 
 </div>
 
-A fast, zero-bloat remote control suite pairing a **native Rust Windows agent** (`pc-remote-agent.exe`, ~2.0 MB — no Python, .NET, or runtime required) with a **lightweight Android app** (Kotlin + XML Views, ~520 KB APK including bundled **Cairo** and **JetBrains Mono** fonts). It works two ways:
+A fast, zero-bloat remote control suite pairing a **native Rust Windows agent** (`pc-remote-agent.exe`, ~2.0 MB — no Python, .NET, or runtime required) with a **lightweight Android app** (Kotlin + XML Views, ~550 KB APK including bundled **Cairo** and **JetBrains Mono** fonts). It works two ways:
 
 - **Local (LAN):** full control on your home Wi-Fi — live screen stream, mouse/touch and keyboard input, hardware/temperature monitor, processes, disks, power, and a persistent PowerShell/CMD terminal.
 - **Online (Telegram bot):** control from any network through one shared Telegram bot. The PC agent dials out to a 100% free Cloudflare Worker relay — no port forwarding, no VPN, no credit card, and no bot token in the app.
@@ -23,15 +23,16 @@ A fast, zero-bloat remote control suite pairing a **native Rust Windows agent** 
 ## ✨ Key Features
 
 - **Obsidian Dark UI:** Clean dark-navy interface (`#05070B` / `#131A26`) with cyan/emerald accents, gradient progress bars, custom SVG line icons, and zero system-dialog clutter.
-- **Bilingual (English & Arabic):** Both the app and the Windows agent auto-detect your device language and let you switch live with instant RTL/LTR mirroring. All **315** UI strings are mirrored key-for-key in both languages.
+- **Bilingual (English & Arabic):** Both the app and the Windows agent auto-detect your device language and let you switch live with instant RTL/LTR mirroring. All **354** UI strings are mirrored key-for-key in both languages.
 - **Native Agent GUI:** Lightweight Win32/GDI desktop window (no Electron or WebView) showing the LAN pairing PIN, LAN addresses, live connection status, stream quality controls with labeled **Resolution** presets (144p to 4320p, with pixel dimensions), a **Start with Windows** card with a one-click on/off toggle, the **Online** card (pairing code or linked Telegram account), and a **Software update** card with a one-click **Update** button. The window is freely resizable and maximizable; the content column stays centered and scrolls vertically when the window is short.
 - **Per-User Install & Start with Windows (new in 1.5.0):** double-click `install.bat` (or run `pc-remote-agent.exe --install`) to install for the current Windows account — no administrator rights, no service, no runtime. The agent copies itself (and your existing `agent_config.json`, so the PIN and Online pairing are kept) to `%LOCALAPPDATA%\Programs\PC Remote Agent`, adds **Start Menu** and **Desktop** shortcuts named **PC Remote**, lists itself under **Windows Settings → Apps**, and opens automatically when you sign in to Windows. Flip **Start with Windows** on or off any time from the agent window, `--autostart on|off|status`, or uninstall cleanly from Settings → Apps or `--uninstall`.
 - **Live Screen & Input (Local):** JPEG screen streaming (~10 FPS default) over WebSocket with full touch-mouse gestures and keyboard shortcuts (including Arabic text input).
+- **Remote Landscape Fullscreen, Multi-Monitor & Volume Keys (new in 1.6.0):** rotate the phone in the Remote tab or tap the fullscreen button to hide the status/navigation bars and use the whole landscape width; the phone screen stays on while Remote is open. When the PC has more than one display, a chip above the stream lets you pick which monitor to stream — touch coordinates follow the selected monitor. Quick keys now include **Vol −**, **Mute**, and **Vol +**.
 - **Hardware & Temperature Monitor:** Real-time CPU, GPU, VRAM, RAM, uptime, battery, and hardware temperatures (AMD ADL GPU edge/hotspot + CPU thermal zones when exposed; missing sensors stay hidden, never faked).
 - **Process & Disk Management:** Search, sort, and kill unprotected processes; inspect disk usage across all drives.
 - **Power Controls:** Shut down, restart, lock screen, or cancel a scheduled shutdown — all behind confirmation dialogs.
 - **Persistent Terminal:** Built-in **PowerShell** and **CMD** sessions with live streaming output, persistent working directory/variables, UTF-8 Arabic support, and a kill-tree **Stop** button.
-- **Tools tab — Wi‑Fi File Transfer & Clipboard Sync:** browse the PC's Home folder and drives over the same Wi‑Fi, upload from the phone and download to it with live progress bars and Cancel, with confirmation before overwriting or deleting (folders are deleted with their contents). Clipboard Sync shows the phone and PC clipboards side by side, sends phone text to the PC, copies PC text to the phone, sends Ctrl+V on the PC, and adds a one-tap **Quick Paste** from the phone clipboard into the active PC window (plus a Paste button in the keyboard dialog). Everything goes straight over the LAN — no extra services, accounts, or cloud storage.
+- **Tools tab — Wi‑Fi File Transfer & Clipboard Sync:** browse the PC's Home folder and drives over the same Wi‑Fi, upload from the phone and download to it with live progress bars and Cancel, with confirmation before overwriting or deleting (folders are deleted with their contents). 1.6.0 adds **rename**, **New folder**, in-folder **search**, **sort by Name / Size / Date**, and tap-to-preview for images (JPG/PNG/WebP/GIF/BMP up to 20 MB) without downloading them first. Clipboard Sync shows the phone and PC clipboards side by side, sends phone text to the PC, copies PC text to the phone, sends Ctrl+V on the PC, and adds a one-tap **Quick Paste** from the phone clipboard into the active PC window (plus a Paste button in the keyboard dialog). Everything goes straight over the LAN — no extra services, accounts, or cloud storage.
 - **Online via Telegram (since 1.2.0, richer in 1.3.0):** Pair a PC with the 8-digit code from the agent window, then use bot commands for status, processes, disks, kills, power actions, terminal commands, and screenshots from anywhere. 1.3.0 adds native rich tables, paged process lists, HTML terminal code blocks with repeat/reply-to-run, and multi-monitor screenshots. Destructive actions ask for confirmation first.
 - **In-App Self-Update (new in 1.3.0):** Both the Windows agent (bottom **Software update** card) and the Android app (**Settings → App update**) check the relay Worker for a newer release, download it, verify its SHA-256, and install it in place — no GitHub download from scratch. `agent_config.json`, the PIN, and Online pairing survive agent updates.
 
@@ -71,7 +72,7 @@ A fast, zero-bloat remote control suite pairing a **native Rust Windows agent** 
 ```
 PC-Remote/
 ├─ dist/
-│  ├─ PC-Remote.apk            ← the app (version 1.5.0, versionCode 9 — ready to install)
+│  ├─ PC-Remote.apk            ← the app (version 1.6.0, versionCode 10 — ready to install)
 │  └─ PC-Remote-Agent.zip      ← the agent (ready to install on any Windows PC)
 │                                  ZIP contents: pc-remote-agent.exe + install.bat + run_agent.bat + README.md
 ├─ agent/                      ← Rust agent (LAN server + GUI + Online relay client)
@@ -211,7 +212,7 @@ The bottom bar has 6 tabs:
 | **Processes** | Search by name or PID, sort chips (Top CPU / Top RAM / Name), and a card per process with PID, user, usage, memory, and a Kill button. Protected processes show a lock badge and cannot be killed. |
 | **Disks** | Card per drive with drive-letter tile, label, file system, optional Removable chip, percentage, color-coded bar, and Used / Free / Total. |
 | **Tools** | Two sections switched by chips: **Files** (Wi‑Fi file browser and transfers) and **Clipboard** (two-way clipboard sync with the PC). |
-| **Remote** | Live PC screen with a status dot and frame-info line, quick text input with a one-tap **Quick Paste** button, quick keys, shortcuts, and gesture support. |
+| **Remote** | Live PC screen with a status dot and frame-info line, fullscreen (landscape) toggle, monitor picker when several displays exist, quick text input with a one-tap **Quick Paste** button, quick keys (including volume), shortcuts, and gesture support. |
 | **Terminal** | PowerShell / CMD selector, Clear and Stop, status line, dark LTR mono console, and a command field + Send. |
 
 - **Header:** tappable connection pill (Online / Connecting… / Offline), PC hostname in mono, and the Settings gear. Tap the pill to refresh immediately.
@@ -229,15 +230,21 @@ The bottom bar has 6 tabs:
 | One-finger drag | Move / drag (mouse down → move → up) |
 | Two-finger drag up/down | Scroll |
 
-Quick buttons below the screen: **Keyboard** (type text including Arabic, restoring the previous clipboard afterwards; its **Paste from phone clipboard** button fills the field in one tap), **Quick Paste** (next to the text field: sends the phone clipboard straight into the active window on the PC — copies it to the PC, presses Ctrl+V, and restores the previous PC clipboard; first 2000 characters), **Right click**, **Double click**, `Esc`, `Enter`, `Tab`, `Backspace`, `Del`, `F5`, arrow keys, and shortcuts `Alt+Tab`, `Win+D`, `Ctrl+C`, `Ctrl+V`, `Ctrl+Z`, `Ctrl+A`, `Ctrl+S`. Streaming runs only while the Remote tab is open and the app is in the foreground.
+- **Fullscreen (landscape):** rotate the phone to landscape while on the Remote tab, or tap the fullscreen button in the screen card header. The app hides the status/navigation bars and all other cards so the stream uses the full landscape width; the exit button (or Back) returns to the normal portrait layout. The screen stays awake while the Remote tab is in the foreground, and fullscreen turns off automatically when you leave the tab or the app goes to the background.
+- **Monitor picker:** with agent 1.6.0+ and two or more monitors on the PC, a chip above the stream shows the current display (e.g. **Display 1**). Tap it to choose another monitor; the stream reconnects to that display and touch/mouse coordinates are mapped relative to it. If the selected monitor disappears, the app falls back to the primary display. With a single monitor (or older agents) the chip stays hidden.
+
+Quick buttons below the screen: **Keyboard** (type text including Arabic, restoring the previous clipboard afterwards; its **Paste from phone clipboard** button fills the field in one tap), **Quick Paste** (next to the text field: sends the phone clipboard straight into the active window on the PC — copies it to the PC, presses Ctrl+V, and restores the previous PC clipboard; first 2000 characters), **Right click**, **Double click**, `Esc`, `Enter`, `Tab`, `Backspace`, `Del`, `F5`, arrow keys, **Vol −**, **Mute**, **Vol +**, and shortcuts `Alt+Tab`, `Win+D`, `Ctrl+C`, `Ctrl+V`, `Ctrl+Z`, `Ctrl+A`, `Ctrl+S`. Streaming runs only while the Remote tab is open and the app is in the foreground.
 
 ### Tools: Files (Wi‑Fi transfer)
 
 - **Browsing:** **This PC** lists the Windows Home folder plus every drive with its file system and free/total space. Tap a folder or drive to open it; **Up one folder** goes to the parent (or back to This PC at a drive root) and the Android back button walks up one folder before leaving the tab. Refresh reloads the listing; folders show up first, then files with size and modified date. Very large folders show the first 5000 items with a notice.
+- **Search & sort (new in 1.6.0):** inside a folder, type in the **Search in this folder** box to filter the loaded list by name as you type (case-insensitive), and tap **Name**, **Size**, or **Date** chips to sort files (folders always stay first, sorted by name). The summary line shows how many items match while a search is active.
+- **Rename & New folder (new in 1.6.0):** tap the pencil icon on any row to rename a file or folder in place, or tap **New folder** to create a folder in the open directory. Names are validated on the PC (no path separators or reserved characters), existing names are never overwritten (a conflict message appears), and drive roots cannot be renamed. The agent must be 1.6.0 or newer; older agents show a clear "request failed" message for these two buttons.
+- **Image preview (new in 1.6.0):** tap an image file (`.jpg`, `.jpeg`, `.png`, `.webp`, `.gif`, `.bmp`) to download it into the app's temporary cache (up to 20 MB) and view it in a full-screen preview dialog without saving it first. Larger images show a notice suggesting Download instead; non-image files keep their previous tap behaviour.
 - **Upload:** open the destination folder on the PC, tap **Upload**, and pick a file with Android's document picker. The file streams directly into that folder, so files of any size work (up to 64 GB) without being loaded into memory. If a file with the same name already exists, the app asks **Replace?** before overwriting; if a folder has that name, the upload is refused.
 - **Download:** tap the download icon on a file row and choose where to save it with Android's **Save as** sheet. The file streams from the PC to the phone.
 - **Progress and cancel:** one transfer runs at a time; a card at the top of the list shows the file name, percent and bytes (or transferred bytes when the size is unknown) and a **Cancel** button. The PC only moves an upload into place after the whole file arrives, so a cancelled or failed upload leaves no partial file behind. (A cancelled download may leave a partial file on the phone.)
-- **Delete:** the trash icon asks for confirmation first, then deletes the file — or the folder **and everything inside it**. Drive roots can never be deleted.
+- **Delete & other file actions:** the trash icon asks for confirmation first, then deletes the file — or the folder **and everything inside it**. Drive roots can never be deleted. Rename, New folder, and Delete all share the same PC-side safety rules (no path traversal, no touching drive roots, no silent overwrites) and require the logged-in session token.
 - **Requirements:** Local mode on the same Wi‑Fi as the PC (not available over Telegram Online mode). Transfers use the agent's existing port; no extra services or cloud storage.
 
 ### Tools: Clipboard sync
@@ -261,7 +268,7 @@ Quick buttons below the screen: **Keyboard** (type text including Arabic, restor
 
 - **Default follows the device:** the app opens in Arabic on Arabic phones and English otherwise; the agent window follows the Windows display language.
 - **Quick switch:** the login screen chip (app), Settings → Language, and the agent window header switch the whole UI immediately (RTL in Arabic, LTR in English) and save the choice.
-- **App strings:** all UI text lives in `res/values/strings.xml` (English) and `res/values-ar/strings.xml` (Arabic) with identical keys (315 each); a unit test enforces key/placeholder parity and that every `@string/` reference exists.
+- **App strings:** all UI text lives in `res/values/strings.xml` (English) and `res/values-ar/strings.xml` (Arabic) with identical keys (354 each); a unit test enforces key/placeholder parity and that every `@string/` reference exists.
 - **Bot language:** the relay replies in Arabic or English based on the Telegram client's language code.
 - App language and agent language are independent.
 
@@ -276,7 +283,7 @@ Quick buttons below the screen: **Keyboard** (type text including Arabic, restor
 - **Failed attempts:** 5 consecutive wrong PINs trigger a 30-second lockout for that device.
 - **LAN traffic is not encrypted** (plain HTTP/WS): use it on trusted home Wi-Fi only and **never port-forward port 8765 to the internet**. For an encrypted alternative without port forwarding, use Online mode; or run Tailscale/HTTPS on both ends.
 - **Terminal is powerful:** commands run with the agent's privileges. Don't share the PIN; run as a standard user unless you need admin actions. `--dry-run` disables all executions.
-- **File transfer and clipboard APIs require the same login token.** The file browser can read, write, and delete anything the Windows user running the agent can access (deleting a folder removes its contents), and uploads replace existing files only when the app confirms first. `--dry-run` turns uploads and deletes into simulated responses. LAN traffic is plain HTTP — see the previous bullet.
+- **File transfer and clipboard APIs require the same login token.** The file browser can read, write, rename, create folders, and delete anything the Windows user running the agent can access (deleting a folder removes its contents), and uploads replace existing files only when the app confirms first. `--dry-run` turns uploads, deletes, renames, and folder creation into simulated responses. LAN traffic is plain HTTP — see the previous bullet.
 - `agent_config.json` stores LAN PIN/token **hashes**, the per-install **online relay secret** (needed to authenticate the PC to the relay), and settings. Protect the file if other people use the same Windows account.
 
 ### Online mode
@@ -295,7 +302,7 @@ Quick buttons below the screen: **Keyboard** (type text including Arabic, restor
 
 ## ⚙️ CLI Options & Dry-Run Mode
 
-Want to try things safely? Start the agent with `--dry-run` (or `run_agent.bat --gui --dry-run`): streaming, stats, process/disk lists, terminal polling, file browsing, and PC clipboard *reads* still work, but **no control command, kill, power action, terminal command, clipboard write, quick paste, file upload, or delete is executed** — dry-run mode is reported instead (paste actions are recorded without typing anything, and uploads/deletes return simulated results).
+Want to try things safely? Start the agent with `--dry-run` (or `run_agent.bat --gui --dry-run`): streaming, stats, process/disk lists, terminal polling, file browsing, and PC clipboard *reads* still work, but **no control command, kill, power action, terminal command, clipboard write, quick paste, file upload, delete, rename, or new folder is executed** — dry-run mode is reported instead (paste actions are recorded without typing anything, and uploads/deletes/renames/folder creation return simulated results; conflicts are still reported).
 
 | Flag | Meaning | Default |
 |---|---|---|
@@ -377,9 +384,9 @@ cargo test
 ```
 
 - Output: `agent\target\release\pc-remote-agent.exe` (~2.0 MB; `opt-level = "s"` + LTO + strip + `panic = "abort"`, Windows GUI subsystem with console attachment in CLI mode).
-- **98 unit tests** cover config/security, login rate limiting, hardware stats/disks/processes (including paged listing), network info (local IP, Wi-Fi SSID, link speeds), power actions, input validation, clipboard/paste validation, file path resolution/listing/upload/overwrite/delete rules, screen capture/JPEG quality/monitor enumeration/resolution width clamping, terminal (CMD/PowerShell persistence, UTF-8, timeouts, cancel, output caps), GUI layout/translations/resolution presets/Start with Windows/update card, Online mode (pairing code/credentials, URL normalization/encoding, error mapping, status transitions), the self-updater (manifest parsing, version comparison, HTTPS/loopback URL rules, SHA-256, download + atomic exe swap, checksum rejection), and the per-user installer/startup module (registry string/DWORD round-trip, install copy + config migration, installed-exe replacement, shortcut creation, delayed cleanup).
+- **105 unit tests** cover config/security, login rate limiting, hardware stats/disks/processes (including paged listing), network info (local IP, Wi-Fi SSID, link speeds), power actions, input validation, clipboard/paste validation, file path resolution/listing/upload/overwrite/delete/rename/new-folder rules, multi-monitor selection and per-monitor input coordinates, monitor listing API and WebSocket monitor query/commands, screen capture/JPEG quality/monitor enumeration/resolution width clamping, terminal (CMD/PowerShell persistence, UTF-8, timeouts, cancel, output caps), GUI layout/translations/resolution presets/Start with Windows/update card, Online mode (pairing code/credentials, URL normalization/encoding, error mapping, status transitions), the self-updater (manifest parsing, version comparison, HTTPS/loopback URL rules, SHA-256, download + atomic exe swap, checksum rejection), and the per-user installer/startup module (registry string/DWORD round-trip, install copy + config migration, installed-exe replacement, shortcut creation, delayed cleanup).
 - Main crates: `axum` + `tokio` (HTTP/WebSocket), `tokio-tungstenite` with `native-tls` (Windows SChannel for the Online tunnel), `reqwest` with `native-tls` (blocking HTTPS downloads for self-update), `windows` (Win32 GDI/input/process/network APIs), `image` (JPEG), `sha2` + `base64` + `rand`, `clap`.
-- Sources: `online.rs` (relay tunnel + request handlers + update base URL), `updater.rs` (self-update manifest, download, verify, swap, restart helper), `startup.rs` (per-user install/uninstall, Start with Windows registry, Start Menu/Desktop shortcuts, Apps entry), `gui.rs` (Win32 GUI + Online + Start with Windows + Software update cards), `server.rs` (LAN REST/WS), `files.rs` (safe folder listing, path resolution, file validation, delete), `terminal.rs`, `system_ops.rs`, `temps.rs`, `netinfo.rs`, `screen.rs`, `input.rs`, `security.rs`, `config.rs`.
+- Sources: `online.rs` (relay tunnel + request handlers + update base URL), `updater.rs` (self-update manifest, download, verify, swap, restart helper), `startup.rs` (per-user install/uninstall, Start with Windows registry, Start Menu/Desktop shortcuts, Apps entry), `gui.rs` (Win32 GUI + Online + Start with Windows + Software update cards), `server.rs` (LAN REST/WS, `/api/monitors`, `/api/files/rename`, `/api/files/mkdir`, screen WebSocket `monitor` query), `files.rs` (safe folder listing, path resolution, file validation, delete, rename, folder creation), `terminal.rs`, `system_ops.rs`, `temps.rs`, `netinfo.rs`, `screen.rs`, `input.rs`, `security.rs`, `config.rs`.
 
 ### Relay (Cloudflare, free)
 
@@ -402,11 +409,11 @@ gradlew.bat assembleRelease
 gradlew.bat testDebugUnitTest
 ```
 
-- Output: `android\app\build\outputs\apk\release\app-release.apk` (~520 KB) → copy to `dist\PC-Remote.apk`.
+- Output: `android\app\build\outputs\apk\release\app-release.apk` (~550 KB) → copy to `dist\PC-Remote.apk`.
 - Release is minified with R8, unused resources stripped, and signed with the debug key so it installs over older versions. For wider distribution, use your own keystore in `android/app/build.gradle.kts`.
 - Lightweight by design: **Kotlin + XML Views**, no AndroidX/Compose/Material/ConstraintLayout; the only runtime dependency is **OkHttp 4.12.0** (JSON via platform `org.json`). Permissions: `INTERNET` and `REQUEST_INSTALL_PACKAGES` (the latter only lets the in-app updater hand its verified APK to the system installer; the user still confirms installation).
-- **16 JVM unit tests** (3 optional live-agent integration tests are skipped unless `PC_REMOTE_TEST_URL` / `PC_REMOTE_TEST_PIN` are set): number/uptime/temperature formatting, address/WebSocket URL building, response parsing (including clipboard/file/upload/delete payloads), clipboard/transfer helpers (UTF-8 size, previews, name-conflict detection, progress), language resolution, string parity, layout `@string/` references, plus updater manifest parsing, version-code validation, size/hash fields, URL resolution, and HTTPS/loopback URL rules.
-- **Bilingual:** 315 English + 315 Arabic strings; default follows the phone language; `Lang.wrap` applies the saved choice (`language_mode`: `system` / `ar` / `en`) before views are built.
+- **18 JVM unit tests** (3 optional live-agent integration tests are skipped unless `PC_REMOTE_TEST_URL` / `PC_REMOTE_TEST_PIN` are set): number/uptime/temperature formatting, address/WebSocket URL building (including `monitor=`), response parsing (clipboard/file/upload/delete/rename/mkdir/monitor payloads), clipboard/transfer helpers (UTF-8 size, previews, name-conflict detection, progress), file list search/sort helpers and image-preview detection, language resolution, string parity, layout `@string/` references, plus updater manifest parsing, version-code validation, size/hash fields, URL resolution, and HTTPS/loopback URL rules.
+- **Bilingual:** 354 English + 354 Arabic strings; default follows the phone language; `Lang.wrap` applies the saved choice (`language_mode`: `system` / `ar` / `en`) before views are built.
 - Fonts: subset Cairo (4 weights) and JetBrains Mono (2 weights) under the SIL Open Font License (`android/licenses/`), bundled in the APK.
 - **Online card:** `online_bot_username` in both `strings.xml` files points at the shared bot; the button opens `https://t.me/<username>` or `https://t.me/<username>?start=<8-digit-code>` via an `ACTION_VIEW` intent.
 
@@ -429,7 +436,7 @@ Installed agents and apps then pick up the new build from their **Update / App u
 
 ## ⚠️ Known Limitations
 
-- Input, screen control, and power actions work on **Windows** only; only the primary monitor is streamed and the lock screen is not.
+- Input, screen control, and power actions work on **Windows** only; the lock screen is not streamed. The stream defaults to the primary monitor; with agent 1.6.0+ you can pick any connected display from the chip above the screen (a single-monitor PC shows no chip, and older agents stream the primary display only).
 - Screen streaming is JPEG video without audio; on 4K displays FPS may drop — lower the resolution or FPS in the agent's Stream quality card. Resolution presets cap the stream width and keep the monitor aspect ratio (they do not upscale above the native screen size).
 - No Wake-on-LAN; the PC must be awake with the agent running.
 - The agent is a **per-user desktop app, not a Windows service**: with **Start with Windows** on it opens automatically when you sign in to Windows, but it stops when you close the window and does not run at the lock screen/sign-in screen or before you sign in. Start with Windows, the shortcuts, and the Apps entry are all written under `HKCU` for the current user, so no administrator rights are needed (and another Windows user on the same PC would install separately).
@@ -437,7 +444,7 @@ Installed agents and apps then pick up the new build from their **Update / App u
 - **Online mode and in-app updates require internet** (the relay Worker). Online mode covers the bot commands listed above (no live screen stream/touch control); screenshot, terminal, and file-less commands only. Free Cloudflare quotas (Workers 100k requests/day, KV 100k reads + 1k writes/day) are far above normal personal use, but a heavily used shared bot could hit them.
 - **In-app updates keep the agent window/phone app under your control:** the Android system installer always asks for confirmation (and "install unknown apps" on first use); the agent closes and restarts its own window after swapping the exe (save any other work first).
 - **The APK is signed with the debug key** and the exe is not code-signed (no paid certificates). Seamless Android updates depend on every release being signed with the same key; switching keys requires one manual reinstall.
-- **Tools need Local mode:** file browsing/transfers and clipboard sync talk directly to the agent on the same Wi‑Fi; they are not proxied through the Telegram Online mode. One transfer runs at a time, and a running transfer is cancelled if the app is closed or the phone rotates (Android recreates the screen on rotation). The Android clipboard can only be read while the app is in the foreground, and phone → PC clipboard text is capped at 1 MB (Quick Paste and keyboard paste at 2000 characters).
+- **Tools need Local mode:** file browsing/transfers and clipboard sync talk directly to the agent on the same Wi‑Fi; they are not proxied through the Telegram Online mode. One transfer runs at a time; rotation is handled in place, so a running transfer keeps going, but it is cancelled if the app is closed. Rename, New folder, and image preview need agent 1.6.0+ (older agents show an error for the file operations and no monitor chip appears). The Android clipboard can only be read while the app is in the foreground, and phone → PC clipboard text is capped at 1 MB (Quick Paste and keyboard paste at 2000 characters).
 
 ---
 
@@ -457,7 +464,7 @@ agent/src/
 ├─ netinfo.rs      ← local IPv4, Wi-Fi SSID, adapter link speeds
 ├─ screen.rs       ← GDI screen capture, downscale, JPEG, multi-monitor
 ├─ input.rs        ← mouse/keyboard/clipboard + command validation
-├─ files.rs        ← folder listing, path resolution, file-name validation, delete for Wi‑Fi files
+├─ files.rs        ← folder listing, path resolution, file-name validation, delete/rename/mkdir for Wi‑Fi files
 ├─ terminal.rs     ← persistent PowerShell/CMD sessions
 └─ security.rs     ← login rate limiting
 
@@ -476,19 +483,19 @@ cloudflare/
 
 android/app/src/main/java/com/pcremote/app/
 ├─ MainActivity.kt     ← login (Local + Online), tabs, remote, tools (files + clipboard), terminal, overlays, settings/update UI
-├─ ApiClient.kt        ← REST client via OkHttp (JSON + streaming file upload/download)
+├─ ApiClient.kt        ← REST client via OkHttp (JSON, monitors, rename/mkdir, streaming upload/download, preview cache)
 ├─ AppUpdater.kt       ← in-app update: manifest check, APK download, SHA-256/size verify
 ├─ UpdateFileProvider.kt ← read-only content:// provider for the verified APK
 ├─ RemoteSession.kt    ← WebSocket + JPEG frame decoding
-├─ RemoteScreenView.kt ← screen view + gestures
+├─ RemoteScreenView.kt ← screen view + gestures + fullscreen fill
 ├─ ProcessAdapter.kt   ← process cards
-├─ FileAdapter.kt      ← file/folder rows with download + delete buttons
-├─ SyncLogic.kt        ← clipboard/transfer pure helpers (UTF-8 size, previews, name conflicts, progress)
+├─ FileAdapter.kt      ← file/folder rows with rename + download + delete buttons
+├─ SyncLogic.kt        ← clipboard/transfer pure helpers (UTF-8 size, previews, name conflicts, progress, file search/sort, image detection)
 ├─ Lang.kt             ← language selection + Context wrapping
 └─ Models.kt / Format.kt
 
 android/app/src/main/res/
-├─ values/ + values-ar/ ← colors, styles, 315 mirrored strings per language
+├─ values/ + values-ar/ ← colors, styles, 354 mirrored strings per language
 ├─ drawable/            ← line icons + card/button/progress backgrounds
 ├─ font/                ← Cairo + JetBrains Mono (OFL)
 └─ layout/              ← activity_main, view_{dashboard,processes,disks,tools,files,clipboard,remote,terminal}, items, dialogs (incl. update row)

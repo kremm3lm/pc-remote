@@ -25,6 +25,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     GetSystemMetrics, SetCursorPos, SM_CXSCREEN, SM_CYSCREEN,
 };
 
+use crate::screen::list_monitors;
+
 const CF_UNICODETEXT: u32 = 13;
 const WHEEL_DELTA: u32 = 120;
 
@@ -52,6 +54,34 @@ pub fn pixel_from_unit(x: f64, y: f64, width: i32, height: i32) -> (i32, i32) {
     let px = (x.clamp(0.0, 1.0) * (width.max(1) - 1) as f64).round() as i32;
     let py = (y.clamp(0.0, 1.0) * (height.max(1) - 1) as f64).round() as i32;
     (px, py)
+}
+
+/// Maps normalised image coordinates (0..1) onto a rectangle given in
+/// virtual-desktop pixels. Used so a stream of a secondary monitor maps taps
+/// onto that monitor's own origin instead of the primary display.
+pub fn pixel_in_rect(x: f64, y: f64, rect: MonitorRect) -> (i32, i32) {
+    let (left, top, width, height) = rect;
+    let (px, py) = pixel_from_unit(x, y, width, height);
+    (left.saturating_add(px), top.saturating_add(py))
+}
+
+/// Bounding rectangle `(left, top, width, height)` in virtual-screen pixels.
+pub type MonitorRect = (i32, i32, i32, i32);
+
+fn primary_rect() -> MonitorRect {
+    let (width, height) = screen_size();
+    (0, 0, width, height)
+}
+
+/// Rectangle of the selected monitor, falling back to the primary display
+/// when `monitor` is `None` or no longer attached.
+fn monitor_rect(monitor: Option<usize>) -> MonitorRect {
+    if let Some(index) = monitor {
+        if let Some(info) = list_monitors().get(index) {
+            return (info.x, info.y, info.width, info.height);
+        }
+    }
+    primary_rect()
 }
 
 /// Canonical key names accepted by `key` / `hotkey` commands, with their
@@ -219,16 +249,15 @@ enum Action {
 }
 
 impl Action {
-    /// Image coordinates normalised to the primary screen (0..1 -> pixels).
-    fn pixel(&self) -> Option<(i32, i32)> {
+    /// Image coordinates normalised to the streamed monitor (0..1 -> pixels).
+    fn pixel(&self, rect: MonitorRect) -> Option<(i32, i32)> {
         let (x, y) = match self {
             Action::MouseMove { x, y }
             | Action::Click { x, y, .. }
             | Action::MouseDown { x, y } => (*x, *y),
             _ => return None,
         };
-        let (width, height) = screen_size();
-        Some(pixel_from_unit(x, y, width, height))
+        Some(pixel_in_rect(x, y, rect))
     }
 }
 
@@ -352,25 +381,36 @@ impl RemoteController {
 
     /// Validates and executes one command from the phone.
     pub fn execute(&self, command: &Value) -> Result<Value, CommandError> {
+        self.execute_on(command, None)
+    }
+
+    /// Validates and executes one command. `monitor` is the display whose
+    /// stream the phone is watching, so normalised coordinates map onto that
+    /// monitor's rectangle in the virtual desktop (`None` = primary).
+    pub fn execute_on(&self, command: &Value, monitor: Option<usize>) -> Result<Value, CommandError> {
+        self.execute_in_rect(command, monitor_rect(monitor))
+    }
+
+    fn execute_in_rect(&self, command: &Value, rect: MonitorRect) -> Result<Value, CommandError> {
         let action = parse_action(command)?;
         let _guard = self.lock.lock().unwrap();
 
         if self.dry_run {
-            self.record(describe_action(&action));
+            self.record(describe_action(&action, rect));
             return Ok(json!({"ok": true}));
         }
 
         match &action {
             Action::MouseMove { .. } => {
-                let (x, y) = action.pixel().unwrap();
+                let (x, y) = action.pixel(rect).unwrap();
                 move_cursor(x, y);
             }
             Action::Click { button, clicks, .. } => {
-                let (x, y) = action.pixel().unwrap();
+                let (x, y) = action.pixel(rect).unwrap();
                 click_at(x, y, button, *clicks);
             }
             Action::MouseDown { .. } => {
-                let (x, y) = action.pixel().unwrap();
+                let (x, y) = action.pixel(rect).unwrap();
                 move_cursor(x, y);
                 let flags = match MouseButton::Left {
                     MouseButton::Left => MOUSEEVENTF_LEFTDOWN,
@@ -401,10 +441,10 @@ impl RemoteController {
     }
 }
 
-fn describe_action(action: &Action) -> Value {
+fn describe_action(action: &Action, rect: MonitorRect) -> Value {
     match action {
         Action::MouseMove { .. } | Action::Click { .. } | Action::MouseDown { .. } => {
-            let (x, y) = action.pixel().unwrap();
+            let (x, y) = action.pixel(rect).unwrap();
             match action {
                 Action::MouseMove { .. } => json!({"type": "mouse_move", "x": x, "y": y}),
                 Action::Click { button, clicks, .. } => {
@@ -650,6 +690,48 @@ mod tests {
         assert_eq!(pixel_from_unit(0.25, 0.75, 1920, 1080), (480, 809));
         assert_eq!(pixel_from_unit(0.0, 0.0, 1920, 1080), (0, 0));
         assert_eq!(pixel_from_unit(1.0, 1.0, 1920, 1080), (1919, 1079));
+    }
+
+    #[test]
+    fn rect_mapping_offsets_secondary_monitors() {
+        // Primary monitor rect starting at the origin matches the old mapping.
+        assert_eq!(pixel_in_rect(0.5, 0.5, (0, 0, 1920, 1080)), (960, 540));
+        // A monitor to the left of the primary has a negative origin.
+        assert_eq!(pixel_in_rect(0.0, 0.0, (-1920, 0, 1920, 1080)), (-1920, 0));
+        assert_eq!(pixel_in_rect(0.5, 0.5, (-1920, 0, 1920, 1080)), (-960, 540));
+        assert_eq!(pixel_in_rect(1.0, 1.0, (-1920, 0, 1920, 1080)), (-1, 1079));
+        // A monitor below the primary.
+        assert_eq!(pixel_in_rect(0.25, 0.5, (0, 1080, 2560, 1440)), (640, 1800));
+        // Coordinates are still clamped to the selected monitor.
+        assert_eq!(pixel_in_rect(2.0, -3.0, (-1280, 720, 1280, 720)), (-1, 720));
+    }
+
+    #[test]
+    fn dry_run_records_pointer_coordinates_relative_to_the_streamed_monitor() {
+        let controller = dry();
+        controller
+            .execute_in_rect(&json!({"type": "click", "x": 0.5, "y": 0.5}), (-1920, 0, 1920, 1080))
+            .unwrap();
+        controller
+            .execute_in_rect(&json!({"type": "mouse_move", "x": 0.25, "y": 0.75}), (0, 1080, 2560, 1440))
+            .unwrap();
+        let actions = controller.actions();
+        assert_eq!(actions[0]["x"], -960);
+        assert_eq!(actions[0]["y"], 540);
+        assert_eq!(actions[1]["x"], 640);
+        assert_eq!(actions[1]["y"], 2159);
+
+        // An explicit monitor index that does not exist falls back to the primary.
+        let before = controller.actions().len();
+        controller
+            .execute_on(&json!({"type": "click", "x": 0.5, "y": 0.5}), Some(usize::MAX))
+            .unwrap();
+        let actions = controller.actions();
+        assert_eq!(actions.len(), before + 1);
+        let (screen_w, screen_h) = screen_size();
+        let (expected_x, expected_y) = pixel_from_unit(0.5, 0.5, screen_w, screen_h);
+        assert_eq!(actions[before]["x"], expected_x);
+        assert_eq!(actions[before]["y"], expected_y);
     }
 
     #[test]

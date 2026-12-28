@@ -9,6 +9,7 @@
     android:visibility="gone">
 
     <LinearLayout
+        android:id="@+id/remoteContent"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
@@ -19,6 +20,7 @@
 
         <!-- Live screen card -->
         <LinearLayout
+            android:id="@+id/remoteScreenCard"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="@drawable/bg_card"
@@ -26,6 +28,7 @@
             android:padding="12dp">
 
             <LinearLayout
+                android:id="@+id/remoteHeader"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_vertical"
@@ -71,10 +74,43 @@
                 </LinearLayout>
 
                 <TextView
+                    android:id="@+id/remoteMonitor"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_chip"
+                    android:clickable="true"
+                    android:ellipsize="end"
+                    android:focusable="true"
+                    android:fontFamily="@font/cairo_bold"
+                    android:maxLines="1"
+                    android:maxWidth="96dp"
+                    android:paddingStart="9dp"
+                    android:paddingTop="6dp"
+                    android:paddingEnd="9dp"
+                    android:paddingBottom="6dp"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="11sp"
+                    android:visibility="gone" />
+
+                <ImageView
+                    android:id="@+id/remoteFullscreen"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
+                    android:layout_marginStart="4dp"
+                    android:background="@drawable/bg_button_ghost"
+                    android:clickable="true"
+                    android:contentDescription="@string/remote_fullscreen_desc"
+                    android:focusable="true"
+                    android:padding="8dp"
+                    android:src="@drawable/ic_fullscreen"
+                    android:tint="@color/text_secondary" />
+
+                <TextView
                     android:id="@+id/remoteReconnect"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="8dp"
+                    android:layout_marginStart="4dp"
                     android:background="@drawable/bg_chip"
                     android:clickable="true"
                     android:focusable="true"
@@ -88,15 +124,37 @@
                     android:fontFamily="@font/cairo_bold" />
             </LinearLayout>
 
-            <com.pcremote.app.RemoteScreenView
-                android:id="@+id/remoteScreen"
+            <FrameLayout
+                android:id="@+id/remoteScreenHolder"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:contentDescription="@string/remote_screen_desc" />
+                android:layout_height="wrap_content">
+
+                <com.pcremote.app.RemoteScreenView
+                    android:id="@+id/remoteScreen"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:contentDescription="@string/remote_screen_desc" />
+
+                <ImageView
+                    android:id="@+id/remoteExitFullscreen"
+                    android:layout_width="38dp"
+                    android:layout_height="38dp"
+                    android:layout_gravity="top|end"
+                    android:layout_margin="8dp"
+                    android:background="@drawable/bg_button_surface"
+                    android:clickable="true"
+                    android:contentDescription="@string/remote_exit_fullscreen_desc"
+                    android:elevation="4dp"
+                    android:focusable="true"
+                    android:padding="9dp"
+                    android:src="@drawable/ic_fullscreen_exit"
+                    android:tint="@color/text_primary"
+                    android:visibility="gone" />
+            </FrameLayout>
         </LinearLayout>
 
         <TextView
+            android:id="@+id/remoteHint"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
@@ -112,6 +170,7 @@
             android:textSize="11.5sp" />
 
         <LinearLayout
+            android:id="@+id/remoteTextRow"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
@@ -172,6 +231,7 @@
 
         <!-- Quick keys -->
         <LinearLayout
+            android:id="@+id/remoteQuickCard"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
@@ -416,12 +476,61 @@
                         android:text="→"
                         android:textColor="@color/text_primary"
                         android:textSize="14sp" />
+
+                    <TextView
+                        android:id="@+id/keyVolumeDown"
+                        android:layout_width="wrap_content"
+                        android:layout_height="38dp"
+                        android:layout_marginEnd="8dp"
+                        android:background="@drawable/bg_key_accent"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:fontFamily="@font/cairo_semibold"
+                        android:gravity="center"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:text="@string/remote_vol_down"
+                        android:textColor="@color/primary"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/keyVolumeMute"
+                        android:layout_width="wrap_content"
+                        android:layout_height="38dp"
+                        android:layout_marginEnd="8dp"
+                        android:background="@drawable/bg_key_accent"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:fontFamily="@font/cairo_semibold"
+                        android:gravity="center"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:text="@string/remote_vol_mute"
+                        android:textColor="@color/primary"
+                        android:textSize="12sp" />
+
+                    <TextView
+                        android:id="@+id/keyVolumeUp"
+                        android:layout_width="wrap_content"
+                        android:layout_height="38dp"
+                        android:layout_marginEnd="8dp"
+                        android:background="@drawable/bg_key_accent"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:fontFamily="@font/cairo_semibold"
+                        android:gravity="center"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:text="@string/remote_vol_up"
+                        android:textColor="@color/primary"
+                        android:textSize="12sp" />
                 </LinearLayout>
             </HorizontalScrollView>
         </LinearLayout>
 
         <!-- Shortcuts -->
         <LinearLayout
+            android:id="@+id/remoteShortcutsCard"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
@@ -565,6 +674,7 @@
         </LinearLayout>
 
         <TextView
+            android:id="@+id/remoteNote"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"

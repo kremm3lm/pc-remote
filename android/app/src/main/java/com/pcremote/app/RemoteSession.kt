@@ -20,7 +20,8 @@ class RemoteSession(
     baseUrl: String,
     token: String,
     private val client: OkHttpClient,
-    private val listener: Listener
+    private val listener: Listener,
+    monitor: Int? = null
 ) : WebSocketListener() {
 
     interface Listener {
@@ -42,7 +43,7 @@ class RemoteSession(
     private var notified = false
     private var webSocket: WebSocket? = null
 
-    private val wsUrl: String = ApiClient.buildWsUrl(baseUrl, token)
+    private val wsUrl: String = ApiClient.buildWsUrl(baseUrl, token, monitor)
 
     fun connect() {
         val request = Request.Builder().url(wsUrl).build()

@@ -143,6 +143,109 @@ class ApiClient(val baseUrl: String, val token: String) {
         post("/api/files/delete", body, cb) { Models.parseDeleteResult(JSONObject(it)) }
     }
 
+    fun renameFile(path: String, name: String, cb: ApiCallback<FileOpResult>) {
+        val body = JSONObject().put("path", path).put("name", name).toString()
+        post("/api/files/rename", body, cb) { Models.parseFileOpResult(JSONObject(it)) }
+    }
+
+    fun createFolder(dir: String, name: String, cb: ApiCallback<FileOpResult>) {
+        val body = JSONObject().put("dir", dir).put("name", name).toString()
+        post("/api/files/mkdir", body, cb) { Models.parseFileOpResult(JSONObject(it)) }
+    }
+
+    /**
+     * Streams a PC image into [dest] for an in-app preview. The download is
+     * aborted and [dest] removed when the body exceeds [maxBytes].
+     */
+    fun downloadPreview(
+        path: String,
+        dest: java.io.File,
+        maxBytes: Long,
+        cb: ApiCallback<Long>
+    ): Call? {
+        val url = (baseUrl + "/api/files/download").toHttpUrlOrNull()?.newBuilder()
+            ?.addQueryParameter("path", path)
+            ?.build()
+        if (url == null) {
+            cb.onError(ApiException(0, "Invalid server URL"))
+            return null
+        }
+        val request = Request.Builder()
+            .url(url)
+            .header("X-Auth-Token", token)
+            .get()
+            .build()
+        val call = transferClient.newCall(request)
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                dest.delete()
+                cb.onError(ApiException(0, e.message ?: "Connection failed"))
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                response.use { res ->
+                    if (!res.isSuccessful) {
+                        dest.delete()
+                        cb.onError(parseHttpError(res.code, readBody(res)))
+                        return
+                    }
+                    val body = res.body
+                    if (body == null) {
+                        dest.delete()
+                        cb.onError(ApiException(0, "Empty response from agent"))
+                        return
+                    }
+                    val length = res.header("Content-Length")?.toLongOrNull() ?: body.contentLength()
+                    if (length > maxBytes) {
+                        dest.delete()
+                        cb.onError(ApiException(PREVIEW_TOO_LARGE_ERROR, "Image is too large to preview"))
+                        return
+                    }
+                    var total = 0L
+                    var tooLarge = false
+                    try {
+                        body.byteStream().use { input ->
+                            dest.outputStream().use { out ->
+                                val buffer = ByteArray(TRANSFER_BUFFER_BYTES)
+                                while (true) {
+                                    val read = input.read(buffer)
+                                    if (read < 0) break
+                                    if (read == 0) continue
+                                    total += read
+                                    if (total > maxBytes) {
+                                        tooLarge = true
+                                        break
+                                    }
+                                    out.write(buffer, 0, read)
+                                }
+                            }
+                        }
+                    } catch (e: IOException) {
+                        dest.delete()
+                        cb.onError(ApiException(0, e.message ?: "Connection failed"))
+                        return
+                    } catch (e: RuntimeException) {
+                        dest.delete()
+                        cb.onError(ApiException(LOCAL_IO_ERROR, e.message ?: "Could not save the preview"))
+                        return
+                    }
+                    if (tooLarge) {
+                        dest.delete()
+                        cb.onError(ApiException(PREVIEW_TOO_LARGE_ERROR, "Image is too large to preview"))
+                        return
+                    }
+                    cb.onSuccess(total)
+                }
+            }
+        })
+        return call
+    }
+
+    // ------------------------------------------------------------ displays
+
+    fun getMonitors(cb: ApiCallback<MonitorList>) =
+        get("/api/monitors", cb) { Models.parseMonitors(JSONObject(it)) }
+
     /**
      * Streams a PC file into the stream returned by [openSink]. Progress is
      * reported on the OkHttp worker thread at most once per 1% (or every
@@ -417,6 +520,9 @@ class ApiClient(val baseUrl: String, val token: String) {
         /** ApiException code for failures writing to the phone's chosen save location. */
         const val LOCAL_IO_ERROR = -2
 
+        /** ApiException code for an image preview over the size limit. */
+        const val PREVIEW_TOO_LARGE_ERROR = -3
+
         private const val TRANSFER_BUFFER_BYTES = 64 * 1024
         private const val PROGRESS_STEP_BYTES = 256L * 1024L
 
@@ -442,11 +548,19 @@ class ApiClient(val baseUrl: String, val token: String) {
             return finalUrl.toString().trimEnd('/')
         }
 
-        /** http(s) base URL -> ws(s) screen-stream URL with URL-encoded token. */
-        fun buildWsUrl(baseUrl: String, token: String): String = buildString {
+        /**
+         * http(s) base URL -> ws(s) screen-stream URL with URL-encoded token.
+         * [monitor] picks a display index from `/api/monitors`; null streams
+         * the primary display.
+         */
+        fun buildWsUrl(baseUrl: String, token: String, monitor: Int? = null): String = buildString {
             append(baseUrl.trimEnd('/').replaceFirst("http://", "ws://").replaceFirst("https://", "wss://"))
             append("/ws/screen?token=")
             append(URLEncoder.encode(token, "UTF-8"))
+            if (monitor != null) {
+                append("&monitor=")
+                append(monitor)
+            }
         }
 
         val httpClient: OkHttpClient by lazy {

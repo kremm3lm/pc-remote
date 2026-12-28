@@ -290,6 +290,123 @@ pub fn delete_path(raw_path: &str, dry_run: bool) -> Result<Value, OperationErro
     }))
 }
 
+fn same_item(left: &Path, right: &Path) -> bool {
+    match (fs::canonicalize(left), fs::canonicalize(right)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    }
+}
+
+/// Renames a file or folder inside the folder it already lives in. Drive
+/// roots cannot be renamed, `new_name` must be a plain file name, and an
+/// existing destination is never overwritten.
+pub fn rename_path(
+    raw_path: &str,
+    raw_name: &str,
+    dry_run: bool,
+) -> Result<Value, OperationError> {
+    let cleaned = normalize_request_path(raw_path)?;
+    let new_name = validate_file_name(raw_name)
+        .map_err(|message| OperationError::new(422, message))?;
+    let canonical = fs::canonicalize(&cleaned).map_err(|err| map_io_error(&err, "Item"))?;
+    let parent = canonical
+        .parent()
+        .ok_or_else(|| OperationError::new(400, "Cannot rename a drive root"))?;
+    let link_meta =
+        fs::symlink_metadata(&canonical).map_err(|err| map_io_error(&err, "Item"))?;
+    let is_dir = link_meta.is_dir();
+    let kind = if is_dir { "dir" } else { "file" };
+    let current_name = canonical
+        .file_name()
+        .map(|value| value.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let dest = parent.join(&new_name);
+    let display = display_path(&canonical);
+    let new_display = display_path(&dest);
+
+    // The exact same name is a no-op; a case-only change on Windows still
+    // points at the same item and is allowed.
+    let same_name = new_name == current_name;
+    let same_target = same_name || same_item(&canonical, &dest);
+    if !same_target && fs::symlink_metadata(&dest).is_ok() {
+        return Err(OperationError::new(
+            409,
+            "An item with this name already exists",
+        ));
+    }
+    if dry_run {
+        return Ok(json!({
+            "ok": true,
+            "dry_run": true,
+            "path": display,
+            "new_path": new_display,
+            "name": new_name,
+            "kind": kind,
+        }));
+    }
+    if !same_name {
+        fs::rename(&canonical, &dest).map_err(|err| {
+            let mapped = map_io_error(&err, "Item");
+            OperationError::new(
+                mapped.status,
+                format!("Could not rename the item: {}", mapped.detail),
+            )
+        })?;
+    }
+    Ok(json!({
+        "ok": true,
+        "dry_run": false,
+        "path": display,
+        "new_path": new_display,
+        "name": new_name,
+        "kind": kind,
+    }))
+}
+
+/// Creates a new folder inside an existing folder. Never overwrites anything.
+pub fn create_folder(
+    raw_dir: &str,
+    raw_name: &str,
+    dry_run: bool,
+) -> Result<Value, OperationError> {
+    let name = validate_file_name(raw_name)
+        .map_err(|message| OperationError::new(422, message))?;
+    let dir = resolve_dir(raw_dir)?;
+    let dest = dir.join(&name);
+    if fs::symlink_metadata(&dest).is_ok() {
+        return Err(OperationError::new(
+            409,
+            "An item with this name already exists",
+        ));
+    }
+    let display = display_path(&dest);
+    if dry_run {
+        return Ok(json!({
+            "ok": true,
+            "dry_run": true,
+            "path": display,
+            "new_path": display,
+            "name": name,
+            "kind": "dir",
+        }));
+    }
+    fs::create_dir(&dest).map_err(|err| {
+        let mapped = map_io_error(&err, "Folder");
+        OperationError::new(
+            mapped.status,
+            format!("Could not create the folder: {}", mapped.detail),
+        )
+    })?;
+    Ok(json!({
+        "ok": true,
+        "dry_run": false,
+        "path": display,
+        "new_path": display,
+        "name": name,
+        "kind": "dir",
+    }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -464,6 +581,161 @@ mod tests {
         let err = delete_path(r"C:\", true).unwrap_err();
         assert_eq!(err.status, 400);
         assert!(err.detail.contains("drive root"));
+
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn renames_items_and_supports_dry_run() {
+        let dir = temp_dir("rename");
+        let file = dir.join("old.txt");
+        fs::write(&file, b"data").unwrap();
+        let folder = dir.join("olddir");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("inner.txt"), b"x").unwrap();
+        fs::write(dir.join("taken.txt"), b"other").unwrap();
+
+        let dry = rename_path(&file.to_string_lossy(), "new.txt", true).unwrap();
+        assert_eq!(dry["dry_run"], true);
+        assert_eq!(dry["kind"], "file");
+        assert_eq!(dry["name"], "new.txt");
+        assert!(file.exists(), "dry run must not rename");
+        assert!(!dir.join("new.txt").exists());
+
+        let renamed = rename_path(&file.to_string_lossy(), "new.txt", false).unwrap();
+        assert_eq!(renamed["ok"], true);
+        assert_eq!(renamed["dry_run"], false);
+        assert!(!file.exists());
+        assert_eq!(fs::read(dir.join("new.txt")).unwrap(), b"data");
+        assert_eq!(
+            renamed["new_path"],
+            display_path(&fs::canonicalize(dir.join("new.txt")).unwrap())
+        );
+
+        // Folders are renamed together with their contents.
+        let dry_folder = rename_path(&folder.to_string_lossy(), "newdir", true).unwrap();
+        assert_eq!(dry_folder["kind"], "dir");
+        assert!(folder.exists());
+        let renamed_folder = rename_path(&folder.to_string_lossy(), "newdir", false).unwrap();
+        assert_eq!(renamed_folder["kind"], "dir");
+        assert!(!folder.exists());
+        assert_eq!(fs::read(dir.join("newdir").join("inner.txt")).unwrap(), b"x");
+
+        // Renaming to the exact same name is a harmless no-op.
+        let same = rename_path(&dir.join("new.txt").to_string_lossy(), "new.txt", false).unwrap();
+        assert_eq!(same["ok"], true);
+        assert!(dir.join("new.txt").exists());
+
+        // Existing destinations are never overwritten.
+        let conflict = rename_path(&dir.join("new.txt").to_string_lossy(), "taken.txt", false)
+            .unwrap_err();
+        assert_eq!(conflict.status, 409);
+        assert_eq!(fs::read(dir.join("taken.txt")).unwrap(), b"other");
+        let conflict_dry = rename_path(&dir.join("new.txt").to_string_lossy(), "newdir", true)
+            .unwrap_err();
+        assert_eq!(conflict_dry.status, 409);
+
+        // Invalid names, relative paths, missing items and drive roots fail.
+        assert_eq!(
+            rename_path(&dir.join("new.txt").to_string_lossy(), "..\\escape.txt", false)
+                .unwrap_err()
+                .status,
+            422
+        );
+        assert_eq!(
+            rename_path(&dir.join("new.txt").to_string_lossy(), "CON", false)
+                .unwrap_err()
+                .status,
+            422
+        );
+        assert_eq!(
+            rename_path(&dir.join("new.txt").to_string_lossy(), "", false)
+                .unwrap_err()
+                .status,
+            422
+        );
+        assert_eq!(
+            rename_path("relative\\path", "x.txt", false).unwrap_err().status,
+            422
+        );
+        assert_eq!(
+            rename_path(&dir.join("missing.txt").to_string_lossy(), "x.txt", false)
+                .unwrap_err()
+                .status,
+            404
+        );
+        let root_err = rename_path(r"C:\", "C-new", true).unwrap_err();
+        assert_eq!(root_err.status, 400);
+        assert!(root_err.detail.contains("drive root"));
+
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn creates_folders_and_supports_dry_run() {
+        let dir = temp_dir("mkdir");
+        let file = dir.join("existing.txt");
+        fs::write(&file, b"x").unwrap();
+        fs::create_dir_all(dir.join("existing-dir")).unwrap();
+
+        let dry = create_folder(&dir.to_string_lossy(), "New Folder", true).unwrap();
+        assert_eq!(dry["dry_run"], true);
+        assert_eq!(dry["kind"], "dir");
+        assert_eq!(dry["name"], "New Folder");
+        assert!(!dir.join("New Folder").exists());
+
+        let made = create_folder(&dir.to_string_lossy(), "New Folder", false).unwrap();
+        assert_eq!(made["ok"], true);
+        assert_eq!(made["dry_run"], false);
+        assert_eq!(made["path"], display_path(&fs::canonicalize(dir.join("New Folder")).unwrap()));
+        assert!(dir.join("New Folder").is_dir());
+
+        // Conflicts with files or folders are refused, even in dry-run mode.
+        assert_eq!(
+            create_folder(&dir.to_string_lossy(), "New Folder", false)
+                .unwrap_err()
+                .status,
+            409
+        );
+        assert_eq!(
+            create_folder(&dir.to_string_lossy(), "existing.txt", true)
+                .unwrap_err()
+                .status,
+            409
+        );
+        assert_eq!(
+            create_folder(&dir.to_string_lossy(), "existing-dir", false)
+                .unwrap_err()
+                .status,
+            409
+        );
+
+        // Path/name validation mirrors the upload endpoint.
+        for bad in ["", ".", "..", "a/b", "a\\b", "bad:name", "trail.", "con", "lpt1.log"] {
+            assert_eq!(
+                create_folder(&dir.to_string_lossy(), bad, false)
+                    .unwrap_err()
+                    .status,
+                422,
+                "should reject folder name {bad:?}"
+            );
+        }
+        assert_eq!(
+            create_folder("relative\\dir", "x", false).unwrap_err().status,
+            422
+        );
+        assert_eq!(
+            create_folder(&dir.join("missing").to_string_lossy(), "x", false)
+                .unwrap_err()
+                .status,
+            404
+        );
+        assert_eq!(
+            create_folder(&file.to_string_lossy(), "x", false)
+                .unwrap_err()
+                .status,
+            400
+        );
 
         fs::remove_dir_all(&dir).unwrap();
     }

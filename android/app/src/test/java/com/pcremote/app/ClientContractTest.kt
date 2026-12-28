@@ -138,6 +138,10 @@ class ClientContractTest {
             "wss://pc.example.ts.net/ws/screen?token=t",
             ApiClient.buildWsUrl("https://pc.example.ts.net", "t")
         )
+        assertEquals(
+            "ws://192.168.1.10:8765/ws/screen?token=abc%2B123&monitor=1",
+            ApiClient.buildWsUrl("http://192.168.1.10:8765/", "abc+123", 1)
+        )
     }
 
     @Test
@@ -383,6 +387,50 @@ class ClientContractTest {
         assertTrue(delete.ok)
         assertTrue(delete.dryRun)
         assertEquals("file", delete.kind)
+
+        val renamed = Models.parseFileOpResult(
+            JSONObject(
+                """{"ok":true,"dry_run":false,"name":"b.txt","path":"C:\\a.txt",""" +
+                    """"new_path":"C:\\b.txt","kind":"file"}"""
+            )
+        )
+        assertTrue(renamed.ok)
+        assertFalse(renamed.dryRun)
+        assertEquals("b.txt", renamed.name)
+        assertEquals("C:\\a.txt", renamed.path)
+        assertEquals("C:\\b.txt", renamed.newPath)
+        assertEquals("file", renamed.kind)
+
+        val folder = Models.parseFileOpResult(
+            JSONObject(
+                """{"ok":true,"dry_run":true,"name":"New","path":"C:\\New","new_path":"","kind":"dir"}"""
+            )
+        )
+        assertTrue(folder.dryRun)
+        assertEquals("C:\\New", folder.path)
+        assertEquals("dir", folder.kind)
+
+        val monitors = Models.parseMonitors(
+            JSONObject(
+                """{"primary_index":0,"monitors":[""" +
+                    """{"index":0,"name":"Display 1","device":"\\\\.\\DISPLAY1","x":0,"y":0,""" +
+                    """"width":1920,"height":1080,"primary":true},""" +
+                    """{"index":1,"name":"Display 2","device":"\\\\.\\DISPLAY2","x":1920,"y":-200,""" +
+                    """"width":2560,"height":1440,"primary":false}]}"""
+            )
+        )
+        assertEquals(0, monitors.primaryIndex)
+        assertEquals(2, monitors.monitors.size)
+        assertEquals(1920, monitors.monitors[1].x)
+        assertEquals(-200, monitors.monitors[1].y)
+        assertEquals(2560, monitors.monitors[1].width)
+        assertTrue(monitors.monitors[0].primary)
+        assertFalse(monitors.monitors[1].primary)
+
+        // Older agents / empty lists still parse cleanly.
+        val none = Models.parseMonitors(JSONObject("""{"primary_index":null,"monitors":[]}"""))
+        assertNull(none.primaryIndex)
+        assertTrue(none.monitors.isEmpty())
     }
 
     @Test
@@ -425,6 +473,63 @@ class ClientContractTest {
         assertEquals("", Sync.formatModified(-5))
         val modified = Sync.formatModified(1_700_000_000)
         assertTrue("unexpected timestamp format: $modified", Regex("""\d{4}-\d{2}-\d{2} \d{2}:\d{2}""").matches(modified))
+    }
+
+    @Test
+    fun filtersAndSortsFileEntries() {
+        val entries = listOf(
+            FileEntry("Docs", "C:\\Docs", true, 0, 10),
+            FileEntry("b.txt", "C:\\b.txt", false, 50, 100),
+            FileEntry("A.jpg", "C:\\A.jpg", false, 200, 300),
+            FileEntry("archive", "C:\\archive", true, 0, 999),
+            FileEntry("c.txt", "C:\\c.txt", false, 50, 400)
+        )
+
+        // Blank query keeps every entry untouched.
+        assertEquals(entries, Sync.filterEntries(entries, "   "))
+        assertEquals(listOf("b.txt", "c.txt"), Sync.filterEntries(entries, "TXT").map { it.name })
+        assertEquals(listOf("A.jpg", "archive"), Sync.filterEntries(entries, "A").map { it.name })
+        assertTrue(Sync.filterEntries(entries, "missing").isEmpty())
+
+        // Name: folders first (case-insensitive), then files A -> Z.
+        assertEquals(
+            listOf("archive", "Docs", "A.jpg", "b.txt", "c.txt"),
+            Sync.sortEntries(entries, Sync.SORT_NAME).map { it.name }
+        )
+        // Size: folders stay first by name; files largest first, ties by name.
+        assertEquals(
+            listOf("archive", "Docs", "A.jpg", "b.txt", "c.txt"),
+            Sync.sortEntries(entries, Sync.SORT_SIZE).map { it.name }
+        )
+        // Date: folders still first; files newest first.
+        assertEquals(
+            listOf("archive", "Docs", "c.txt", "A.jpg", "b.txt"),
+            Sync.sortEntries(entries, Sync.SORT_DATE).map { it.name }
+        )
+        // Unknown sort falls back to name order for files.
+        assertEquals(
+            listOf("archive", "Docs", "A.jpg", "b.txt", "c.txt"),
+            Sync.sortEntries(entries, "bogus").map { it.name }
+        )
+        assertEquals(
+            listOf("b.txt", "c.txt"),
+            Sync.arrangeEntries(entries, "txt", Sync.SORT_NAME).map { it.name }
+        )
+    }
+
+    @Test
+    fun detectsPreviewableImages() {
+        assertTrue(Sync.isImageFile("photo.jpg"))
+        assertTrue(Sync.isImageFile("PHOTO.JPEG"))
+        assertTrue(Sync.isImageFile("screen.png"))
+        assertTrue(Sync.isImageFile("anim.webp"))
+        assertTrue(Sync.isImageFile("loop.gif"))
+        assertTrue(Sync.isImageFile("bitmap.bmp"))
+        assertFalse(Sync.isImageFile("notes.txt"))
+        assertFalse(Sync.isImageFile("README"))
+        assertFalse(Sync.isImageFile(".png"))
+        assertFalse(Sync.isImageFile("trailing."))
+        assertEquals(20L * 1024L * 1024L, Sync.MAX_PREVIEW_BYTES)
     }
 
     // ------------------------------------------------------ live round trip

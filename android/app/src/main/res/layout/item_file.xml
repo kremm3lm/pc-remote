@@ -55,9 +55,22 @@
         </LinearLayout>
 
         <ImageView
+            android:id="@+id/fileRename"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:background="@drawable/bg_button_ghost"
+            android:clickable="true"
+            android:contentDescription="@string/files_rename"
+            android:focusable="true"
+            android:padding="9dp"
+            android:src="@drawable/ic_edit"
+            android:tint="@color/text_secondary" />
+
+        <ImageView
             android:id="@+id/fileDownload"
             android:layout_width="38dp"
             android:layout_height="38dp"
+            android:layout_marginStart="2dp"
             android:background="@drawable/bg_button_ghost"
             android:clickable="true"
             android:contentDescription="@string/files_download"

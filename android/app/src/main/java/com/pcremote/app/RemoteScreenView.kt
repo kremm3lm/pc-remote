@@ -37,6 +37,9 @@ class RemoteScreenView @JvmOverloads constructor(
 
     var listener: Listener? = null
 
+    /** In Remote fullscreen the view fills the height given by the parent. */
+    var fillParentHeight = false
+
     private val density = resources.displayMetrics.density
     private val scaledDensity = resources.displayMetrics.scaledDensity
     private val cornerRadius = 14f * density
@@ -106,6 +109,10 @@ class RemoteScreenView @JvmOverloads constructor(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
+        if (fillParentHeight && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+            setMeasuredDimension(width, MeasureSpec.getSize(heightMeasureSpec))
+            return
+        }
         val current = bitmap
         val aspect = if (current != null && current.width > 0) {
             current.height.toFloat() / current.width.toFloat()

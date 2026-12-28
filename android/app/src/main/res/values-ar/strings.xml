@@ -206,7 +206,7 @@
     <string name="remote_double_click">دبل كليك</string>
     <string name="remote_quick_keys">أزرار سريعة</string>
     <string name="remote_shortcuts">اختصارات</string>
-    <string name="remote_note">ملاحظة: البث بيظهر الشاشة الأساسية بس. لو الشاشة سودة أو مش ظاهرة، اتأكد إن الكمبيوتر مش مقفول (Lock) وإن الوكيل لسه شغال.</string>
+    <string name="remote_note">ملاحظة: البث بيظهر الشاشة الأساسية افتراضيًا، ومع الوكيل 1.6.0 أو أحدث تقدر تختار شاشة تانية من الشريحة اللي فوق الصورة. لف الموبايل أو اضغط زر ملء الشاشة عشان تختفي الأشرطة وتستفيد بعرض الشاشة بالكامل. لو الشاشة سودة أو مش ظاهرة، اتأكد إن الكمبيوتر مش مقفول (Lock) وإن الوكيل لسه شغال.</string>
     <string name="remote_waiting">بانتظار بث الشاشة...</string>
     <string name="remote_connecting">جاري الاتصال ببث الشاشة...</string>
     <string name="remote_streaming">WebSocket • ~10 FPS</string>
@@ -216,6 +216,16 @@
     <string name="remote_not_ready">بث الشاشة لسه بيتصل... استنى ثانية وجرب تاني.</string>
     <string name="remote_text_hint">اكتب نص لإرساله للكمبيوتر...</string>
     <string name="remote_send_text">إرسال النص</string>
+    <string name="remote_fullscreen_desc">ملء الشاشة (بالعرض)</string>
+    <string name="remote_exit_fullscreen_desc">الخروج من ملء الشاشة</string>
+    <string name="remote_monitor_pick">اختر الشاشة</string>
+    <string name="remote_monitor_name">شاشة %1$d</string>
+    <string name="remote_monitor_primary">الأساسية</string>
+    <string name="remote_monitor_row_sub">%1$d×%2$d • %3$s</string>
+    <string name="remote_monitor_cant_load">تعذّر تحميل قائمة الشاشات: %1$s</string>
+    <string name="remote_vol_down">صوت -</string>
+    <string name="remote_vol_mute">كتم</string>
+    <string name="remote_vol_up">صوت +</string>
 
     <string name="kb_dialog_title">إرسال نص للكمبيوتر</string>
     <string name="kb_dialog_desc">اكتب النص وهيتلصق في المكان النشط على الكمبيوتر (يدعم العربي والإنجليزي).</string>
@@ -363,9 +373,40 @@
     <string name="files_err_unreachable">تعذّر الاتصال بالكمبيوتر. اتأكد إن الوكيل شغال والموبايل على نفس الشبكة.</string>
     <string name="files_err_access">رفض Windows الوصول لهذا العنصر (الصلاحيات غير كافية).</string>
     <string name="files_err_not_found">هذا العنصر لم يعد موجودًا على الكمبيوتر.</string>
-    <string name="files_err_drive_root">لا يمكن حذف جذر القرص.</string>
+    <string name="files_err_drive_root">لا يمكن حذف أو إعادة تسمية جذر القرص.</string>
     <string name="files_err_local_save">تعذّر حفظ الملف على الموبايل: %1$s</string>
     <string name="files_err_conflict">يوجد عنصر بنفس الاسم بالفعل.</string>
     <string name="files_err_invalid">رفض الكمبيوتر الاسم أو المسار: %1$s</string>
     <string name="files_err_failed">فشل الطلب: %1$s</string>
+
+    <!-- Wi-Fi files: rename, new folder, search, sort, preview (1.6.0) -->
+    <string name="files_search_hint">ابحث في هذا المجلد</string>
+    <string name="files_sort_name">الاسم</string>
+    <string name="files_sort_size">الحجم</string>
+    <string name="files_sort_date">التاريخ</string>
+    <string name="files_new_folder">مجلد جديد</string>
+    <string name="files_rename">إعادة تسمية</string>
+    <string name="files_rename_desc">إعادة تسمية %1$s</string>
+    <string name="files_rename_title">إعادة تسمية %1$s</string>
+    <string name="files_rename_msg">اكتب الاسم الجديد للعنصر. هيفضل في نفس المجلد.</string>
+    <string name="files_rename_hint">الاسم الجديد</string>
+    <string name="files_new_folder_title">مجلد جديد</string>
+    <string name="files_new_folder_desc">اكتب اسم المجلد الجديد داخل هذا المجلد.</string>
+    <string name="files_new_folder_hint">اسم المجلد</string>
+    <string name="files_name_empty">اكتب اسمًا أولًا.</string>
+    <string name="files_rename_confirm">تغيير الاسم</string>
+    <string name="files_create_confirm">إنشاء</string>
+    <string name="files_renamed">تم تغيير الاسم إلى %1$s</string>
+    <string name="files_rename_failed">تعذّر تغيير الاسم: %1$s</string>
+    <string name="files_folder_created">تم إنشاء المجلد %1$s</string>
+    <string name="files_create_failed">تعذّر إنشاء المجلد: %1$s</string>
+    <string name="files_need_folder">افتح مجلدًا على الكمبيوتر أولًا.</string>
+    <string name="files_op_busy">هناك عملية ملفات أخرى قيد التنفيذ. انتظرها حتى تنتهي.</string>
+    <string name="files_search_summary">يظهر %1$d من %2$d عنصرًا</string>
+    <string name="files_empty_search">لا توجد عناصر في هذا المجلد تطابق «%1$s».</string>
+    <string name="files_preview">معاينة الصورة</string>
+    <string name="files_preview_loading">جاري تحميل المعاينة…</string>
+    <string name="files_preview_failed">تعذّر عرض المعاينة: %1$s</string>
+    <string name="files_preview_too_large">هذه الصورة أكبر من 20 ميجابايت، فلا يمكن معاينتها. نزّلها بدلًا من ذلك.</string>
+    <string name="files_preview_bad_image">الملف ليس صورة مدعومة.</string>
 </resources>
