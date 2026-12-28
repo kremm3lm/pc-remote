@@ -22,7 +22,7 @@
             android:gravity="center"
             android:layoutDirection="ltr"
             android:text="C:"
-            android:textColor="@color/primary"
+            android:textColor="?attr/primary"
             android:textSize="14sp" />
 
         <LinearLayout
@@ -46,7 +46,7 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:text="Windows"
-                    android:textColor="@color/text_primary"
+                    android:textColor="?attr/text_primary"
                     android:textSize="15sp"
                     android:fontFamily="@font/cairo_bold" />
 
@@ -62,7 +62,7 @@
                     android:paddingEnd="7dp"
                     android:paddingBottom="2dp"
                     android:text="@string/disk_removable_chip"
-                    android:textColor="@color/warning"
+                    android:textColor="?attr/warning"
                     android:textSize="10sp"
                     android:visibility="gone" />
             </LinearLayout>
@@ -75,7 +75,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="NTFS"
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/text_secondary"
                 android:textSize="11.5sp" />
         </LinearLayout>
 
@@ -86,7 +86,7 @@
             android:layout_marginStart="10dp"
             android:fontFamily="@font/jbmono_bold"
             android:text="0%"
-            android:textColor="@color/emerald_bright"
+            android:textColor="?attr/emerald_bright"
             android:textSize="20sp" />
     </LinearLayout>
 
@@ -117,7 +117,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/disk_label_used"
-                android:textColor="@color/text_muted"
+                android:textColor="?attr/text_muted"
                 android:textSize="10sp" />
 
             <TextView
@@ -127,7 +127,7 @@
                 android:layout_marginTop="2dp"
                 android:fontFamily="@font/jbmono_bold"
                 android:text="—"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/text_primary"
                 android:textSize="12sp" />
         </LinearLayout>
 
@@ -142,7 +142,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/disk_label_free"
-                android:textColor="@color/text_muted"
+                android:textColor="?attr/text_muted"
                 android:textSize="10sp" />
 
             <TextView
@@ -152,7 +152,7 @@
                 android:layout_marginTop="2dp"
                 android:fontFamily="@font/jbmono_bold"
                 android:text="—"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/text_primary"
                 android:textSize="12sp" />
         </LinearLayout>
 
@@ -167,7 +167,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/disk_label_total"
-                android:textColor="@color/text_muted"
+                android:textColor="?attr/text_muted"
                 android:textSize="10sp" />
 
             <TextView
@@ -177,7 +177,7 @@
                 android:layout_marginTop="2dp"
                 android:fontFamily="@font/jbmono_bold"
                 android:text="—"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/text_primary"
                 android:textSize="12sp" />
         </LinearLayout>
     </LinearLayout>

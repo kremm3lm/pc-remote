@@ -12,7 +12,7 @@
         android:id="@+id/languageScrim"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#99000000"
+        android:background="?attr/scrim"
         android:clickable="true"
         android:focusable="true" />
 
@@ -31,7 +31,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/language_title"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/text_primary"
             android:textSize="16sp"
             android:fontFamily="@font/cairo_bold" />
 
@@ -52,7 +52,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="@string/lang_system"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/text_primary"
                 android:textSize="14sp" />
 
             <ImageView
@@ -61,7 +61,7 @@
                 android:layout_height="20dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_check"
-                android:tint="@color/primary" />
+                android:tint="?attr/primary" />
         </LinearLayout>
 
         <LinearLayout
@@ -81,7 +81,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="@string/lang_arabic"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/text_primary"
                 android:textSize="14sp" />
 
             <ImageView
@@ -90,7 +90,7 @@
                 android:layout_height="20dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_check"
-                android:tint="@color/primary" />
+                android:tint="?attr/primary" />
         </LinearLayout>
 
         <LinearLayout
@@ -110,7 +110,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="@string/lang_english"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/text_primary"
                 android:textSize="14sp" />
 
             <ImageView
@@ -119,7 +119,7 @@
                 android:layout_height="20dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_check"
-                android:tint="@color/primary" />
+                android:tint="?attr/primary" />
         </LinearLayout>
 
         <TextView
@@ -132,7 +132,7 @@
             android:focusable="true"
             android:gravity="center"
             android:text="@string/cancel"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/text_primary"
             android:textSize="14sp"
             android:fontFamily="@font/cairo_bold" />
     </LinearLayout>

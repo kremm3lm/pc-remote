@@ -37,7 +37,7 @@
                     android:contentDescription="@null"
                     android:padding="10dp"
                     android:src="@drawable/ic_monitor"
-                    android:tint="@color/primary" />
+                    android:tint="?attr/primary" />
 
                 <LinearLayout
                     android:layout_width="0dp"
@@ -56,7 +56,7 @@
                         android:layoutDirection="ltr"
                         android:maxLines="1"
                         android:text="@string/default_host"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/text_primary"
                         android:textDirection="ltr"
                         android:textSize="18sp" />
 
@@ -68,7 +68,7 @@
                         android:ellipsize="end"
                         android:maxLines="1"
                         android:text="—"
-                        android:textColor="@color/text_secondary"
+                        android:textColor="?attr/text_secondary"
                         android:textSize="12.5sp" />
                 </LinearLayout>
 
@@ -84,7 +84,7 @@
                     android:paddingEnd="10dp"
                     android:paddingBottom="5dp"
                     android:text="—"
-                    android:textColor="@color/emerald_bright"
+                    android:textColor="?attr/emerald_bright"
                     android:textSize="12sp" />
             </LinearLayout>
 
@@ -108,7 +108,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/dash_uptime"
-                        android:textColor="@color/text_muted"
+                        android:textColor="?attr/text_muted"
                         android:textSize="10.5sp" />
 
                     <TextView
@@ -119,7 +119,7 @@
                         android:ellipsize="end"
                         android:maxLines="1"
                         android:text="—"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/text_primary"
                         android:textSize="12sp"
                         android:fontFamily="@font/cairo_bold" />
                 </LinearLayout>
@@ -138,7 +138,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/dash_user"
-                        android:textColor="@color/text_muted"
+                        android:textColor="?attr/text_muted"
                         android:textSize="10.5sp" />
 
                     <TextView
@@ -149,7 +149,7 @@
                         android:ellipsize="end"
                         android:maxLines="1"
                         android:text="—"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/text_primary"
                         android:textSize="12sp"
                         android:fontFamily="@font/cairo_bold" />
                 </LinearLayout>
@@ -167,7 +167,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="@string/dash_battery"
-                        android:textColor="@color/text_muted"
+                        android:textColor="?attr/text_muted"
                         android:textSize="10.5sp" />
 
                     <TextView
@@ -178,7 +178,7 @@
                         android:ellipsize="end"
                         android:maxLines="1"
                         android:text="—"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/text_primary"
                         android:textSize="12sp"
                         android:fontFamily="@font/cairo_bold" />
                 </LinearLayout>
@@ -207,7 +207,7 @@
                     android:contentDescription="@null"
                     android:padding="9dp"
                     android:src="@drawable/ic_cpu"
-                    android:tint="@color/emerald_bright" />
+                    android:tint="?attr/emerald_bright" />
 
                 <LinearLayout
                     android:layout_width="0dp"
@@ -226,7 +226,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="@string/dash_cpu"
-                            android:textColor="@color/text_secondary"
+                            android:textColor="?attr/text_secondary"
                             android:textSize="12sp" />
 
                         <LinearLayout
@@ -256,7 +256,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="3dp"
                                 android:fontFamily="@font/jbmono_bold"
-                                android:textColor="@color/emerald_bright"
+                                android:textColor="?attr/emerald_bright"
                                 android:textSize="11.5sp" />
                         </LinearLayout>
                     </LinearLayout>
@@ -269,7 +269,7 @@
                         android:ellipsize="end"
                         android:maxLines="1"
                         android:text="—"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/text_primary"
                         android:textSize="13sp"
                         android:fontFamily="@font/cairo_bold" />
                 </LinearLayout>
@@ -281,7 +281,7 @@
                     android:layout_marginStart="8dp"
                     android:fontFamily="@font/jbmono_bold"
                     android:text="—"
-                    android:textColor="@color/text_primary"
+                    android:textColor="?attr/text_primary"
                     android:textSize="24sp" />
             </LinearLayout>
 
@@ -303,7 +303,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="—"
-                android:textColor="@color/text_muted"
+                android:textColor="?attr/text_muted"
                 android:textSize="11.5sp" />
         </LinearLayout>
 
@@ -331,7 +331,7 @@
                     android:contentDescription="@null"
                     android:padding="9dp"
                     android:src="@drawable/ic_gpu"
-                    android:tint="@color/cyan" />
+                    android:tint="?attr/cyan" />
 
                 <LinearLayout
                     android:layout_width="0dp"
@@ -350,7 +350,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="@string/dash_gpu"
-                            android:textColor="@color/text_secondary"
+                            android:textColor="?attr/text_secondary"
                             android:textSize="12sp" />
 
                         <LinearLayout
@@ -380,7 +380,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginStart="3dp"
                                 android:fontFamily="@font/jbmono_bold"
-                                android:textColor="@color/cyan"
+                                android:textColor="?attr/cyan"
                                 android:textSize="11.5sp" />
                         </LinearLayout>
                     </LinearLayout>
@@ -393,7 +393,7 @@
                         android:ellipsize="end"
                         android:maxLines="1"
                         android:text="—"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/text_primary"
                         android:textSize="13sp"
                         android:fontFamily="@font/cairo_bold" />
                 </LinearLayout>
@@ -405,7 +405,7 @@
                     android:layout_marginStart="8dp"
                     android:fontFamily="@font/jbmono_bold"
                     android:text="—"
-                    android:textColor="@color/text_primary"
+                    android:textColor="?attr/text_primary"
                     android:textSize="24sp" />
             </LinearLayout>
 
@@ -427,7 +427,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="—"
-                android:textColor="@color/text_muted"
+                android:textColor="?attr/text_muted"
                 android:textSize="11.5sp" />
         </LinearLayout>
 
@@ -453,7 +453,7 @@
                     android:contentDescription="@null"
                     android:padding="9dp"
                     android:src="@drawable/ic_memory"
-                    android:tint="@color/primary" />
+                    android:tint="?attr/primary" />
 
                 <LinearLayout
                     android:layout_width="0dp"
@@ -466,7 +466,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:text="@string/dash_memory"
-                        android:textColor="@color/text_secondary"
+                        android:textColor="?attr/text_secondary"
                         android:textSize="12sp" />
                 </LinearLayout>
 
@@ -477,7 +477,7 @@
                     android:layout_marginStart="8dp"
                     android:fontFamily="@font/jbmono_bold"
                     android:text="—"
-                    android:textColor="@color/text_primary"
+                    android:textColor="?attr/text_primary"
                     android:textSize="24sp" />
             </LinearLayout>
 
@@ -499,7 +499,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="—"
-                android:textColor="@color/text_muted"
+                android:textColor="?attr/text_muted"
                 android:textSize="11.5sp" />
         </LinearLayout>
 
@@ -509,7 +509,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="18dp"
             android:text="@string/dash_power_title"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/text_primary"
             android:textSize="15sp"
             android:fontFamily="@font/cairo_bold" />
 
@@ -518,7 +518,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
             android:text="@string/dash_power_hint"
-            android:textColor="@color/text_muted"
+            android:textColor="?attr/text_muted"
             android:textSize="11.5sp" />
 
         <LinearLayout
@@ -546,7 +546,7 @@
                     android:layout_height="20dp"
                     android:contentDescription="@null"
                     android:src="@drawable/ic_power"
-                    android:tint="@color/danger" />
+                    android:tint="?attr/danger" />
 
                 <TextView
                     android:layout_width="0dp"
@@ -556,7 +556,7 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:text="@string/power_shutdown"
-                    android:textColor="@color/danger"
+                    android:textColor="?attr/danger"
                     android:textSize="12.5sp"
                     android:fontFamily="@font/cairo_bold" />
             </LinearLayout>
@@ -579,7 +579,7 @@
                     android:layout_height="20dp"
                     android:contentDescription="@null"
                     android:src="@drawable/ic_restart"
-                    android:tint="@color/warning" />
+                    android:tint="?attr/warning" />
 
                 <TextView
                     android:layout_width="0dp"
@@ -589,7 +589,7 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:text="@string/power_restart"
-                    android:textColor="@color/warning"
+                    android:textColor="?attr/warning"
                     android:textSize="12.5sp"
                     android:fontFamily="@font/cairo_bold" />
             </LinearLayout>
@@ -620,7 +620,7 @@
                     android:layout_height="20dp"
                     android:contentDescription="@null"
                     android:src="@drawable/ic_lock"
-                    android:tint="@color/cyan" />
+                    android:tint="?attr/cyan" />
 
                 <TextView
                     android:layout_width="0dp"
@@ -630,7 +630,7 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:text="@string/power_lock"
-                    android:textColor="@color/cyan"
+                    android:textColor="?attr/cyan"
                     android:textSize="12.5sp"
                     android:fontFamily="@font/cairo_bold" />
             </LinearLayout>
@@ -653,7 +653,7 @@
                     android:layout_height="20dp"
                     android:contentDescription="@null"
                     android:src="@drawable/ic_cancel"
-                    android:tint="@color/text_secondary" />
+                    android:tint="?attr/text_secondary" />
 
                 <TextView
                     android:layout_width="0dp"
@@ -663,7 +663,7 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:text="@string/power_cancel"
-                    android:textColor="@color/text_primary"
+                    android:textColor="?attr/text_primary"
                     android:textSize="12.5sp"
                     android:fontFamily="@font/cairo_bold" />
             </LinearLayout>

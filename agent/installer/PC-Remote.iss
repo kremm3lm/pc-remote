@@ -43,6 +43,8 @@ DefaultGroupName={#AppShortName}
 DisableProgramGroupPage=yes
 DisableDirPage=no
 AllowNoIcons=yes
+; Application icon: embedded in the agent exe, setup exe, uninstaller and shortcuts.
+SetupIconFile=..\assets\icon.ico
 PrivilegesRequired=lowest
 UsePreviousAppDir=yes
 ArchitecturesAllowed=x64compatible

@@ -12,7 +12,7 @@
         android:id="@+id/imageScrim"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#E6000000"
+        android:background="?attr/scrim_heavy"
         android:clickable="true"
         android:focusable="true" />
 
@@ -32,7 +32,7 @@
             android:ellipsize="middle"
             android:fontFamily="@font/cairo_bold"
             android:maxLines="1"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/text_primary"
             android:textSize="14sp" />
 
         <ImageView
@@ -55,7 +55,7 @@
             android:fontFamily="@font/cairo_bold"
             android:gravity="center"
             android:text="@string/close"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/text_primary"
             android:textSize="14sp" />
     </LinearLayout>
 </FrameLayout>

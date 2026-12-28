@@ -12,7 +12,7 @@
         android:id="@+id/settingsScrim"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#99000000"
+        android:background="?attr/scrim"
         android:clickable="true"
         android:focusable="true" />
 
@@ -40,7 +40,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
             android:text="@string/settings_title"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/text_primary"
             android:textSize="17sp"
             android:fontFamily="@font/cairo_bold" />
 
@@ -61,7 +61,7 @@
                 android:contentDescription="@null"
                 android:padding="8dp"
                 android:src="@drawable/ic_monitor"
-                android:tint="@color/primary" />
+                android:tint="?attr/primary" />
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -74,7 +74,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="@string/settings_host_label"
-                    android:textColor="@color/text_muted"
+                    android:textColor="?attr/text_muted"
                     android:textSize="11sp" />
 
                 <TextView
@@ -88,7 +88,7 @@
                     android:layoutDirection="ltr"
                     android:maxLines="1"
                     android:text="—"
-                    android:textColor="@color/text_primary"
+                    android:textColor="?attr/text_primary"
                     android:textDirection="ltr"
                     android:textSize="14sp" />
             </LinearLayout>
@@ -111,7 +111,7 @@
                 android:contentDescription="@null"
                 android:padding="8dp"
                 android:src="@drawable/ic_link"
-                android:tint="@color/primary" />
+                android:tint="?attr/primary" />
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -124,7 +124,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="@string/settings_address_label"
-                    android:textColor="@color/text_muted"
+                    android:textColor="?attr/text_muted"
                     android:textSize="11sp" />
 
                 <TextView
@@ -138,7 +138,7 @@
                     android:layoutDirection="ltr"
                     android:maxLines="1"
                     android:text="—"
-                    android:textColor="@color/text_primary"
+                    android:textColor="?attr/text_primary"
                     android:textDirection="ltr"
                     android:textSize="13sp" />
             </LinearLayout>
@@ -161,7 +161,7 @@
                 android:contentDescription="@null"
                 android:padding="8dp"
                 android:src="@drawable/ic_tag"
-                android:tint="@color/primary" />
+                android:tint="?attr/primary" />
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -174,7 +174,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="@string/settings_version_label"
-                    android:textColor="@color/text_muted"
+                    android:textColor="?attr/text_muted"
                     android:textSize="11sp" />
 
                 <TextView
@@ -184,7 +184,7 @@
                     android:layout_marginTop="2dp"
                     android:fontFamily="@font/jbmono_bold"
                     android:text="—"
-                    android:textColor="@color/text_primary"
+                    android:textColor="?attr/text_primary"
                     android:textSize="13sp" />
             </LinearLayout>
         </LinearLayout>
@@ -209,7 +209,7 @@
                 android:contentDescription="@null"
                 android:padding="8dp"
                 android:src="@drawable/ic_refresh"
-                android:tint="@color/primary" />
+                android:tint="?attr/primary" />
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -222,7 +222,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="@string/settings_update_label"
-                    android:textColor="@color/text_muted"
+                    android:textColor="?attr/text_muted"
                     android:textSize="11sp" />
 
                 <TextView
@@ -232,7 +232,7 @@
                     android:layout_marginTop="2dp"
                     android:fontFamily="@font/cairo_bold"
                     android:text="@string/update_status_idle"
-                    android:textColor="@color/primary"
+                    android:textColor="?attr/primary"
                     android:textSize="13sp" />
             </LinearLayout>
 
@@ -241,7 +241,62 @@
                 android:layout_height="18dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_chevron_right"
-                android:tint="@color/text_muted" />
+                android:tint="?attr/text_muted" />
+        </LinearLayout>
+
+        <!-- Theme (opens the theme chooser) -->
+        <LinearLayout
+            android:id="@+id/sheetThemeRow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_card_soft"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:padding="12dp">
+
+            <ImageView
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="@drawable/bg_circle_cyan"
+                android:contentDescription="@null"
+                android:padding="8dp"
+                android:src="@drawable/ic_settings"
+                android:tint="?attr/primary" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="12dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/settings_theme"
+                    android:textColor="?attr/text_muted"
+                    android:textSize="11sp" />
+
+                <TextView
+                    android:id="@+id/sheetThemeValue"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:fontFamily="@font/cairo_bold"
+                    android:text="@string/theme_obsidian"
+                    android:textColor="?attr/text_primary"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <ImageView
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_chevron_right"
+                android:tint="?attr/text_muted" />
         </LinearLayout>
 
         <!-- Language (opens the language chooser) -->
@@ -264,7 +319,7 @@
                 android:contentDescription="@null"
                 android:padding="8dp"
                 android:src="@drawable/ic_language"
-                android:tint="@color/primary" />
+                android:tint="?attr/primary" />
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -277,7 +332,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="@string/settings_language"
-                    android:textColor="@color/text_muted"
+                    android:textColor="?attr/text_muted"
                     android:textSize="11sp" />
 
                 <TextView
@@ -286,7 +341,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
                     android:text="@string/lang_system"
-                    android:textColor="@color/text_primary"
+                    android:textColor="?attr/text_primary"
                     android:textSize="13sp"
                     android:fontFamily="@font/cairo_bold" />
             </LinearLayout>
@@ -296,7 +351,7 @@
                 android:layout_height="18dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_chevron_right"
-                android:tint="@color/text_muted" />
+                android:tint="?attr/text_muted" />
         </LinearLayout>
 
         <TextView
@@ -309,7 +364,7 @@
             android:focusable="true"
             android:gravity="center"
             android:text="@string/settings_change_connection"
-            android:textColor="@color/danger"
+            android:textColor="?attr/danger"
             android:textSize="14sp"
             android:fontFamily="@font/cairo_bold" />
 
@@ -323,7 +378,7 @@
             android:focusable="true"
             android:gravity="center"
             android:text="@string/close"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/text_primary"
             android:textSize="14sp"
             android:fontFamily="@font/cairo_bold" />
     </LinearLayout>

@@ -82,6 +82,20 @@ If you change the connection you will need to enter the PIN again.</string>
     <string name="lang_arabic">العربية</string>
     <string name="lang_english">English</string>
 
+    <string name="settings_theme">Theme</string>
+    <string name="themes_title">App theme</string>
+    <string name="themes_subtitle">Colors, corners and backdrop change on every screen.</string>
+    <string name="theme_obsidian">Obsidian</string>
+    <string name="theme_matrix">Matrix HUD</string>
+    <string name="theme_glass">Aurora Glass</string>
+    <string name="theme_dos">Retro DOS</string>
+    <string name="theme_pixel">Pixel Grid</string>
+    <string name="theme_tactical">Tactical HUD</string>
+    <string name="theme_win95">Windows 95</string>
+    <string name="theme_cockpit">Cockpit</string>
+    <string name="theme_synthwave">Synthwave</string>
+    <string name="theme_cyber">Cyberpunk</string>
+
     <string name="tab_home">Home</string>
     <string name="tab_processes">Processes</string>
     <string name="tab_disks">Disks</string>

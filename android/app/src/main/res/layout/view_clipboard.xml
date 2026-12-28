@@ -37,7 +37,7 @@
                     android:layout_height="18dp"
                     android:contentDescription="@null"
                     android:src="@drawable/ic_monitor"
-                    android:tint="@color/primary" />
+                    android:tint="?attr/primary" />
 
                 <TextView
                     android:layout_width="0dp"
@@ -46,7 +46,7 @@
                     android:layout_weight="1"
                     android:fontFamily="@font/cairo_bold"
                     android:text="@string/clipboard_pc_title"
-                    android:textColor="@color/text_primary"
+                    android:textColor="?attr/text_primary"
                     android:textSize="14sp" />
 
                 <TextView
@@ -63,7 +63,7 @@
                     android:paddingEnd="12dp"
                     android:paddingBottom="6dp"
                     android:text="@string/action_refresh"
-                    android:textColor="@color/text_primary"
+                    android:textColor="?attr/text_primary"
                     android:textSize="11.5sp" />
             </LinearLayout>
 
@@ -78,7 +78,7 @@
                 android:maxLines="6"
                 android:minHeight="54dp"
                 android:padding="12dp"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/text_primary"
                 android:textSize="13sp" />
 
             <TextView
@@ -87,7 +87,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:lineSpacingExtra="2dp"
-                android:textColor="@color/text_muted"
+                android:textColor="?attr/text_muted"
                 android:textSize="11.5sp" />
 
             <LinearLayout
@@ -109,7 +109,7 @@
                     android:paddingStart="6dp"
                     android:paddingEnd="6dp"
                     android:text="@string/clipboard_paste_on_pc"
-                    android:textColor="@color/primary"
+                    android:textColor="?attr/primary"
                     android:textSize="13sp" />
 
                 <TextView
@@ -126,7 +126,7 @@
                     android:paddingStart="6dp"
                     android:paddingEnd="6dp"
                     android:text="@string/clipboard_copy_to_phone"
-                    android:textColor="@color/on_accent"
+                    android:textColor="?attr/on_accent"
                     android:textSize="13sp" />
             </LinearLayout>
         </LinearLayout>
@@ -151,7 +151,7 @@
                     android:layout_height="18dp"
                     android:contentDescription="@null"
                     android:src="@drawable/ic_clipboard"
-                    android:tint="@color/primary" />
+                    android:tint="?attr/primary" />
 
                 <TextView
                     android:layout_width="0dp"
@@ -160,7 +160,7 @@
                     android:layout_weight="1"
                     android:fontFamily="@font/cairo_bold"
                     android:text="@string/clipboard_phone_title"
-                    android:textColor="@color/text_primary"
+                    android:textColor="?attr/text_primary"
                     android:textSize="14sp" />
 
                 <TextView
@@ -177,7 +177,7 @@
                     android:paddingEnd="12dp"
                     android:paddingBottom="6dp"
                     android:text="@string/action_refresh"
-                    android:textColor="@color/text_primary"
+                    android:textColor="?attr/text_primary"
                     android:textSize="11.5sp" />
             </LinearLayout>
 
@@ -192,7 +192,7 @@
                 android:maxLines="4"
                 android:minHeight="54dp"
                 android:padding="12dp"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/text_primary"
                 android:textSize="13sp" />
 
             <TextView
@@ -201,7 +201,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
                 android:lineSpacingExtra="2dp"
-                android:textColor="@color/text_muted"
+                android:textColor="?attr/text_muted"
                 android:textSize="11.5sp" />
 
             <TextView
@@ -215,7 +215,7 @@
                 android:fontFamily="@font/cairo_bold"
                 android:gravity="center"
                 android:text="@string/clipboard_send_to_pc"
-                android:textColor="@color/on_accent"
+                android:textColor="?attr/on_accent"
                 android:textSize="14sp" />
         </LinearLayout>
 
@@ -225,7 +225,7 @@
             android:layout_marginTop="12dp"
             android:lineSpacingExtra="2dp"
             android:text="@string/clipboard_note"
-            android:textColor="@color/text_muted"
+            android:textColor="?attr/text_muted"
             android:textSize="11.5sp" />
     </LinearLayout>
 </ScrollView>

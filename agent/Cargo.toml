@@ -1,6 +1,6 @@
 [package]
 name = "pc-remote-agent"
-version = "1.7.0"
+version = "1.8.0"
 edition = "2021"
 description = "PC Remote Agent - control this Windows PC from your Android phone."
 publish = false
@@ -48,6 +48,7 @@ features = [
     "Win32_NetworkManagement_Ndis",
     "Win32_NetworkManagement_WiFi",
     "Win32_Globalization",
+    "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
     "Win32_UI_Controls",
     "Win32_UI_HiDpi",
@@ -55,6 +56,9 @@ features = [
     "Win32_UI_WindowsAndMessaging",
     "Win32_UI_Input_KeyboardAndMouse",
 ]
+
+[build-dependencies]
+winresource = "0.1"
 
 [profile.release]
 opt-level = "s"

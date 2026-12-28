@@ -32,7 +32,7 @@
                 android:layout_height="16dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_folder"
-                android:tint="@color/primary" />
+                android:tint="?attr/primary" />
 
             <TextView
                 android:id="@+id/toolsTabFilesLabel"
@@ -41,7 +41,7 @@
                 android:layout_marginStart="6dp"
                 android:fontFamily="@font/cairo_bold"
                 android:text="@string/tools_tab_files"
-                android:textColor="@color/primary"
+                android:textColor="?attr/primary"
                 android:textSize="13sp" />
         </LinearLayout>
 
@@ -63,7 +63,7 @@
                 android:layout_height="16dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_clipboard"
-                android:tint="@color/text_secondary" />
+                android:tint="?attr/text_secondary" />
 
             <TextView
                 android:id="@+id/toolsTabClipboardLabel"
@@ -71,7 +71,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="6dp"
                 android:text="@string/tools_tab_clipboard"
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/text_secondary"
                 android:textSize="13sp" />
         </LinearLayout>
     </LinearLayout>

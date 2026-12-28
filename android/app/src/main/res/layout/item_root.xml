@@ -23,7 +23,7 @@
             android:layout_gravity="center"
             android:contentDescription="@null"
             android:src="@drawable/ic_disks"
-            android:tint="@color/primary" />
+            android:tint="?attr/primary" />
     </FrameLayout>
 
     <LinearLayout
@@ -41,7 +41,7 @@
             android:ellipsize="end"
             android:fontFamily="@font/cairo_bold"
             android:maxLines="1"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/text_primary"
             android:textSize="14sp" />
 
         <TextView
@@ -51,7 +51,7 @@
             android:layout_marginTop="3dp"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="@color/text_muted"
+            android:textColor="?attr/text_muted"
             android:textSize="11.5sp" />
     </LinearLayout>
 
@@ -60,5 +60,5 @@
         android:layout_height="18dp"
         android:contentDescription="@null"
         android:src="@drawable/ic_chevron_right"
-        android:tint="@color/text_muted" />
+        android:tint="?attr/text_muted" />
 </LinearLayout>

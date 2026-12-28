@@ -22,6 +22,7 @@ mod startup;
 mod system_ops;
 mod temps;
 mod terminal;
+mod themes;
 mod updater;
 
 use std::net::SocketAddr;

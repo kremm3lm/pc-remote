@@ -23,7 +23,7 @@
             android:layout_height="18dp"
             android:contentDescription="@null"
             android:src="@drawable/ic_search"
-            android:tint="@color/text_muted" />
+            android:tint="?attr/text_muted" />
 
         <EditText
             android:id="@+id/procSearch"
@@ -39,8 +39,8 @@
             android:maxLines="1"
             android:paddingTop="12dp"
             android:paddingBottom="12dp"
-            android:textColor="@color/text_primary"
-            android:textColorHint="@color/text_muted"
+            android:textColor="?attr/text_primary"
+            android:textColorHint="?attr/text_muted"
             android:textSize="14sp" />
     </LinearLayout>
 
@@ -63,7 +63,7 @@
             android:paddingEnd="12dp"
             android:paddingBottom="6dp"
             android:text="@string/proc_sort_cpu"
-            android:textColor="@color/primary"
+            android:textColor="?attr/primary"
             android:textSize="12sp"
             android:fontFamily="@font/cairo_bold" />
 
@@ -80,7 +80,7 @@
             android:paddingEnd="12dp"
             android:paddingBottom="6dp"
             android:text="@string/proc_sort_memory"
-            android:textColor="@color/text_secondary"
+            android:textColor="?attr/text_secondary"
             android:textSize="12sp" />
 
         <TextView
@@ -96,7 +96,7 @@
             android:paddingEnd="12dp"
             android:paddingBottom="6dp"
             android:text="@string/proc_sort_name"
-            android:textColor="@color/text_secondary"
+            android:textColor="?attr/text_secondary"
             android:textSize="12sp" />
 
         <TextView
@@ -109,7 +109,7 @@
             android:gravity="end"
             android:maxLines="1"
             android:text="—"
-            android:textColor="@color/text_muted"
+            android:textColor="?attr/text_muted"
             android:textSize="11sp" />
     </LinearLayout>
 
@@ -145,7 +145,7 @@
                 android:layout_height="34dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_search"
-                android:tint="@color/text_muted" />
+                android:tint="?attr/text_muted" />
 
             <TextView
                 android:id="@+id/procEmptyText"
@@ -154,7 +154,7 @@
                 android:layout_marginTop="10dp"
                 android:gravity="center"
                 android:text="@string/proc_empty"
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/text_secondary"
                 android:textSize="13sp" />
         </LinearLayout>
 
@@ -164,7 +164,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
-            android:indeterminateTint="@color/primary"
+            android:indeterminateTint="?attr/primary"
             android:visibility="gone" />
     </FrameLayout>
 </LinearLayout>

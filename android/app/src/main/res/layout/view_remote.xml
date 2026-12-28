@@ -54,7 +54,7 @@
                         android:ellipsize="end"
                         android:maxLines="1"
                         android:text="@string/status_offline"
-                        android:textColor="@color/text_secondary"
+                        android:textColor="?attr/text_secondary"
                         android:textSize="12sp"
                         android:fontFamily="@font/cairo_bold" />
 
@@ -67,7 +67,7 @@
                         android:fontFamily="@font/jbmono_regular"
                         android:layoutDirection="ltr"
                         android:maxLines="1"
-                        android:textColor="@color/text_muted"
+                        android:textColor="?attr/text_muted"
                         android:textDirection="ltr"
                         android:textSize="10.5sp"
                         android:visibility="gone" />
@@ -89,7 +89,7 @@
                     android:paddingTop="6dp"
                     android:paddingEnd="9dp"
                     android:paddingBottom="6dp"
-                    android:textColor="@color/text_secondary"
+                    android:textColor="?attr/text_secondary"
                     android:textSize="11sp"
                     android:visibility="gone" />
 
@@ -104,7 +104,7 @@
                     android:focusable="true"
                     android:padding="8dp"
                     android:src="@drawable/ic_fullscreen"
-                    android:tint="@color/text_secondary" />
+                    android:tint="?attr/text_secondary" />
 
                 <TextView
                     android:id="@+id/remoteReconnect"
@@ -119,7 +119,7 @@
                     android:paddingEnd="11dp"
                     android:paddingBottom="6dp"
                     android:text="@string/remote_reconnect"
-                    android:textColor="@color/text_primary"
+                    android:textColor="?attr/text_primary"
                     android:textSize="11.5sp"
                     android:fontFamily="@font/cairo_bold" />
             </LinearLayout>
@@ -148,7 +148,7 @@
                     android:focusable="true"
                     android:padding="9dp"
                     android:src="@drawable/ic_fullscreen_exit"
-                    android:tint="@color/text_primary"
+                    android:tint="?attr/text_primary"
                     android:visibility="gone" />
             </FrameLayout>
         </LinearLayout>
@@ -166,7 +166,7 @@
             android:paddingEnd="12dp"
             android:paddingBottom="7dp"
             android:text="@string/remote_gesture_hint"
-            android:textColor="@color/text_secondary"
+            android:textColor="?attr/text_secondary"
             android:textSize="11.5sp" />
 
         <LinearLayout
@@ -194,8 +194,8 @@
                 android:paddingTop="11dp"
                 android:paddingEnd="13dp"
                 android:paddingBottom="11dp"
-                android:textColor="@color/text_primary"
-                android:textColorHint="@color/text_muted"
+                android:textColor="?attr/text_primary"
+                android:textColorHint="?attr/text_muted"
                 android:textSize="13.5sp" />
 
             <ImageView
@@ -209,7 +209,7 @@
                 android:focusable="true"
                 android:padding="13dp"
                 android:src="@drawable/ic_clipboard"
-                android:tint="@color/primary" />
+                android:tint="?attr/primary" />
 
             <TextView
                 android:id="@+id/remoteSendText"
@@ -224,7 +224,7 @@
                 android:paddingStart="14dp"
                 android:paddingEnd="14dp"
                 android:text="@string/remote_send_text"
-                android:textColor="@color/on_accent"
+                android:textColor="?attr/on_accent"
                 android:textSize="13sp"
                 android:fontFamily="@font/cairo_bold" />
         </LinearLayout>
@@ -243,7 +243,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/remote_quick_keys"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/text_primary"
                 android:textSize="13.5sp"
                 android:fontFamily="@font/cairo_bold" />
 
@@ -272,7 +272,7 @@
                         android:paddingStart="12dp"
                         android:paddingEnd="12dp"
                         android:text="@string/remote_keyboard"
-                        android:textColor="@color/primary"
+                        android:textColor="?attr/primary"
                         android:textSize="12.5sp" />
 
                     <TextView
@@ -288,7 +288,7 @@
                         android:paddingStart="12dp"
                         android:paddingEnd="12dp"
                         android:text="@string/remote_right_click"
-                        android:textColor="@color/primary"
+                        android:textColor="?attr/primary"
                         android:textSize="12.5sp" />
 
                     <TextView
@@ -304,7 +304,7 @@
                         android:paddingStart="12dp"
                         android:paddingEnd="12dp"
                         android:text="@string/remote_double_click"
-                        android:textColor="@color/primary"
+                        android:textColor="?attr/primary"
                         android:textSize="12.5sp" />
 
                     <TextView
@@ -321,7 +321,7 @@
                         android:paddingStart="11dp"
                         android:paddingEnd="11dp"
                         android:text="Esc"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/text_primary"
                         android:textSize="12sp" />
 
                     <TextView
@@ -338,7 +338,7 @@
                         android:paddingStart="11dp"
                         android:paddingEnd="11dp"
                         android:text="Enter"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/text_primary"
                         android:textSize="12sp" />
 
                     <TextView
@@ -355,7 +355,7 @@
                         android:paddingStart="11dp"
                         android:paddingEnd="11dp"
                         android:text="Tab"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/text_primary"
                         android:textSize="12sp" />
 
                     <TextView
@@ -372,7 +372,7 @@
                         android:paddingStart="11dp"
                         android:paddingEnd="11dp"
                         android:text="⌫"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/text_primary"
                         android:textSize="14sp" />
 
                     <TextView
@@ -389,7 +389,7 @@
                         android:paddingStart="11dp"
                         android:paddingEnd="11dp"
                         android:text="Del"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/text_primary"
                         android:textSize="12sp" />
 
                     <TextView
@@ -406,7 +406,7 @@
                         android:paddingStart="11dp"
                         android:paddingEnd="11dp"
                         android:text="F5"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/text_primary"
                         android:textSize="12sp" />
 
                     <TextView
@@ -423,7 +423,7 @@
                         android:paddingStart="11dp"
                         android:paddingEnd="11dp"
                         android:text="↑"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/text_primary"
                         android:textSize="14sp" />
 
                     <TextView
@@ -440,7 +440,7 @@
                         android:paddingStart="11dp"
                         android:paddingEnd="11dp"
                         android:text="↓"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/text_primary"
                         android:textSize="14sp" />
 
                     <TextView
@@ -457,7 +457,7 @@
                         android:paddingStart="11dp"
                         android:paddingEnd="11dp"
                         android:text="←"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/text_primary"
                         android:textSize="14sp" />
 
                     <TextView
@@ -474,7 +474,7 @@
                         android:paddingStart="11dp"
                         android:paddingEnd="11dp"
                         android:text="→"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/text_primary"
                         android:textSize="14sp" />
 
                     <TextView
@@ -490,7 +490,7 @@
                         android:paddingStart="12dp"
                         android:paddingEnd="12dp"
                         android:text="@string/remote_vol_down"
-                        android:textColor="@color/primary"
+                        android:textColor="?attr/primary"
                         android:textSize="12sp" />
 
                     <TextView
@@ -506,7 +506,7 @@
                         android:paddingStart="12dp"
                         android:paddingEnd="12dp"
                         android:text="@string/remote_vol_mute"
-                        android:textColor="@color/primary"
+                        android:textColor="?attr/primary"
                         android:textSize="12sp" />
 
                     <TextView
@@ -522,7 +522,7 @@
                         android:paddingStart="12dp"
                         android:paddingEnd="12dp"
                         android:text="@string/remote_vol_up"
-                        android:textColor="@color/primary"
+                        android:textColor="?attr/primary"
                         android:textSize="12sp" />
                 </LinearLayout>
             </HorizontalScrollView>
@@ -542,7 +542,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/remote_shortcuts"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/text_primary"
                 android:textSize="13.5sp"
                 android:fontFamily="@font/cairo_bold" />
 
@@ -571,7 +571,7 @@
                         android:paddingStart="11dp"
                         android:paddingEnd="11dp"
                         android:text="Alt+Tab"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/text_primary"
                         android:textSize="12sp" />
 
                     <TextView
@@ -587,7 +587,7 @@
                         android:paddingStart="11dp"
                         android:paddingEnd="11dp"
                         android:text="Win+D"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/text_primary"
                         android:textSize="12sp" />
 
                     <TextView
@@ -603,7 +603,7 @@
                         android:paddingStart="11dp"
                         android:paddingEnd="11dp"
                         android:text="Ctrl+C"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/text_primary"
                         android:textSize="12sp" />
 
                     <TextView
@@ -619,7 +619,7 @@
                         android:paddingStart="11dp"
                         android:paddingEnd="11dp"
                         android:text="Ctrl+V"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/text_primary"
                         android:textSize="12sp" />
 
                     <TextView
@@ -635,7 +635,7 @@
                         android:paddingStart="11dp"
                         android:paddingEnd="11dp"
                         android:text="Ctrl+Z"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/text_primary"
                         android:textSize="12sp" />
 
                     <TextView
@@ -651,7 +651,7 @@
                         android:paddingStart="11dp"
                         android:paddingEnd="11dp"
                         android:text="Ctrl+A"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/text_primary"
                         android:textSize="12sp" />
 
                     <TextView
@@ -667,7 +667,7 @@
                         android:paddingStart="11dp"
                         android:paddingEnd="11dp"
                         android:text="Ctrl+S"
-                        android:textColor="@color/text_primary"
+                        android:textColor="?attr/text_primary"
                         android:textSize="12sp" />
                 </LinearLayout>
             </HorizontalScrollView>
@@ -680,7 +680,7 @@
             android:layout_marginTop="12dp"
             android:lineSpacingExtra="2dp"
             android:text="@string/remote_note"
-            android:textColor="@color/text_muted"
+            android:textColor="?attr/text_muted"
             android:textSize="11sp" />
     </LinearLayout>
 </ScrollView>

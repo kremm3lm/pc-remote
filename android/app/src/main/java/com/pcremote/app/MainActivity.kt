@@ -201,6 +201,8 @@ class MainActivity : Activity() {
     private lateinit var sheetVersion: TextView
     private lateinit var sheetLanguageRow: View
     private lateinit var sheetLanguageValue: TextView
+    private lateinit var sheetThemeRow: View
+    private lateinit var sheetThemeValue: TextView
     private lateinit var sheetUpdateRow: View
     private lateinit var sheetUpdateValue: TextView
     private lateinit var sheetChangeConnection: TextView
@@ -215,6 +217,12 @@ class MainActivity : Activity() {
     private lateinit var langCheckArabic: ImageView
     private lateinit var langCheckEnglish: ImageView
     private lateinit var langCancel: TextView
+
+    private lateinit var themeOverlay: View
+    private lateinit var themeScrim: View
+    private lateinit var themeScroll: ScrollView
+    private lateinit var themeList: LinearLayout
+    private lateinit var themeCancel: TextView
 
     private lateinit var confirmOverlay: View
     private lateinit var confirmScrim: View
@@ -421,10 +429,13 @@ class MainActivity : Activity() {
 
     // ---------------------------------------------------------------- lifecycle
     override fun onCreate(savedInstanceState: Bundle?) {
+        // SharedPreferences first: the theme style has to be applied before the
+        // window and layout are created, and the language (attachBaseContext)
+        // is already wrapped by the time we get here.
+        prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        setTheme(Themes.entry(Themes.current(prefs)).styleRes)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
-        // Views must be bound before the edge-to-edge helper touches `root`.
-        prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         bindViews()
         setupEdgeToEdge()
         setupListeners()
@@ -585,6 +596,8 @@ class MainActivity : Activity() {
         sheetVersion = findViewById(R.id.sheetVersion)
         sheetLanguageRow = findViewById(R.id.sheetLanguageRow)
         sheetLanguageValue = findViewById(R.id.sheetLanguageValue)
+        sheetThemeRow = findViewById(R.id.sheetThemeRow)
+        sheetThemeValue = findViewById(R.id.sheetThemeValue)
         sheetUpdateRow = findViewById(R.id.sheetUpdateRow)
         sheetUpdateValue = findViewById(R.id.sheetUpdateValue)
         sheetChangeConnection = findViewById(R.id.sheetChangeConnection)
@@ -599,6 +612,12 @@ class MainActivity : Activity() {
         langCheckArabic = findViewById(R.id.langCheckArabic)
         langCheckEnglish = findViewById(R.id.langCheckEnglish)
         langCancel = findViewById(R.id.langCancel)
+
+        themeOverlay = findViewById(R.id.themeOverlay)
+        themeScrim = findViewById(R.id.themeScrim)
+        themeScroll = findViewById(R.id.themeScroll)
+        themeList = findViewById(R.id.themeList)
+        themeCancel = findViewById(R.id.themeCancel)
 
         confirmOverlay = findViewById(R.id.confirmOverlay)
         confirmScrim = findViewById(R.id.confirmScrim)
@@ -789,17 +808,25 @@ class MainActivity : Activity() {
     private fun setupEdgeToEdge() {
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
+        // Light themes (Windows 95) need dark status/navigation icons.
+        val lightBars = Themes.isLight(this)
+        val lightBarsMask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+            WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
         if (Build.VERSION.SDK_INT >= 30) {
             window.setDecorFitsSystemWindows(false)
             window.setNavigationBarContrastEnforced(false)
             window.insetsController?.setSystemBarsAppearance(
-                0,
-                WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
-                    WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                if (lightBars) lightBarsMask else 0,
+                lightBarsMask
             )
         } else {
             @Suppress("DEPRECATION")
             window.decorView.systemUiVisibility =
+                (if (lightBars) {
+                    View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+                } else {
+                    0
+                }) or
                 View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
                 View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
                 View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
@@ -867,6 +894,7 @@ class MainActivity : Activity() {
         settingsScrim.setOnClickListener { hideSettings() }
         sheetClose.setOnClickListener { hideSettings() }
         sheetLanguageRow.setOnClickListener { showLanguageDialog() }
+        sheetThemeRow.setOnClickListener { showThemeDialog() }
         sheetUpdateRow.setOnClickListener { onUpdateRowClick() }
         sheetChangeConnection.setOnClickListener {
             hideSettings()
@@ -888,6 +916,10 @@ class MainActivity : Activity() {
             hideLanguageDialog()
             setLanguageMode(Lang.MODE_ENGLISH)
         }
+
+        // Theme chooser
+        themeScrim.setOnClickListener { hideThemeDialog() }
+        themeCancel.setOnClickListener { hideThemeDialog() }
 
         // Confirmation modal
         confirmCancel.setOnClickListener { hideConfirm() }
@@ -1272,6 +1304,10 @@ class MainActivity : Activity() {
             hideConfirm()
             return true
         }
+        if (::themeOverlay.isInitialized && themeOverlay.visibility == View.VISIBLE) {
+            hideThemeDialog()
+            return true
+        }
         if (::languageOverlay.isInitialized && languageOverlay.visibility == View.VISIBLE) {
             hideLanguageDialog()
             return true
@@ -1290,6 +1326,7 @@ class MainActivity : Activity() {
         hideNameDialog()
         hideKeyboardDialog()
         hideConfirm()
+        hideThemeDialog()
         hideLanguageDialog()
         hideSettings()
         handler.removeCallbacks(hideToastRunnable)
@@ -1307,9 +1344,10 @@ class MainActivity : Activity() {
             packageManager.getPackageInfo(packageName, 0).versionName
         } catch (e: Exception) {
             null
-        } ?: "1.7.0"
+        } ?: "1.8.0"
         sheetVersion.text = getString(R.string.settings_version_format, version)
         sheetLanguageValue.text = currentLangLabel()
+        sheetThemeValue.text = currentThemeLabel()
         renderUpdateState(appUpdater.state)
         settingsOverlay.visibility = View.VISIBLE
         settingsSheet.animate().cancel()
@@ -1358,12 +1396,12 @@ class MainActivity : Activity() {
         }
         sheetUpdateValue.text = text
         val color = when (state) {
-            is AppUpdater.State.UpToDate, is AppUpdater.State.Ready -> R.color.emerald_bright
-            is AppUpdater.State.Failed -> R.color.danger
-            is AppUpdater.State.Checking, is AppUpdater.State.Downloading -> R.color.cyan
-            is AppUpdater.State.Idle -> R.color.primary
+            is AppUpdater.State.UpToDate, is AppUpdater.State.Ready -> R.attr.emerald_bright
+            is AppUpdater.State.Failed -> R.attr.danger
+            is AppUpdater.State.Checking, is AppUpdater.State.Downloading -> R.attr.cyan
+            is AppUpdater.State.Idle -> R.attr.primary
         }
-        sheetUpdateValue.setTextColor(getColor(color))
+        sheetUpdateValue.setTextColor(themeColor(color))
         sheetUpdateRow.isEnabled = state !is AppUpdater.State.Checking && state !is AppUpdater.State.Downloading
     }
 
@@ -1408,6 +1446,71 @@ class MainActivity : Activity() {
         setLanguageMode(Lang.otherMode(Lang.isArabic(this)))
     }
 
+    private fun currentThemeLabel(): String =
+        getString(Themes.entry(Themes.current(prefs)).nameRes)
+
+    /** Lets the user pick one of the built-in themes; the choice applies immediately. */
+    private fun showThemeDialog() {
+        val current = Themes.current(prefs)
+        themeList.removeAllViews()
+        val inflater = LayoutInflater.from(this)
+        val swatchIds = intArrayOf(
+            R.id.themeSwatch1, R.id.themeSwatch2, R.id.themeSwatch3, R.id.themeSwatch4
+        )
+        for ((index, entry) in Themes.entries.withIndex()) {
+            val row = inflater.inflate(R.layout.item_theme, themeList, false)
+            for (i in swatchIds.indices) {
+                row.findViewById<View>(swatchIds[i]).backgroundTintList =
+                    ColorStateList.valueOf(entry.swatches[i])
+            }
+            row.findViewById<TextView>(R.id.themeName).setText(entry.nameRes)
+            row.findViewById<ImageView>(R.id.themeCheck).visibility =
+                if (entry.id == current) View.VISIBLE else View.INVISIBLE
+            row.setOnClickListener {
+                hideThemeDialog()
+                setThemeId(entry.id)
+            }
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            if (index > 0) lp.topMargin = dp(6)
+            themeList.addView(row, lp)
+        }
+        // Clamp the list height on short screens so the card (title + list +
+        // cancel button) always fits. Measured synchronously: the overlay is
+        // still GONE here, so themeScroll.height would be stale in a post{}.
+        val maxListHeight = (resources.displayMetrics.heightPixels * 0.56f).roundToInt()
+        val listWidth = (resources.displayMetrics.widthPixels - dp(22 + 22 + 18 + 18)).coerceAtLeast(0)
+        themeList.measure(
+            View.MeasureSpec.makeMeasureSpec(listWidth, View.MeasureSpec.AT_MOST),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        )
+        val scrollLp = themeScroll.layoutParams
+        val targetHeight = if (themeList.measuredHeight > maxListHeight) {
+            maxListHeight
+        } else {
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        }
+        if (scrollLp.height != targetHeight) {
+            scrollLp.height = targetHeight
+            themeScroll.layoutParams = scrollLp
+        }
+        themeOverlay.visibility = View.VISIBLE
+    }
+
+    private fun hideThemeDialog() {
+        if (::themeOverlay.isInitialized) themeOverlay.visibility = View.GONE
+    }
+
+    /** Saves the choice and recreates the activity so every screen uses the new style. */
+    private fun setThemeId(id: String) {
+        val normalized = Themes.normalize(id)
+        if (normalized == Themes.current(prefs)) return
+        Themes.save(prefs, normalized)
+        recreate()
+    }
+
     private fun updateLoginLanguageButton() {
         loginLang.text = getString(if (Lang.isArabic(this)) R.string.lang_english else R.string.lang_arabic)
     }
@@ -1424,7 +1527,7 @@ class MainActivity : Activity() {
         confirmMessage.text = message
         confirmOk.text = positive
         confirmOk.setBackgroundResource(if (danger) R.drawable.bg_button_danger else R.drawable.bg_button_primary)
-        confirmOk.setTextColor(getColor(if (danger) R.color.white else R.color.on_accent))
+        confirmOk.setTextColor(themeColor(if (danger) R.attr.white else R.attr.on_accent))
         confirmOverlay.visibility = View.VISIBLE
         confirmOk.animate().cancel()
         confirmOk.scaleX = 0.96f
@@ -1534,7 +1637,7 @@ class MainActivity : Activity() {
         for ((iconId, labelId, selected) in items) {
             val icon = findViewById<ImageView>(iconId)
             val label = findViewById<TextView>(labelId)
-            val color = getColor(if (selected) R.color.primary else R.color.text_secondary)
+            val color = themeColor(if (selected) R.attr.primary else R.attr.text_secondary)
             icon.imageTintList = ColorStateList.valueOf(color)
             label.setTextColor(color)
             label.typeface = resources.getFont(if (selected) R.font.cairo_bold else R.font.cairo_regular)
@@ -1551,11 +1654,11 @@ class MainActivity : Activity() {
         )
         statusText.text = label ?: getString(if (online) R.string.status_online else R.string.status_offline)
         statusText.setTextColor(
-            getColor(
+            themeColor(
                 when {
-                    online -> R.color.primary
-                    label != null -> R.color.text_secondary
-                    else -> R.color.danger
+                    online -> R.attr.primary
+                    label != null -> R.attr.text_secondary
+                    else -> R.attr.danger
                 }
             )
         )
@@ -1638,12 +1741,12 @@ class MainActivity : Activity() {
                 pct
             }
             val batteryColor = when {
-                battery < 15.0 -> R.color.danger
-                battery < 35.0 -> R.color.warning
-                else -> R.color.emerald_bright
+                battery < 15.0 -> R.attr.danger
+                battery < 35.0 -> R.attr.warning
+                else -> R.attr.emerald_bright
             }
             dashBatteryChip.text = pct
-            dashBatteryChip.setTextColor(getColor(batteryColor))
+            dashBatteryChip.setTextColor(themeColor(batteryColor))
             dashBatteryChip.setBackgroundResource(
                 when {
                     battery < 15.0 -> R.drawable.bg_chip_danger
@@ -1708,8 +1811,8 @@ class MainActivity : Activity() {
     }
 
     private fun levelColor(percent: Double, primaryBase: Int): Int = when {
-        percent >= 85.0 -> R.color.danger
-        percent >= 65.0 -> R.color.warning
+        percent >= 85.0 -> R.attr.danger
+        percent >= 65.0 -> R.attr.warning
         else -> primaryBase
     }
 
@@ -1734,10 +1837,10 @@ class MainActivity : Activity() {
             return
         }
         val colorRes = when {
-            tempC >= 85.0 -> R.color.danger
-            tempC >= 70.0 -> R.color.warning
-            sky -> R.color.cyan
-            else -> R.color.emerald_bright
+            tempC >= 85.0 -> R.attr.danger
+            tempC >= 70.0 -> R.attr.warning
+            sky -> R.attr.cyan
+            else -> R.attr.emerald_bright
         }
         val background = when {
             tempC >= 85.0 -> R.drawable.bg_chip_danger
@@ -1746,7 +1849,7 @@ class MainActivity : Activity() {
             else -> R.drawable.bg_chip_emerald
         }
         val formatted = Fmt.temperature(tempC)
-        val color = getColor(colorRes)
+        val color = themeColor(colorRes)
         label.text = getString(R.string.dash_temp_value, formatted)
         label.contentDescription = getString(descRes, formatted)
         label.setTextColor(color)
@@ -1868,7 +1971,7 @@ class MainActivity : Activity() {
         for ((view, value) in chips) {
             val selected = value == procSort
             view.setBackgroundResource(if (selected) R.drawable.bg_chip_selected else R.drawable.bg_chip)
-            view.setTextColor(getColor(if (selected) R.color.primary else R.color.text_secondary))
+            view.setTextColor(themeColor(if (selected) R.attr.primary else R.attr.text_secondary))
             view.typeface = resources.getFont(if (selected) R.font.cairo_bold else R.font.cairo_regular)
             val h = dp(6)
             val w = dp(11)
@@ -2055,9 +2158,9 @@ class MainActivity : Activity() {
             val card = inflater.inflate(R.layout.item_disk, disksContainer, false)
             val percent = disk.percent.coerceIn(0.0, 100.0)
             val color = when {
-                percent >= 85.0 -> R.color.danger
-                percent >= 65.0 -> R.color.warning
-                else -> R.color.emerald_bright
+                percent >= 85.0 -> R.attr.danger
+                percent >= 65.0 -> R.attr.warning
+                else -> R.attr.emerald_bright
             }
             val mount = disk.mountpoint.trimEnd('\\', '/')
             card.findViewById<TextView>(R.id.diskIcon).text = mount.ifBlank { "?" }
@@ -2068,7 +2171,7 @@ class MainActivity : Activity() {
                 if (disk.removable) View.VISIBLE else View.GONE
             card.findViewById<TextView>(R.id.diskPercent).apply {
                 text = Fmt.percent(percent, 0)
-                setTextColor(getColor(color))
+                setTextColor(themeColor(color))
             }
             card.findViewById<ProgressBar>(R.id.diskBar).apply {
                 progressDrawable = getDrawable(levelProgress(percent, emeraldBase = true))
@@ -2096,7 +2199,7 @@ class MainActivity : Activity() {
         remoteMonitorIndex = null
         remoteMonitor.visibility = View.GONE
         hideMonitorDialog()
-        setRemoteStatus(getString(R.string.status_offline), R.color.text_secondary)
+        setRemoteStatus(getString(R.string.status_offline), R.attr.text_secondary)
     }
 
     // ------------------------------------------------- remote: fullscreen mode
@@ -2333,11 +2436,11 @@ class MainActivity : Activity() {
 
     private fun setRemoteStatus(text: String, colorRes: Int) {
         remoteStatus.text = text
-        remoteStatus.setTextColor(getColor(colorRes))
+        remoteStatus.setTextColor(themeColor(colorRes))
         remoteLiveDot.setBackgroundResource(
             when (colorRes) {
-                R.color.primary -> R.drawable.bg_dot_online
-                R.color.warning -> R.drawable.bg_dot_idle
+                R.attr.primary -> R.drawable.bg_dot_online
+                R.attr.warning -> R.drawable.bg_dot_idle
                 else -> R.drawable.bg_dot_offline
             }
         )
@@ -2352,7 +2455,7 @@ class MainActivity : Activity() {
         lastRemoteDims = ""
         remoteFrameInfo.text = ""
         remoteFrameInfo.visibility = View.GONE
-        setRemoteStatus(getString(R.string.remote_connecting), R.color.text_secondary)
+        setRemoteStatus(getString(R.string.remote_connecting), R.attr.text_secondary)
 
         // The router runs without network I/O; refresh the display list in the background.
         loadMonitors(client)
@@ -2367,7 +2470,7 @@ class MainActivity : Activity() {
             listener = object : RemoteSession.Listener {
                 override fun onScreenOpen(session: RemoteSession) {
                     if (remoteSession !== session) return
-                    setRemoteStatus(getString(R.string.remote_streaming), R.color.primary)
+                    setRemoteStatus(getString(R.string.remote_streaming), R.attr.primary)
                 }
 
                 override fun onScreenFrame(session: RemoteSession, bitmap: android.graphics.Bitmap) {
@@ -2382,7 +2485,7 @@ class MainActivity : Activity() {
                         lastRemoteDims = dims
                         remoteFrameInfo.text = getString(R.string.remote_frame_info, dims)
                         remoteFrameInfo.visibility = View.VISIBLE
-                        setRemoteStatus(getString(R.string.remote_connected_dims), R.color.primary)
+                        setRemoteStatus(getString(R.string.remote_connected_dims), R.attr.primary)
                     }
                 }
 
@@ -2399,7 +2502,7 @@ class MainActivity : Activity() {
                         handleUnauthorized(getString(R.string.session_expired))
                         return
                     }
-                    setRemoteStatus(getString(R.string.remote_lost), R.color.warning)
+                    setRemoteStatus(getString(R.string.remote_lost), R.attr.warning)
                     if (remoteWanted && loggedIn && appVisible && currentTab == TAB_REMOTE) {
                         handler.removeCallbacks(remoteRetryRunnable)
                         handler.postDelayed(remoteRetryRunnable, REMOTE_RETRY_MS)
@@ -2427,7 +2530,7 @@ class MainActivity : Activity() {
             remoteFrameInfo.text = ""
             remoteFrameInfo.visibility = View.GONE
         }
-        if (::remoteStatus.isInitialized) setRemoteStatus(getString(R.string.status_offline), R.color.text_secondary)
+        if (::remoteStatus.isInitialized) setRemoteStatus(getString(R.string.status_offline), R.attr.text_secondary)
     }
 
     private fun restartRemote() {
@@ -2532,20 +2635,20 @@ class MainActivity : Activity() {
         termAddWelcome()
         updateTermShellChips()
         updateTermControls()
-        setTermStatus(getString(R.string.term_ready_shell, termShellName(termShell)), R.color.text_secondary)
+        setTermStatus(getString(R.string.term_ready_shell, termShellName(termShell)), R.attr.text_secondary)
         renderTerminal()
     }
 
     private fun termAddWelcome() {
-        termAppend("PC Remote Terminal\n", R.color.primary, bold = true)
-        termAppend(getString(R.string.term_welcome_1), R.color.text_muted)
-        termAppend(getString(R.string.term_welcome_2), R.color.text_muted)
-        termAppend(getString(R.string.term_welcome_3), R.color.text_muted)
+        termAppend("PC Remote Terminal\n", R.attr.primary, bold = true)
+        termAppend(getString(R.string.term_welcome_1), R.attr.text_muted)
+        termAppend(getString(R.string.term_welcome_2), R.attr.text_muted)
+        termAppend(getString(R.string.term_welcome_3), R.attr.text_muted)
     }
 
     private fun setTermStatus(text: String, colorRes: Int) {
         termStatus.text = text
-        termStatus.setTextColor(getColor(colorRes))
+        termStatus.setTextColor(themeColor(colorRes))
     }
 
     private fun termSetPhase(phase: Int) {
@@ -2559,7 +2662,7 @@ class MainActivity : Activity() {
             TERM_PHASE_SENDING -> {
                 termSend.text = "…"
                 termSend.setBackgroundResource(R.drawable.bg_button_surface)
-                termSend.setTextColor(getColor(R.color.text_secondary))
+                termSend.setTextColor(themeColor(R.attr.text_secondary))
                 termSend.isEnabled = false
                 termSend.alpha = 0.7f
             }
@@ -2567,7 +2670,7 @@ class MainActivity : Activity() {
             TERM_PHASE_RUNNING -> {
                 termSend.text = getString(R.string.stop)
                 termSend.setBackgroundResource(R.drawable.bg_button_danger)
-                termSend.setTextColor(getColor(R.color.white))
+                termSend.setTextColor(themeColor(R.attr.white))
                 termSend.isEnabled = true
                 termSend.alpha = 1f
             }
@@ -2575,7 +2678,7 @@ class MainActivity : Activity() {
             TERM_PHASE_STOPPING -> {
                 termSend.text = getString(R.string.stopping)
                 termSend.setBackgroundResource(R.drawable.bg_button_danger)
-                termSend.setTextColor(getColor(R.color.white))
+                termSend.setTextColor(themeColor(R.attr.white))
                 termSend.isEnabled = false
                 termSend.alpha = 0.55f
             }
@@ -2583,7 +2686,7 @@ class MainActivity : Activity() {
             else -> {
                 termSend.text = getString(R.string.send)
                 termSend.setBackgroundResource(R.drawable.bg_button_primary)
-                termSend.setTextColor(getColor(R.color.on_accent))
+                termSend.setTextColor(themeColor(R.attr.on_accent))
                 termSend.isEnabled = true
                 termSend.alpha = 1f
             }
@@ -2605,7 +2708,7 @@ class MainActivity : Activity() {
 
     private fun styleShellChip(chip: TextView, selected: Boolean) {
         chip.setBackgroundResource(if (selected) R.drawable.bg_chip_selected else R.drawable.bg_chip)
-        chip.setTextColor(getColor(if (selected) R.color.primary else R.color.text_secondary))
+        chip.setTextColor(themeColor(if (selected) R.attr.primary else R.attr.text_secondary))
         chip.typeface = resources.getFont(if (selected) R.font.cairo_bold else R.font.cairo_regular)
     }
 
@@ -2623,7 +2726,7 @@ class MainActivity : Activity() {
         termTranscript.append(text)
         val end = termTranscript.length
         termTranscript.setSpan(
-            ForegroundColorSpan(getColor(colorRes)), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            ForegroundColorSpan(themeColor(colorRes)), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
         )
         if (bold) {
             termTranscript.setSpan(StyleSpan(Typeface.BOLD), start, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -2644,15 +2747,15 @@ class MainActivity : Activity() {
 
     private fun termEnsureNewline() {
         if (termTranscript.isNotEmpty() && termTranscript[termTranscript.length - 1] != '\n') {
-            termAppend("\n", R.color.text_primary)
+            termAppend("\n", R.attr.text_primary)
         }
     }
 
     private fun termAppendCommand(shell: String, command: String) {
         termEnsureNewline()
-        termAppend(termPrompt(shell) + " ", R.color.primary, bold = true)
+        termAppend(termPrompt(shell) + " ", R.attr.primary, bold = true)
         val normalized = command.replace("\r\n", "\n").replace('\r', '\n')
-        termAppend("$normalized\n", R.color.text_primary, bold = true)
+        termAppend("$normalized\n", R.attr.text_primary, bold = true)
     }
 
     private fun termErrorMessage(error: ApiException): String = when (error.code) {
@@ -2673,8 +2776,8 @@ class MainActivity : Activity() {
         prefs.edit().putString(KEY_TERM_SHELL, normalized).apply()
         updateTermShellChips()
         termEnsureNewline()
-        termAppend(getString(R.string.term_switched, termShellName(normalized)), R.color.text_muted)
-        setTermStatus(getString(R.string.term_ready_shell, termShellName(normalized)), R.color.text_secondary)
+        termAppend(getString(R.string.term_switched, termShellName(normalized)), R.attr.text_muted)
+        setTermStatus(getString(R.string.term_ready_shell, termShellName(normalized)), R.attr.text_secondary)
         renderTerminal()
     }
 
@@ -2715,7 +2818,7 @@ class MainActivity : Activity() {
         termPollFailures = 0
         termAutoScroll = true
         termSetPhase(TERM_PHASE_SENDING)
-        setTermStatus(getString(R.string.term_sending), R.color.text_secondary)
+        setTermStatus(getString(R.string.term_sending), R.attr.text_secondary)
         hideKeyboard(termInput)
 
         client.terminalExec(shell, command, object : ApiCallback<TerminalExecResult> {
@@ -2730,19 +2833,19 @@ class MainActivity : Activity() {
                     if (value.dryRun) {
                         termAppend(
                             getString(R.string.term_dry_run, value.message ?: getString(R.string.term_dry_run_default)),
-                            R.color.warning
+                            R.attr.warning
                         )
                         termSetPhase(TERM_PHASE_IDLE)
-                        setTermStatus(getString(R.string.term_dry_run_status), R.color.warning)
+                        setTermStatus(getString(R.string.term_dry_run_status), R.attr.warning)
                         renderTerminal()
                     } else if (value.ok && value.running) {
                         termSetPhase(TERM_PHASE_RUNNING)
-                        setTermStatus(getString(R.string.term_running), R.color.cyan)
+                        setTermStatus(getString(R.string.term_running), R.attr.cyan)
                         renderTerminal()
                         scheduleTermPoll(TERM_FIRST_POLL_MS)
                     } else {
                         termSetPhase(TERM_PHASE_IDLE)
-                        setTermStatus(getString(R.string.term_sent), R.color.text_secondary)
+                        setTermStatus(getString(R.string.term_sent), R.attr.text_secondary)
                         renderTerminal()
                     }
                 }
@@ -2764,17 +2867,17 @@ class MainActivity : Activity() {
                         termEnsureNewline()
                         termAppend(
                             getString(R.string.term_other_running, termShellName(shell)),
-                            R.color.warning
+                            R.attr.warning
                         )
-                        setTermStatus(getString(R.string.term_other_running_status), R.color.cyan)
+                        setTermStatus(getString(R.string.term_other_running_status), R.attr.cyan)
                         renderTerminal()
                         scheduleTermPoll(TERM_FIRST_POLL_MS)
                         return@runOnUiThread
                     }
                     termSetPhase(TERM_PHASE_IDLE)
                     termEnsureNewline()
-                    termAppend(getString(R.string.term_send_failed, termErrorMessage(error)), R.color.danger)
-                    setTermStatus(getString(R.string.term_send_failed_status), R.color.danger)
+                    termAppend(getString(R.string.term_send_failed, termErrorMessage(error)), R.attr.danger)
+                    setTermStatus(getString(R.string.term_send_failed_status), R.attr.danger)
                     renderTerminal()
                 }
             }
@@ -2787,7 +2890,7 @@ class MainActivity : Activity() {
         val shell = termShell
         val generation = termGeneration
         termSetPhase(TERM_PHASE_STOPPING)
-        setTermStatus(getString(R.string.term_stopping_status), R.color.warning)
+        setTermStatus(getString(R.string.term_stopping_status), R.attr.warning)
         client.terminalCancel(shell, object : ApiCallback<Boolean> {
             override fun onSuccess(value: Boolean) {
                 runOnUiThread {
@@ -2810,7 +2913,7 @@ class MainActivity : Activity() {
                     }
                     if (termPhase == TERM_PHASE_STOPPING) {
                         termSetPhase(TERM_PHASE_RUNNING)
-                        setTermStatus(getString(R.string.term_running), R.color.cyan)
+                        setTermStatus(getString(R.string.term_running), R.attr.cyan)
                         toast(getString(R.string.term_cancel_failed, termErrorMessage(error)))
                         scheduleTermPoll(TERM_POLL_MS)
                     }
@@ -2875,8 +2978,8 @@ class MainActivity : Activity() {
                     if (termPollFailures >= TERM_MAX_POLL_FAILURES) {
                         termSetPhase(TERM_PHASE_IDLE)
                         termEnsureNewline()
-                        termAppend(getString(R.string.term_poll_failed, termErrorMessage(error)), R.color.danger)
-                        setTermStatus(getString(R.string.term_poll_failed_status), R.color.danger)
+                        termAppend(getString(R.string.term_poll_failed, termErrorMessage(error)), R.attr.danger)
+                        setTermStatus(getString(R.string.term_poll_failed_status), R.attr.danger)
                         renderTerminal()
                     } else {
                         scheduleTermPoll(TERM_POLL_RETRY_MS)
@@ -2890,12 +2993,12 @@ class MainActivity : Activity() {
         termPollFailures = 0
         termOffset = value.next
         val hasOutput = value.output.isNotEmpty()
-        if (hasOutput) termAppend(value.output, R.color.text_primary)
+        if (hasOutput) termAppend(value.output, R.attr.text_primary)
         if (value.running) {
             if (termPhase == TERM_PHASE_STOPPING) {
-                setTermStatus(getString(R.string.term_stopping_status), R.color.warning)
+                setTermStatus(getString(R.string.term_stopping_status), R.attr.warning)
             } else {
-                setTermStatus(getString(R.string.term_running), R.color.cyan)
+                setTermStatus(getString(R.string.term_running), R.attr.cyan)
             }
             if (hasOutput) renderTerminal()
             scheduleTermPoll(TERM_POLL_MS)
@@ -2913,60 +3016,60 @@ class MainActivity : Activity() {
                 termEnsureNewline()
                 termAppend(
                     getString(R.string.term_dry_run, value.message ?: getString(R.string.term_dry_run_default)),
-                    R.color.warning
+                    R.attr.warning
                 )
                 statusText = getString(R.string.term_dry_run_status)
-                statusColor = R.color.warning
+                statusColor = R.attr.warning
             }
 
             value.timedOut -> {
                 termEnsureNewline()
-                termAppend(getString(R.string.term_timeout), R.color.danger)
+                termAppend(getString(R.string.term_timeout), R.attr.danger)
                 statusText = getString(R.string.term_timeout_status)
-                statusColor = R.color.danger
+                statusColor = R.attr.danger
             }
 
             value.cancelled -> {
                 termEnsureNewline()
-                termAppend(getString(R.string.term_cancelled), R.color.warning)
+                termAppend(getString(R.string.term_cancelled), R.attr.warning)
                 statusText = getString(R.string.term_cancelled_status)
-                statusColor = R.color.warning
+                statusColor = R.attr.warning
             }
 
             !value.message.isNullOrBlank() -> {
                 termEnsureNewline()
-                termAppend("[x] ${value.message}\n", R.color.danger)
+                termAppend("[x] ${value.message}\n", R.attr.danger)
                 statusText = getString(R.string.term_start_failed_status, shellName)
-                statusColor = R.color.danger
+                statusColor = R.attr.danger
             }
 
             value.exitCode != null && value.exitCode != 0 -> {
                 termEnsureNewline()
-                termAppend(getString(R.string.term_exit_code, value.exitCode), R.color.warning)
+                termAppend(getString(R.string.term_exit_code, value.exitCode), R.attr.warning)
                 statusText = getString(R.string.term_exit_status, value.exitCode)
-                statusColor = R.color.warning
+                statusColor = R.attr.warning
             }
 
             !value.alive -> {
                 termEnsureNewline()
-                termAppend(getString(R.string.term_session_ended), R.color.text_muted)
+                termAppend(getString(R.string.term_session_ended), R.attr.text_muted)
                 statusText = getString(R.string.term_session_ended_status)
-                statusColor = R.color.primary
+                statusColor = R.attr.primary
             }
 
             value.exitCode != null -> {
                 statusText = getString(R.string.term_done_code, value.exitCode)
-                statusColor = R.color.primary
+                statusColor = R.attr.primary
             }
 
             else -> {
                 statusText = getString(R.string.term_done)
-                statusColor = R.color.primary
+                statusColor = R.attr.primary
             }
         }
         if (value.truncated) {
             termEnsureNewline()
-            termAppend(getString(R.string.term_truncated), R.color.warning)
+            termAppend(getString(R.string.term_truncated), R.attr.warning)
         }
         termSetPhase(TERM_PHASE_IDLE)
         setTermStatus(statusText, statusColor)
@@ -2992,7 +3095,7 @@ class MainActivity : Activity() {
 
     private fun styleToolsTab(chip: View, icon: ImageView, label: TextView, selected: Boolean) {
         chip.setBackgroundResource(if (selected) R.drawable.bg_chip_selected else R.drawable.bg_chip)
-        val color = getColor(if (selected) R.color.primary else R.color.text_secondary)
+        val color = themeColor(if (selected) R.attr.primary else R.attr.text_secondary)
         icon.imageTintList = ColorStateList.valueOf(color)
         label.setTextColor(color)
         label.typeface = resources.getFont(if (selected) R.font.cairo_bold else R.font.cairo_regular)
@@ -3124,7 +3227,7 @@ class MainActivity : Activity() {
         for ((view, value) in chips) {
             val selected = value == filesSort
             view.setBackgroundResource(if (selected) R.drawable.bg_chip_selected else R.drawable.bg_chip)
-            view.setTextColor(getColor(if (selected) R.color.primary else R.color.text_secondary))
+            view.setTextColor(themeColor(if (selected) R.attr.primary else R.attr.text_secondary))
             view.typeface = resources.getFont(if (selected) R.font.cairo_bold else R.font.cairo_regular)
         }
     }
@@ -4028,13 +4131,13 @@ class MainActivity : Activity() {
         clipboardPhoneText = null
         lastClipboardLoadAt = 0L
         clipboardPcPreview.text = getString(R.string.clipboard_pc_empty)
-        clipboardPcPreview.setTextColor(getColor(R.color.text_muted))
+        clipboardPcPreview.setTextColor(themeColor(R.attr.text_muted))
         clipboardPcMeta.text = ""
-        clipboardPcMeta.setTextColor(getColor(R.color.text_muted))
+        clipboardPcMeta.setTextColor(themeColor(R.attr.text_muted))
         clipboardPhonePreview.text = getString(R.string.clipboard_phone_empty)
-        clipboardPhonePreview.setTextColor(getColor(R.color.text_muted))
+        clipboardPhonePreview.setTextColor(themeColor(R.attr.text_muted))
         clipboardPhoneMeta.text = ""
-        clipboardPhoneMeta.setTextColor(getColor(R.color.text_muted))
+        clipboardPhoneMeta.setTextColor(themeColor(R.attr.text_muted))
         setPcClipboardActionsEnabled(false)
         clipboardPhoneSend.isEnabled = false
         clipboardPhoneSend.alpha = 0.45f
@@ -4063,7 +4166,7 @@ class MainActivity : Activity() {
         val seq = ++clipboardLoadSeq
         if (!silent) {
             clipboardPcPreview.text = getString(R.string.clipboard_loading)
-            clipboardPcPreview.setTextColor(getColor(R.color.text_muted))
+            clipboardPcPreview.setTextColor(themeColor(R.attr.text_muted))
             clipboardPcMeta.text = ""
         }
         client.getClipboard(object : ApiCallback<ClipboardState> {
@@ -4101,7 +4204,7 @@ class MainActivity : Activity() {
         val error = clipboardPcError
         if (error != null) {
             clipboardPcPreview.text = error
-            clipboardPcPreview.setTextColor(getColor(R.color.danger))
+            clipboardPcPreview.setTextColor(themeColor(R.attr.danger))
             clipboardPcMeta.text = ""
             setPcClipboardActionsEnabled(false)
             return
@@ -4109,20 +4212,20 @@ class MainActivity : Activity() {
         val state = clipboardPc
         if (state == null || state.text.isEmpty()) {
             clipboardPcPreview.text = getString(R.string.clipboard_pc_empty)
-            clipboardPcPreview.setTextColor(getColor(R.color.text_muted))
+            clipboardPcPreview.setTextColor(themeColor(R.attr.text_muted))
             clipboardPcMeta.text = ""
             setPcClipboardActionsEnabled(false)
             return
         }
         clipboardPcPreview.text = Sync.preview(state.text)
-        clipboardPcPreview.setTextColor(getColor(R.color.text_primary))
+        clipboardPcPreview.setTextColor(themeColor(R.attr.text_primary))
         val total = if (state.totalLength > 0) state.totalLength else Sync.charCount(state.text)
         val meta = StringBuilder(getString(R.string.clipboard_meta, total))
         if (state.truncated) {
             meta.append("\n").append(getString(R.string.clipboard_pc_truncated_hint))
         }
         clipboardPcMeta.text = meta.toString()
-        clipboardPcMeta.setTextColor(getColor(if (state.truncated) R.color.warning else R.color.text_muted))
+        clipboardPcMeta.setTextColor(themeColor(if (state.truncated) R.attr.warning else R.attr.text_muted))
         setPcClipboardActionsEnabled(true)
     }
 
@@ -4148,25 +4251,25 @@ class MainActivity : Activity() {
         val text = clipboardPhoneText
         if (text.isNullOrEmpty()) {
             clipboardPhonePreview.text = getString(R.string.clipboard_phone_empty)
-            clipboardPhonePreview.setTextColor(getColor(R.color.text_muted))
+            clipboardPhonePreview.setTextColor(themeColor(R.attr.text_muted))
             clipboardPhoneMeta.text = ""
-            clipboardPhoneMeta.setTextColor(getColor(R.color.text_muted))
+            clipboardPhoneMeta.setTextColor(themeColor(R.attr.text_muted))
             clipboardPhoneSend.isEnabled = false
             clipboardPhoneSend.alpha = 0.45f
             return
         }
         clipboardPhonePreview.text = Sync.preview(text)
-        clipboardPhonePreview.setTextColor(getColor(R.color.text_primary))
+        clipboardPhonePreview.setTextColor(themeColor(R.attr.text_primary))
         val chars = Sync.charCount(text)
         val bytes = Sync.utf8Length(text)
         val tooLarge = bytes > Sync.MAX_CLIPBOARD_BYTES
         if (tooLarge) {
             clipboardPhoneMeta.text =
                 getString(R.string.clipboard_phone_too_large_meta, chars, Fmt.bytes(bytes.toLong()))
-            clipboardPhoneMeta.setTextColor(getColor(R.color.danger))
+            clipboardPhoneMeta.setTextColor(themeColor(R.attr.danger))
         } else {
             clipboardPhoneMeta.text = getString(R.string.clipboard_phone_meta, chars, Fmt.bytes(bytes.toLong()))
-            clipboardPhoneMeta.setTextColor(getColor(R.color.text_muted))
+            clipboardPhoneMeta.setTextColor(themeColor(R.attr.text_muted))
         }
         clipboardPhoneSend.isEnabled = !tooLarge
         clipboardPhoneSend.alpha = if (tooLarge) 0.45f else 1f
@@ -4361,6 +4464,9 @@ class MainActivity : Activity() {
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).roundToInt()
+
+    /** Resolves a theme color attribute (R.attr.*) against the active theme. */
+    private fun themeColor(attrRes: Int): Int = Themes.color(this, attrRes)
 
     companion object {
         private const val PREFS_NAME = "pc_remote_prefs"

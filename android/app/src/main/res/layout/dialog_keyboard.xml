@@ -12,7 +12,7 @@
         android:id="@+id/keyboardScrim"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#99000000"
+        android:background="?attr/scrim"
         android:clickable="true"
         android:focusable="true" />
 
@@ -31,7 +31,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/kb_dialog_title"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/text_primary"
             android:textSize="16sp"
             android:fontFamily="@font/cairo_bold" />
 
@@ -41,7 +41,7 @@
             android:layout_marginTop="6dp"
             android:lineSpacingExtra="2dp"
             android:text="@string/kb_dialog_desc"
-            android:textColor="@color/text_secondary"
+            android:textColor="?attr/text_secondary"
             android:textSize="12.5sp" />
 
         <LinearLayout
@@ -68,8 +68,8 @@
                 android:paddingTop="13dp"
                 android:paddingEnd="14dp"
                 android:paddingBottom="13dp"
-                android:textColor="@color/text_primary"
-                android:textColorHint="@color/text_muted"
+                android:textColor="?attr/text_primary"
+                android:textColorHint="?attr/text_muted"
                 android:textSize="15sp" />
 
             <ImageView
@@ -83,7 +83,7 @@
                 android:focusable="true"
                 android:padding="13dp"
                 android:src="@drawable/ic_clipboard"
-                android:tint="@color/primary" />
+                android:tint="?attr/primary" />
         </LinearLayout>
 
         <LinearLayout
@@ -102,7 +102,7 @@
                 android:focusable="true"
                 android:gravity="center"
                 android:text="@string/close"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/text_primary"
                 android:textSize="14sp"
                 android:fontFamily="@font/cairo_bold" />
 
@@ -117,7 +117,7 @@
                 android:focusable="true"
                 android:gravity="center"
                 android:text="@string/send"
-                android:textColor="@color/on_accent"
+                android:textColor="?attr/on_accent"
                 android:textSize="14sp"
                 android:fontFamily="@font/cairo_bold" />
         </LinearLayout>

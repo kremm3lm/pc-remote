@@ -44,7 +44,7 @@ class FileAdapter(
         val context: Context = parent.context
 
         holder.icon.setImageResource(if (item.isDir) R.drawable.ic_folder else R.drawable.ic_file)
-        val iconColor = context.getColor(if (item.isDir) R.color.primary else R.color.text_secondary)
+        val iconColor = Themes.color(context, if (item.isDir) R.attr.primary else R.attr.text_secondary)
         holder.icon.imageTintList = ColorStateList.valueOf(iconColor)
         holder.name.text = item.name
 

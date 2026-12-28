@@ -3,14 +3,14 @@
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="@color/header_bg" />
+            <solid android:color="?attr/header_bg" />
         </shape>
     </item>
     <item
         android:height="1dp"
         android:gravity="bottom">
         <shape android:shape="rectangle">
-            <solid android:color="@color/stroke" />
+            <solid android:color="?attr/stroke" />
         </shape>
     </item>
 </layer-list>

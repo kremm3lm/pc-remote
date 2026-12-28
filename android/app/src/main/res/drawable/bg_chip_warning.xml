@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
-    <corners android:radius="100dp" />
-    <solid android:color="@color/warning_dim" />
+    <corners android:radius="?attr/radius_chip" />
+    <solid android:color="?attr/warning_dim" />
     <stroke
-        android:width="1dp"
-        android:color="@color/warning_stroke" />
+        android:width="?attr/stroke_chip"
+        android:color="?attr/warning_stroke" />
 </shape>

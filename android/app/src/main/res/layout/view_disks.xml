@@ -21,7 +21,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/disks_title"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/text_primary"
             android:textSize="19sp"
             android:fontFamily="@font/cairo_bold" />
 
@@ -32,7 +32,7 @@
             android:layout_marginTop="4dp"
             android:lineSpacingExtra="2dp"
             android:text="@string/disks_loading"
-            android:textColor="@color/text_secondary"
+            android:textColor="?attr/text_secondary"
             android:textSize="12sp" />
 
         <LinearLayout
@@ -58,7 +58,7 @@
                 android:layout_height="34dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_disks"
-                android:tint="@color/text_muted" />
+                android:tint="?attr/text_muted" />
 
             <TextView
                 android:id="@+id/disksEmptyText"
@@ -68,7 +68,7 @@
                 android:gravity="center"
                 android:lineSpacingExtra="3dp"
                 android:text="@string/disks_empty"
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/text_secondary"
                 android:textSize="13sp" />
         </LinearLayout>
     </LinearLayout>

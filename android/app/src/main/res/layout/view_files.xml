@@ -27,7 +27,7 @@
             android:focusable="true"
             android:padding="9dp"
             android:src="@drawable/ic_arrow_up"
-            android:tint="@color/text_primary" />
+            android:tint="?attr/text_primary" />
 
         <TextView
             android:id="@+id/filesPath"
@@ -40,7 +40,7 @@
             android:layoutDirection="ltr"
             android:maxLines="1"
             android:text="@string/files_this_pc"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/text_primary"
             android:textDirection="ltr"
             android:textSize="12.5sp" />
 
@@ -55,7 +55,7 @@
             android:focusable="true"
             android:padding="9dp"
             android:src="@drawable/ic_refresh"
-            android:tint="@color/text_secondary" />
+            android:tint="?attr/text_secondary" />
     </LinearLayout>
 
     <!-- Summary + navigation/upload actions -->
@@ -73,7 +73,7 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="2"
-            android:textColor="@color/text_muted"
+            android:textColor="?attr/text_muted"
             android:textSize="11.5sp" />
 
         <TextView
@@ -89,7 +89,7 @@
             android:paddingStart="11dp"
             android:paddingEnd="11dp"
             android:text="@string/files_this_pc"
-            android:textColor="@color/text_secondary"
+            android:textColor="?attr/text_secondary"
             android:textSize="11.5sp" />
 
         <LinearLayout
@@ -110,7 +110,7 @@
                 android:layout_height="14dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_upload"
-                android:tint="@color/on_accent" />
+                android:tint="?attr/on_accent" />
 
             <TextView
                 android:id="@+id/filesUploadLabel"
@@ -119,7 +119,7 @@
                 android:layout_marginStart="5dp"
                 android:fontFamily="@font/cairo_bold"
                 android:text="@string/files_upload"
-                android:textColor="@color/on_accent"
+                android:textColor="?attr/on_accent"
                 android:textSize="12sp" />
         </LinearLayout>
     </LinearLayout>
@@ -142,7 +142,7 @@
             android:layout_height="18dp"
             android:contentDescription="@null"
             android:src="@drawable/ic_search"
-            android:tint="@color/text_muted" />
+            android:tint="?attr/text_muted" />
 
         <EditText
             android:id="@+id/filesSearch"
@@ -158,8 +158,8 @@
             android:maxLines="1"
             android:paddingTop="10dp"
             android:paddingBottom="10dp"
-            android:textColor="@color/text_primary"
-            android:textColorHint="@color/text_muted"
+            android:textColor="?attr/text_primary"
+            android:textColorHint="?attr/text_muted"
             android:textSize="13.5sp" />
     </LinearLayout>
 
@@ -191,7 +191,7 @@
                 android:paddingEnd="12dp"
                 android:paddingBottom="6dp"
                 android:text="@string/files_sort_name"
-                android:textColor="@color/primary"
+                android:textColor="?attr/primary"
                 android:textSize="12sp" />
 
             <TextView
@@ -207,7 +207,7 @@
                 android:paddingEnd="12dp"
                 android:paddingBottom="6dp"
                 android:text="@string/files_sort_size"
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/text_secondary"
                 android:textSize="12sp" />
 
             <TextView
@@ -223,7 +223,7 @@
                 android:paddingEnd="12dp"
                 android:paddingBottom="6dp"
                 android:text="@string/files_sort_date"
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/text_secondary"
                 android:textSize="12sp" />
 
             <TextView
@@ -240,7 +240,7 @@
                 android:paddingEnd="12dp"
                 android:paddingBottom="6dp"
                 android:text="@string/files_new_folder"
-                android:textColor="@color/primary"
+                android:textColor="?attr/primary"
                 android:textSize="12sp" />
         </LinearLayout>
     </HorizontalScrollView>
@@ -270,7 +270,7 @@
                 android:ellipsize="end"
                 android:fontFamily="@font/cairo_bold"
                 android:maxLines="1"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/text_primary"
                 android:textSize="12.5sp" />
 
             <TextView
@@ -288,7 +288,7 @@
                 android:paddingEnd="11dp"
                 android:paddingBottom="6dp"
                 android:text="@string/cancel"
-                android:textColor="@color/danger"
+                android:textColor="?attr/danger"
                 android:textSize="11.5sp" />
         </LinearLayout>
 
@@ -298,7 +298,7 @@
             android:layout_width="match_parent"
             android:layout_height="8dp"
             android:layout_marginTop="10dp"
-            android:indeterminateTint="@color/primary"
+            android:indeterminateTint="?attr/primary"
             android:max="100"
             android:progress="0"
             android:progressDrawable="@drawable/progress_bar" />
@@ -310,7 +310,7 @@
             android:layout_marginTop="6dp"
             android:ellipsize="end"
             android:maxLines="1"
-            android:textColor="@color/text_secondary"
+            android:textColor="?attr/text_secondary"
             android:textSize="11.5sp" />
     </LinearLayout>
 
@@ -359,7 +359,7 @@
             android:lineSpacingExtra="2dp"
             android:padding="24dp"
             android:text="@string/files_empty"
-            android:textColor="@color/text_secondary"
+            android:textColor="?attr/text_secondary"
             android:textSize="13sp"
             android:visibility="gone" />
 
@@ -369,7 +369,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center"
-            android:indeterminateTint="@color/primary"
+            android:indeterminateTint="?attr/primary"
             android:visibility="gone" />
     </FrameLayout>
 </LinearLayout>

@@ -38,7 +38,7 @@
                 android:paddingEnd="10dp"
                 android:paddingBottom="7dp"
                 android:text="PowerShell"
-                android:textColor="@color/primary"
+                android:textColor="?attr/primary"
                 android:textSize="11.5sp" />
 
             <TextView
@@ -57,7 +57,7 @@
                 android:paddingEnd="10dp"
                 android:paddingBottom="7dp"
                 android:text="CMD"
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/text_secondary"
                 android:textSize="11.5sp" />
         </LinearLayout>
 
@@ -78,7 +78,7 @@
             android:paddingEnd="10dp"
             android:paddingBottom="8dp"
             android:text="@string/term_clear"
-            android:textColor="@color/text_secondary"
+            android:textColor="?attr/text_secondary"
             android:textSize="12sp"
             android:fontFamily="@font/cairo_bold" />
 
@@ -95,7 +95,7 @@
             android:paddingEnd="10dp"
             android:paddingBottom="8dp"
             android:text="@string/stop"
-            android:textColor="@color/danger"
+            android:textColor="?attr/danger"
             android:textSize="12sp"
             android:fontFamily="@font/cairo_bold"
             android:visibility="gone" />
@@ -116,7 +116,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="@string/term_ready"
-            android:textColor="@color/text_secondary"
+            android:textColor="?attr/text_secondary"
             android:textSize="12sp" />
 
         <TextView
@@ -126,7 +126,7 @@
             android:layout_marginStart="8dp"
             android:fontFamily="@font/cairo_semibold"
             android:text="@string/term_ready"
-            android:textColor="@color/text_muted"
+            android:textColor="?attr/text_muted"
             android:textSize="11sp" />
     </LinearLayout>
 
@@ -153,7 +153,7 @@
                 android:layoutDirection="ltr"
                 android:lineSpacingExtra="3dp"
                 android:padding="12dp"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/text_primary"
                 android:textDirection="ltr"
                 android:textIsSelectable="true"
                 android:textSize="12sp" />
@@ -186,8 +186,8 @@
             android:paddingTop="12dp"
             android:paddingEnd="14dp"
             android:paddingBottom="12dp"
-            android:textColor="@color/text_primary"
-            android:textColorHint="@color/text_muted"
+            android:textColor="?attr/text_primary"
+            android:textColorHint="?attr/text_muted"
             android:textDirection="ltr"
             android:textSize="13sp" />
 
@@ -204,7 +204,7 @@
             android:paddingStart="14dp"
             android:paddingEnd="14dp"
             android:text="@string/send"
-            android:textColor="@color/on_accent"
+            android:textColor="?attr/on_accent"
             android:textSize="14sp"
             android:fontFamily="@font/cairo_bold" />
     </LinearLayout>
@@ -215,6 +215,6 @@
         android:layout_marginTop="8dp"
         android:gravity="center"
         android:text="@string/term_footer"
-        android:textColor="@color/text_muted"
+        android:textColor="?attr/text_muted"
         android:textSize="10.5sp" />
 </LinearLayout>

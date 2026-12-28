@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Adaptive-icon background: same obsidian gradient as the tile in scripts/build-icon.py. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:angle="270"
+        android:endColor="#04060B"
+        android:startColor="#0F1B2E"
+        android:type="linear" />
+</shape>

@@ -82,6 +82,20 @@
     <string name="lang_arabic">العربية</string>
     <string name="lang_english">English</string>
 
+    <string name="settings_theme">الثيم</string>
+    <string name="themes_title">ثيم التطبيق</string>
+    <string name="themes_subtitle">الألوان والحواف والخلفية بتتغير في كل الشاشات.</string>
+    <string name="theme_obsidian">أوبسيديان</string>
+    <string name="theme_matrix">ماتريكس HUD</string>
+    <string name="theme_glass">أورورا زجاجي</string>
+    <string name="theme_dos">ريترو DOS</string>
+    <string name="theme_pixel">بكسل</string>
+    <string name="theme_tactical">تكتيكال HUD</string>
+    <string name="theme_win95">ويندوز 95</string>
+    <string name="theme_cockpit">كوكبيت</string>
+    <string name="theme_synthwave">سينثويف</string>
+    <string name="theme_cyber">سايبربانك</string>
+
     <string name="tab_home">الرئيسية</string>
     <string name="tab_processes">العمليات</string>
     <string name="tab_disks">الأقراص</string>

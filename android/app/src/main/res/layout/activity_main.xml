@@ -3,7 +3,7 @@
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/bg_app"
+    android:background="?attr/theme_bg"
     android:layoutDirection="locale">
 
     <!-- ============================ LOGIN ============================ -->
@@ -35,7 +35,7 @@
                 android:clickable="true"
                 android:drawableStart="@drawable/ic_language"
                 android:drawablePadding="6dp"
-                android:drawableTint="@color/text_secondary"
+                android:drawableTint="?attr/text_secondary"
                 android:focusable="true"
                 android:gravity="center_vertical"
                 android:paddingStart="12dp"
@@ -43,7 +43,7 @@
                 android:paddingEnd="12dp"
                 android:paddingBottom="8dp"
                 android:text="@string/lang_english"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/text_primary"
                 android:textSize="12sp"
                 android:fontFamily="@font/cairo_bold" />
 
@@ -59,7 +59,7 @@
                     android:layout_gravity="center"
                     android:contentDescription="@null"
                     android:src="@drawable/ic_monitor"
-                    android:tint="@color/on_accent" />
+                    android:tint="?attr/on_accent" />
             </FrameLayout>
 
             <LinearLayout
@@ -73,7 +73,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="PC Remote"
-                    android:textColor="@color/text_primary"
+                    android:textColor="?attr/text_primary"
                     android:textSize="27sp"
                     android:fontFamily="@font/cairo_bold" />
 
@@ -88,7 +88,7 @@
                     android:paddingEnd="8dp"
                     android:paddingBottom="3dp"
                     android:text="@string/login_version_badge"
-                    android:textColor="@color/primary"
+                    android:textColor="?attr/primary"
                     android:textSize="11sp" />
             </LinearLayout>
 
@@ -97,7 +97,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:text="@string/login_tagline"
-                android:textColor="@color/text_secondary"
+                android:textColor="?attr/text_secondary"
                 android:textSize="14sp" />
 
             <TextView
@@ -107,7 +107,7 @@
                 android:layout_marginStart="4dp"
                 android:fontFamily="@font/cairo_bold"
                 android:text="@string/login_section_local"
-                android:textColor="@color/primary"
+                android:textColor="?attr/primary"
                 android:textSize="13sp" />
 
             <LinearLayout
@@ -122,7 +122,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/login_title"
-                    android:textColor="@color/text_primary"
+                    android:textColor="?attr/text_primary"
                     android:textSize="16sp"
                     android:fontFamily="@font/cairo_bold" />
 
@@ -131,7 +131,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="18dp"
                     android:text="@string/login_url_label"
-                    android:textColor="@color/text_secondary"
+                    android:textColor="?attr/text_secondary"
                     android:textSize="12sp" />
 
                 <EditText
@@ -151,8 +151,8 @@
                     android:paddingTop="13dp"
                     android:paddingEnd="14dp"
                     android:paddingBottom="13dp"
-                    android:textColor="@color/text_primary"
-                    android:textColorHint="@color/text_muted"
+                    android:textColor="?attr/text_primary"
+                    android:textColorHint="?attr/text_muted"
                     android:textSize="14sp" />
 
                 <TextView
@@ -160,7 +160,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="14dp"
                     android:text="@string/login_pin_label"
-                    android:textColor="@color/text_secondary"
+                    android:textColor="?attr/text_secondary"
                     android:textSize="12sp" />
 
                 <FrameLayout
@@ -186,8 +186,8 @@
                         android:paddingTop="13dp"
                         android:paddingEnd="52dp"
                         android:paddingBottom="13dp"
-                        android:textColor="@color/text_primary"
-                        android:textColorHint="@color/text_muted"
+                        android:textColor="?attr/text_primary"
+                        android:textColorHint="?attr/text_muted"
                         android:textSize="18sp" />
 
                     <ImageView
@@ -202,7 +202,7 @@
                         android:focusable="true"
                         android:padding="10dp"
                         android:src="@drawable/ic_eye"
-                        android:tint="@color/text_secondary" />
+                        android:tint="?attr/text_secondary" />
                 </FrameLayout>
 
                 <TextView
@@ -211,7 +211,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
                     android:lineSpacingExtra="3dp"
-                    android:textColor="@color/danger"
+                    android:textColor="?attr/danger"
                     android:textSize="12.5sp"
                     android:visibility="gone" />
 
@@ -224,11 +224,11 @@
                     android:clickable="true"
                     android:drawableEnd="@drawable/ic_arrow_forward"
                     android:drawablePadding="8dp"
-                    android:drawableTint="@color/on_accent"
+                    android:drawableTint="?attr/on_accent"
                     android:focusable="true"
                     android:gravity="center"
                     android:text="@string/login_connect"
-                    android:textColor="@color/on_accent"
+                    android:textColor="?attr/on_accent"
                     android:textSize="16sp"
                     android:fontFamily="@font/cairo_bold" />
 
@@ -240,7 +240,7 @@
                     android:buttonTint="@color/checkbox_tint"
                     android:checked="true"
                     android:text="@string/login_remember"
-                    android:textColor="@color/text_secondary"
+                    android:textColor="?attr/text_secondary"
                     android:textSize="13sp" />
 
                 <ProgressBar
@@ -250,7 +250,7 @@
                     android:layout_height="wrap_content"
                     android:layout_gravity="center_horizontal"
                     android:layout_marginTop="8dp"
-                    android:indeterminateTint="@color/primary"
+                    android:indeterminateTint="?attr/primary"
                     android:visibility="gone" />
             </LinearLayout>
 
@@ -261,7 +261,7 @@
                 android:layout_marginStart="4dp"
                 android:fontFamily="@font/cairo_bold"
                 android:text="@string/login_section_online"
-                android:textColor="@color/primary"
+                android:textColor="?attr/primary"
                 android:textSize="13sp" />
 
             <LinearLayout
@@ -278,7 +278,7 @@
                     android:layout_height="wrap_content"
                     android:fontFamily="@font/cairo_bold"
                     android:text="@string/online_title"
-                    android:textColor="@color/text_primary"
+                    android:textColor="?attr/text_primary"
                     android:textSize="16sp" />
 
                 <TextView
@@ -287,7 +287,7 @@
                     android:layout_marginTop="8dp"
                     android:lineSpacingExtra="3dp"
                     android:text="@string/online_desc"
-                    android:textColor="@color/text_secondary"
+                    android:textColor="?attr/text_secondary"
                     android:textSize="13sp" />
 
                 <TextView
@@ -295,7 +295,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="14dp"
                     android:text="@string/online_code_label"
-                    android:textColor="@color/text_secondary"
+                    android:textColor="?attr/text_secondary"
                     android:textSize="12sp" />
 
                 <EditText
@@ -318,8 +318,8 @@
                     android:paddingTop="13dp"
                     android:paddingEnd="14dp"
                     android:paddingBottom="13dp"
-                    android:textColor="@color/text_primary"
-                    android:textColorHint="@color/text_muted"
+                    android:textColor="?attr/text_primary"
+                    android:textColorHint="?attr/text_muted"
                     android:textSize="18sp" />
 
                 <TextView
@@ -328,7 +328,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     android:lineSpacingExtra="3dp"
-                    android:textColor="@color/danger"
+                    android:textColor="?attr/danger"
                     android:textSize="12.5sp"
                     android:visibility="gone" />
 
@@ -343,7 +343,7 @@
                     android:fontFamily="@font/cairo_bold"
                     android:gravity="center"
                     android:text="@string/online_open_bot"
-                    android:textColor="@color/on_accent"
+                    android:textColor="?attr/on_accent"
                     android:textSize="15sp" />
 
                 <TextView
@@ -352,7 +352,7 @@
                     android:layout_marginTop="10dp"
                     android:lineSpacingExtra="2dp"
                     android:text="@string/online_note"
-                    android:textColor="@color/text_muted"
+                    android:textColor="?attr/text_muted"
                     android:textSize="11.5sp" />
             </LinearLayout>
 
@@ -368,14 +368,14 @@
                     android:layout_height="15dp"
                     android:contentDescription="@null"
                     android:src="@drawable/ic_shield"
-                    android:tint="@color/emerald" />
+                    android:tint="?attr/emerald" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="6dp"
                     android:text="@string/login_footer_security"
-                    android:textColor="@color/text_muted"
+                    android:textColor="?attr/text_muted"
                     android:textSize="11.5sp" />
             </LinearLayout>
 
@@ -386,7 +386,7 @@
                 android:fontFamily="@font/jbmono_regular"
                 android:gravity="center"
                 android:text="@string/login_footer_meta"
-                android:textColor="@color/text_muted"
+                android:textColor="?attr/text_muted"
                 android:textSize="10.5sp" />
         </LinearLayout>
     </ScrollView>
@@ -433,7 +433,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="6dp"
                     android:text="@string/status_offline"
-                    android:textColor="@color/text_secondary"
+                    android:textColor="?attr/text_secondary"
                     android:textSize="12sp"
                     android:fontFamily="@font/cairo_bold" />
             </LinearLayout>
@@ -450,7 +450,7 @@
                 android:layoutDirection="ltr"
                 android:maxLines="1"
                 android:text="PC Remote"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/text_primary"
                 android:textDirection="ltr"
                 android:textSize="14sp" />
 
@@ -465,7 +465,7 @@
                 android:focusable="true"
                 android:padding="9dp"
                 android:src="@drawable/ic_settings"
-                android:tint="@color/text_secondary" />
+                android:tint="?attr/text_secondary" />
         </LinearLayout>
 
         <FrameLayout
@@ -514,7 +514,7 @@
                     android:layout_height="23dp"
                     android:contentDescription="@null"
                     android:src="@drawable/ic_home"
-                    android:tint="@color/primary" />
+                    android:tint="?attr/primary" />
 
                 <TextView
                     android:id="@+id/tabDashboardLabel"
@@ -522,7 +522,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="3dp"
                     android:text="@string/tab_home"
-                    android:textColor="@color/primary"
+                    android:textColor="?attr/primary"
                     android:textSize="10sp"
                     android:fontFamily="@font/cairo_bold" />
             </LinearLayout>
@@ -544,7 +544,7 @@
                     android:layout_height="23dp"
                     android:contentDescription="@null"
                     android:src="@drawable/ic_list"
-                    android:tint="@color/text_secondary" />
+                    android:tint="?attr/text_secondary" />
 
                 <TextView
                     android:id="@+id/tabProcessesLabel"
@@ -552,7 +552,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="3dp"
                     android:text="@string/tab_processes"
-                    android:textColor="@color/text_secondary"
+                    android:textColor="?attr/text_secondary"
                     android:textSize="10sp" />
             </LinearLayout>
 
@@ -573,7 +573,7 @@
                     android:layout_height="23dp"
                     android:contentDescription="@null"
                     android:src="@drawable/ic_disks"
-                    android:tint="@color/text_secondary" />
+                    android:tint="?attr/text_secondary" />
 
                 <TextView
                     android:id="@+id/tabDisksLabel"
@@ -581,7 +581,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="3dp"
                     android:text="@string/tab_disks"
-                    android:textColor="@color/text_secondary"
+                    android:textColor="?attr/text_secondary"
                     android:textSize="10sp" />
             </LinearLayout>
 
@@ -602,7 +602,7 @@
                     android:layout_height="23dp"
                     android:contentDescription="@null"
                     android:src="@drawable/ic_tools"
-                    android:tint="@color/text_secondary" />
+                    android:tint="?attr/text_secondary" />
 
                 <TextView
                     android:id="@+id/tabToolsLabel"
@@ -610,7 +610,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="3dp"
                     android:text="@string/tab_tools"
-                    android:textColor="@color/text_secondary"
+                    android:textColor="?attr/text_secondary"
                     android:textSize="10sp" />
             </LinearLayout>
 
@@ -631,7 +631,7 @@
                     android:layout_height="23dp"
                     android:contentDescription="@null"
                     android:src="@drawable/ic_monitor"
-                    android:tint="@color/text_secondary" />
+                    android:tint="?attr/text_secondary" />
 
                 <TextView
                     android:id="@+id/tabRemoteLabel"
@@ -639,7 +639,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="3dp"
                     android:text="@string/tab_remote"
-                    android:textColor="@color/text_secondary"
+                    android:textColor="?attr/text_secondary"
                     android:textSize="10sp" />
             </LinearLayout>
 
@@ -660,7 +660,7 @@
                     android:layout_height="23dp"
                     android:contentDescription="@null"
                     android:src="@drawable/ic_terminal"
-                    android:tint="@color/text_secondary" />
+                    android:tint="?attr/text_secondary" />
 
                 <TextView
                     android:id="@+id/tabTerminalLabel"
@@ -668,7 +668,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="3dp"
                     android:text="@string/tab_terminal"
-                    android:textColor="@color/text_secondary"
+                    android:textColor="?attr/text_secondary"
                     android:textSize="10sp" />
             </LinearLayout>
         </LinearLayout>
@@ -684,6 +684,8 @@
         <include layout="@layout/dialog_settings" />
 
         <include layout="@layout/dialog_language" />
+
+        <include layout="@layout/dialog_themes" />
 
         <include layout="@layout/dialog_confirm" />
 
@@ -711,7 +713,7 @@
             android:paddingTop="11dp"
             android:paddingEnd="16dp"
             android:paddingBottom="11dp"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/text_primary"
             android:textSize="13sp"
             android:visibility="gone" />
     </FrameLayout>

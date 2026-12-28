@@ -36,7 +36,7 @@
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:text="process.exe"
-                    android:textColor="@color/text_primary"
+                    android:textColor="?attr/text_primary"
                     android:textSize="14sp"
                     android:fontFamily="@font/cairo_bold" />
 
@@ -59,7 +59,7 @@
                         android:layout_height="11dp"
                         android:contentDescription="@null"
                         android:src="@drawable/ic_lock"
-                        android:tint="@color/warning" />
+                        android:tint="?attr/warning" />
 
                     <TextView
                         android:layout_width="wrap_content"
@@ -67,7 +67,7 @@
                         android:layout_marginStart="3dp"
                         android:fontFamily="@font/cairo_semibold"
                         android:text="@string/proc_protected_chip"
-                        android:textColor="@color/warning"
+                        android:textColor="?attr/warning"
                         android:textSize="10sp" />
                 </LinearLayout>
             </LinearLayout>
@@ -80,7 +80,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="PID 0"
-                android:textColor="@color/text_muted"
+                android:textColor="?attr/text_muted"
                 android:textSize="11sp" />
         </LinearLayout>
 
@@ -99,7 +99,7 @@
             android:paddingEnd="12dp"
             android:paddingBottom="9dp"
             android:text="@string/proc_kill"
-            android:textColor="@color/danger"
+            android:textColor="?attr/danger"
             android:textSize="12sp"
             android:fontFamily="@font/cairo_bold" />
 
@@ -112,7 +112,7 @@
             android:contentDescription="@string/proc_protected"
             android:padding="9dp"
             android:src="@drawable/ic_lock"
-            android:tint="@color/text_secondary"
+            android:tint="?attr/text_secondary"
             android:visibility="gone" />
     </LinearLayout>
 </LinearLayout>

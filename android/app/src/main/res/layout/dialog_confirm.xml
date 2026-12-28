@@ -12,7 +12,7 @@
         android:id="@+id/confirmScrim"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#99000000"
+        android:background="?attr/scrim"
         android:clickable="true"
         android:focusable="true" />
 
@@ -39,7 +39,7 @@
                 android:layout_gravity="center"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_warning"
-                android:tint="@color/warning" />
+                android:tint="?attr/warning" />
         </FrameLayout>
 
         <TextView
@@ -48,7 +48,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
             android:gravity="center"
-            android:textColor="@color/text_primary"
+            android:textColor="?attr/text_primary"
             android:textSize="17sp"
             android:fontFamily="@font/cairo_bold" />
 
@@ -59,7 +59,7 @@
             android:layout_marginTop="8dp"
             android:gravity="center"
             android:lineSpacingExtra="2dp"
-            android:textColor="@color/text_secondary"
+            android:textColor="?attr/text_secondary"
             android:textSize="13sp" />
 
         <LinearLayout
@@ -78,7 +78,7 @@
                 android:focusable="true"
                 android:gravity="center"
                 android:text="@string/cancel"
-                android:textColor="@color/text_primary"
+                android:textColor="?attr/text_primary"
                 android:textSize="14sp"
                 android:fontFamily="@font/cairo_bold" />
 
@@ -93,7 +93,7 @@
                 android:focusable="true"
                 android:gravity="center"
                 android:text="@string/cancel"
-                android:textColor="@color/white"
+                android:textColor="?attr/white"
                 android:textSize="14sp"
                 android:fontFamily="@font/cairo_bold" />
         </LinearLayout>

@@ -48,6 +48,9 @@ pub struct AgentConfig {
     /// language (Arabic Windows -> Arabic, anything else -> English).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lang: Option<String>,
+    /// Agent window theme id (see `themes::THEMES`). Absent = Obsidian.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme: Option<String>,
     /// Online (Telegram) mode: stable relay identity and per-install secret.
     /// Absent until the agent first connects to the relay.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -75,6 +78,7 @@ impl Default for AgentConfig {
             max_width: 1280,
             jpeg_quality: 60,
             lang: None,
+            theme: None,
             online_id: None,
             online_secret: None,
             relay_url: None,
@@ -337,11 +341,16 @@ mod tests {
         store.save(&config).unwrap();
         let raw = fs::read_to_string(&path).unwrap();
         assert!(!raw.contains("lang"), "default config should not pin a language: {raw}");
+        assert!(!raw.contains("theme"), "default config should not pin a theme: {raw}");
         assert!(store.load().unwrap().lang.is_none());
+        assert!(store.load().unwrap().theme.is_none());
         let mut arabic = store.load().unwrap();
         arabic.lang = Some("ar".to_string());
+        arabic.theme = Some("matrix".to_string());
         store.save(&arabic).unwrap();
-        assert_eq!(store.load().unwrap().lang.as_deref(), Some("ar"));
+        let loaded = store.load().unwrap();
+        assert_eq!(loaded.lang.as_deref(), Some("ar"));
+        assert_eq!(loaded.theme.as_deref(), Some("matrix"));
         let _ = fs::remove_dir_all(dir);
     }
 

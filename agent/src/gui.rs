@@ -16,11 +16,11 @@ use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, REC
 use windows::Win32::Graphics::Gdi::{
     BeginPaint, BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, CreateFontW, CreatePen,
     CreateSolidBrush, DeleteDC, DeleteObject, DrawTextW, Ellipse, EndPaint, FillRect,
-    InvalidateRect, RoundRect, SelectObject, SetBkMode, SetBkColor, SetTextColor, UpdateWindow,
-    CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET, DEFAULT_PITCH, DRAW_TEXT_FORMAT,
-    DT_CENTER, DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX, DT_RIGHT, DT_RTLREADING, DT_SINGLELINE,
-    DT_VCENTER, FF_DONTCARE, FW_BOLD, FW_NORMAL, FW_SEMIBOLD, HBRUSH, HDC, HFONT, HGDIOBJ,
-    OUT_DEFAULT_PRECIS, PAINTSTRUCT, PS_SOLID, SRCCOPY, TRANSPARENT,
+    InvalidateRect, LineTo, MoveToEx, RoundRect, SelectObject, SetBkMode, SetBkColor,
+    SetTextColor, UpdateWindow, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET,
+    DEFAULT_PITCH, DRAW_TEXT_FORMAT, DT_CENTER, DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX, DT_RIGHT,
+    DT_RTLREADING, DT_SINGLELINE, DT_VCENTER, FF_DONTCARE, FW_BOLD, FW_NORMAL, FW_SEMIBOLD,
+    HBRUSH, HDC, HFONT, HGDIOBJ, OUT_DEFAULT_PRECIS, PAINTSTRUCT, PS_SOLID, SRCCOPY, TRANSPARENT,
 };
 use windows::Win32::Globalization::GetUserDefaultUILanguage;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -35,14 +35,14 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetClientRect,
     GetMessageW, GetSystemMetrics, GetWindowLongPtrW, GetWindowTextW, GetWindowRect,
-    KillTimer, LoadCursorW, LoadIconW, MessageBoxW, PostQuitMessage, RegisterClassExW,
-    SendMessageW, SetCursor, SetForegroundWindow, SetTimer, SetWindowLongPtrW, ShowWindow,
-    SystemParametersInfoW, TranslateMessage, CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW,
-    ES_AUTOHSCROLL, ES_CENTER, ES_NUMBER, GWLP_USERDATA, GWLP_WNDPROC, IDC_ARROW, IDC_HAND,
-    IDI_APPLICATION, MB_ICONERROR, MB_OK, MINMAXINFO, MSG, SB_BOTTOM, SB_LINEDOWN,
-    SB_LINEUP, SB_PAGEDOWN, SB_PAGEUP, SB_THUMBPOSITION, SB_THUMBTRACK, SB_TOP, SB_VERT,
-    SCROLLINFO, SIF_PAGE, SIF_POS, SIF_RANGE, SIZE_MINIMIZED, SPI_GETWORKAREA,
-    SW_SHOWNORMAL, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, WM_CHAR, WM_CLOSE, WM_CREATE,
+    KillTimer, LoadCursorW, LoadIconW, LoadImageW, MessageBoxW, PostQuitMessage,
+    RegisterClassExW, SendMessageW, SetCursor, SetForegroundWindow, SetTimer, SetWindowLongPtrW,
+    ShowWindow, SystemParametersInfoW, TranslateMessage, CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW,
+    ES_AUTOHSCROLL, ES_CENTER, ES_NUMBER, GWLP_USERDATA, GWLP_WNDPROC, HICON, IDC_ARROW, IDC_HAND,
+    IDI_APPLICATION, IMAGE_ICON, LR_SHARED, MB_ICONERROR, MB_OK, MINMAXINFO, MSG, SB_BOTTOM,
+    SB_LINEDOWN, SB_LINEUP, SB_PAGEDOWN, SB_PAGEUP, SB_THUMBPOSITION, SB_THUMBTRACK, SB_TOP,
+    SB_VERT, SCROLLINFO, SIF_PAGE, SIF_POS, SIF_RANGE, SIZE_MINIMIZED, SM_CXICON, SM_CXSMICON,
+    SM_CYSMICON, SPI_GETWORKAREA, SW_SHOWNORMAL, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, WM_CHAR, WM_CLOSE, WM_CREATE,
     WM_CTLCOLOREDIT, WM_DESTROY, WM_ERASEBKGND, WM_GETMINMAXINFO, WM_KEYDOWN, WM_KILLFOCUS,
     WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCCREATE, WM_PAINT, WM_SETFOCUS, WM_SETFONT,
     WM_SETTEXT, WM_SIZE, WM_TIMER, WM_VSCROLL, WNDCLASSEXW, WINDOW_EX_STYLE, WINDOW_STYLE,
@@ -56,6 +56,7 @@ use crate::online::{OnlineSnapshot, OnlineStatus};
 use crate::screen::clamp_max_width;
 use crate::server::{AppState, APP_VERSION};
 use crate::startup;
+use crate::themes::{self, Theme};
 use crate::updater::{UpdateState, Updater};
 
 const MAIN_CLASS: PCWSTR = w!("PcRemoteAgentGui");
@@ -68,37 +69,42 @@ const EM_SETSEL: u32 = 0x00B1;
 const EM_SETLIMITTEXT: u32 = 0x00C5;
 const ES_STYLE: u32 = (ES_NUMBER as u32) | (ES_CENTER as u32) | (ES_AUTOHSCROLL as u32);
 
-// ------------------------------------------------------------------ palette
+// ------------------------------------------------------------ theme helpers
 
-const fn rgb(r: u32, g: u32, b: u32) -> COLORREF {
-    COLORREF(r | (g << 8) | (b << 16))
+/// Blends two GDI colors: `t = 0` returns `a`, `t = 1` returns `b`.
+fn mix_color(a: COLORREF, b: COLORREF, t: f32) -> COLORREF {
+    let t = t.clamp(0.0, 1.0);
+    let mix = |shift: u32| -> u32 {
+        let ca = ((a.0 >> shift) & 0xFF) as f32;
+        let cb = ((b.0 >> shift) & 0xFF) as f32;
+        (ca + (cb - ca) * t).round().clamp(0.0, 255.0) as u32
+    };
+    COLORREF(mix(0) | (mix(8) << 8) | (mix(16) << 16))
 }
 
-const C_BG: COLORREF = rgb(11, 18, 32);
-const C_CARD: COLORREF = rgb(17, 28, 46);
-const C_CARD_BORDER: COLORREF = rgb(31, 45, 68);
-const C_ROW: COLORREF = rgb(12, 22, 38);
-const C_ROW_BORDER: COLORREF = rgb(25, 40, 63);
-const C_TEXT: COLORREF = rgb(241, 245, 249);
-const C_MUTED: COLORREF = rgb(148, 163, 184);
-const C_FAINT: COLORREF = rgb(100, 116, 139);
-const C_ACCENT: COLORREF = rgb(56, 189, 248);
-const C_ACCENT_HOVER: COLORREF = rgb(125, 211, 252);
-const C_ACCENT_TEXT: COLORREF = rgb(8, 30, 44);
-const C_GREEN: COLORREF = rgb(52, 211, 153);
-const C_RED: COLORREF = rgb(248, 113, 113);
-const C_AMBER: COLORREF = rgb(251, 191, 36);
-const C_OK_BG: COLORREF = rgb(13, 36, 31);
-const C_OK_BORDER: COLORREF = rgb(22, 78, 64);
-const C_OK_TEXT: COLORREF = rgb(209, 250, 229);
-const C_WARN_BG: COLORREF = rgb(48, 36, 8);
-const C_WARN_BORDER: COLORREF = rgb(120, 90, 18);
-const C_WARN_TEXT: COLORREF = rgb(254, 243, 199);
-const C_BTN: COLORREF = rgb(27, 42, 65);
-const C_BTN_HOVER: COLORREF = rgb(38, 58, 87);
-const C_BTN_BORDER: COLORREF = rgb(47, 70, 102);
-const C_BTN_BORDER_HOVER: COLORREF = rgb(71, 105, 150);
-const C_INPUT_BG: COLORREF = rgb(9, 15, 27);
+fn stroke_px(theme: &Theme, k: f32) -> i32 {
+    ((theme.stroke_w * k).round() as i32).max(1)
+}
+
+fn theme_label(theme: &Theme, lang: Lang) -> &'static str {
+    match lang {
+        Lang::Ar => theme.name_ar,
+        Lang::En => theme.name,
+    }
+}
+
+/// Switches the native title bar between dark and light to match the active
+/// theme. Windows builds that do not know the attribute simply ignore it.
+unsafe fn apply_title_bar_theme(hwnd: HWND, theme: &Theme) {
+    use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWINDOWATTRIBUTE};
+    let dark: i32 = if theme.light { 0 } else { 1 };
+    let value = &dark as *const i32 as *const c_void;
+    let size = size_of::<i32>() as u32;
+    // 20 = DWMWA_USE_IMMERSIVE_DARK_MODE (Win10 20H1+), 19 = pre-20H1 builds.
+    if DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE(20), value, size).is_err() {
+        let _ = DwmSetWindowAttribute(hwnd, DWMWINDOWATTRIBUTE(19), value, size);
+    }
+}
 
 // ------------------------------------------------------------------ helpers
 
@@ -221,9 +227,16 @@ impl Drop for Fonts {
 
 // ------------------------------------------------------------------ drawing
 
-unsafe fn fill_round(hdc: HDC, rc: &RECT, radius: i32, fill: COLORREF, border: COLORREF) {
+unsafe fn fill_round(
+    hdc: HDC,
+    rc: &RECT,
+    radius: i32,
+    fill: COLORREF,
+    border: COLORREF,
+    pen_w: i32,
+) {
     let brush = CreateSolidBrush(fill);
-    let pen = CreatePen(PS_SOLID, 1, border);
+    let pen = CreatePen(PS_SOLID, pen_w.max(1), border);
     let old_brush = SelectObject(hdc, HGDIOBJ(brush.0));
     let old_pen = SelectObject(hdc, HGDIOBJ(pen.0));
     let _ = RoundRect(hdc, rc.left, rc.top, rc.right, rc.bottom, radius * 2, radius * 2);
@@ -231,6 +244,218 @@ unsafe fn fill_round(hdc: HDC, rc: &RECT, radius: i32, fill: COLORREF, border: C
     SelectObject(hdc, old_pen);
     let _ = DeleteObject(HGDIOBJ(brush.0));
     let _ = DeleteObject(HGDIOBJ(pen.0));
+}
+
+unsafe fn fill_rect_color(hdc: HDC, rc: &RECT, color: COLORREF) {
+    let brush = CreateSolidBrush(color);
+    FillRect(hdc, rc, brush);
+    let _ = DeleteObject(HGDIOBJ(brush.0));
+}
+
+/// Soft vertical gradient made of narrow solid strips (no GDI+ needed).
+unsafe fn draw_vertical_gradient(hdc: HDC, rc: &RECT, top: COLORREF, bottom: COLORREF, band: i32) {
+    let band = band.max(2);
+    let height = (rc.bottom - rc.top).max(1);
+    let mut y = rc.top;
+    while y < rc.bottom {
+        let y2 = (y + band).min(rc.bottom);
+        let t = (y - rc.top) as f32 / height as f32;
+        let strip = rect(rc.left, y, rc.right, y2);
+        fill_rect_color(hdc, &strip, mix_color(top, bottom, t));
+        y = y2;
+    }
+}
+
+unsafe fn draw_grid(hdc: HDC, rc: &RECT, step: i32, color: COLORREF, width: i32) {
+    let step = step.max(4);
+    let pen = CreatePen(PS_SOLID, width.max(1), color);
+    let old = SelectObject(hdc, HGDIOBJ(pen.0));
+    let mut x = rc.left + step;
+    while x < rc.right {
+        let _ = MoveToEx(hdc, x, rc.top, None);
+        let _ = LineTo(hdc, x, rc.bottom);
+        x += step;
+    }
+    let mut y = rc.top + step;
+    while y < rc.bottom {
+        let _ = MoveToEx(hdc, rc.left, y, None);
+        let _ = LineTo(hdc, rc.right, y);
+        y += step;
+    }
+    SelectObject(hdc, old);
+    let _ = DeleteObject(HGDIOBJ(pen.0));
+}
+
+unsafe fn draw_scanlines(hdc: HDC, rc: &RECT, step: i32, color: COLORREF) {
+    let step = step.max(2);
+    let pen = CreatePen(PS_SOLID, 1, color);
+    let old = SelectObject(hdc, HGDIOBJ(pen.0));
+    let mut y = rc.top;
+    while y < rc.bottom {
+        let _ = MoveToEx(hdc, rc.left, y, None);
+        let _ = LineTo(hdc, rc.right, y);
+        y += step;
+    }
+    SelectObject(hdc, old);
+    let _ = DeleteObject(HGDIOBJ(pen.0));
+}
+
+unsafe fn draw_dots(hdc: HDC, rc: &RECT, step: i32, size: i32, color: COLORREF) {
+    let step = step.max(6);
+    let size = size.max(1);
+    let mut y = rc.top + step / 2;
+    while y < rc.bottom {
+        let mut x = rc.left + step / 2;
+        while x < rc.right {
+            let dot = rect(x, y, x + size, y + size);
+            fill_rect_color(hdc, &dot, color);
+            x += step;
+        }
+        y += step;
+    }
+}
+
+unsafe fn draw_carbon(hdc: HDC, rc: &RECT, step: i32, color: COLORREF) {
+    let step = step.max(6);
+    let w = rc.right - rc.left;
+    let h = rc.bottom - rc.top;
+    let pen = CreatePen(PS_SOLID, 1, color);
+    let old = SelectObject(hdc, HGDIOBJ(pen.0));
+    // Down-right diagonals.
+    let mut x = rc.left - h;
+    while x < rc.right {
+        let _ = MoveToEx(hdc, x, rc.top, None);
+        let _ = LineTo(hdc, x + h, rc.bottom);
+        x += step;
+    }
+    // Down-left diagonals.
+    let mut x = rc.left;
+    while x < rc.right + h {
+        let _ = MoveToEx(hdc, x, rc.top, None);
+        let _ = LineTo(hdc, x - h, rc.bottom);
+        x += step;
+    }
+    let _ = w;
+    SelectObject(hdc, old);
+    let _ = DeleteObject(HGDIOBJ(pen.0));
+}
+
+unsafe fn draw_synth_grid(hdc: HDC, rc: &RECT, theme: &Theme) {
+    let w = (rc.right - rc.left).max(1);
+    let h = (rc.bottom - rc.top).max(1);
+    let horizon = rc.top + (h * 52) / 100;
+    let ground = (rc.bottom - horizon).max(1);
+    let cx = rc.left + w / 2;
+    let pink = mix_color(theme.bg, theme.swatch[2], 0.55);
+    let cyan = mix_color(theme.bg, theme.swatch[3], 0.35);
+    // Horizon glow line.
+    let pen = CreatePen(PS_SOLID, 1, pink);
+    let old = SelectObject(hdc, HGDIOBJ(pen.0));
+    let _ = MoveToEx(hdc, rc.left, horizon, None);
+    let _ = LineTo(hdc, rc.right, horizon);
+    // Horizontal perspective lines, spacing grows toward the viewer.
+    for i in 1..=8 {
+        let t = i as f32 / 8.0;
+        let y = horizon + (ground as f32 * t * t).round() as i32;
+        let _ = MoveToEx(hdc, rc.left, y, None);
+        let _ = LineTo(hdc, rc.right, y);
+    }
+    SelectObject(hdc, old);
+    let _ = DeleteObject(HGDIOBJ(pen.0));
+    // Radiating vertical lines.
+    let pen = CreatePen(PS_SOLID, 1, cyan);
+    let old = SelectObject(hdc, HGDIOBJ(pen.0));
+    for i in 0..=10 {
+        let bx = rc.left - w / 2 + (w * 2 * i) / 10;
+        let _ = MoveToEx(hdc, cx, horizon, None);
+        let _ = LineTo(hdc, bx, rc.bottom);
+    }
+    SelectObject(hdc, old);
+    let _ = DeleteObject(HGDIOBJ(pen.0));
+}
+
+unsafe fn draw_circuit(hdc: HDC, rc: &RECT, theme: &Theme, k: f32) {
+    const TRACES: [[(i32, i32); 4]; 4] = [
+        [(12, 18), (46, 18), (46, 58), (78, 58)],
+        [(100, 20), (100, 52), (132, 52), (132, 86)],
+        [(18, 104), (50, 104), (50, 136), (82, 136)],
+        [(104, 126), (140, 126), (140, 148), (152, 148)],
+    ];
+    let tile = ((160.0 * k).round() as i32).max(40);
+    let s = |v: i32| -> i32 { ((v as f32) * k).round() as i32 };
+    let trace = mix_color(theme.bg, theme.text, 0.09);
+    let node = mix_color(theme.bg, theme.accent, 0.20);
+    let pen = CreatePen(PS_SOLID, 1, trace);
+    let old = SelectObject(hdc, HGDIOBJ(pen.0));
+    let mut ty = rc.top - tile;
+    while ty < rc.bottom + tile {
+        let mut tx = rc.left - tile;
+        while tx < rc.right + tile {
+            for path in TRACES {
+                let p = |i: usize| -> (i32, i32) {
+                    (tx + s(path[i].0), ty + s(path[i].1))
+                };
+                for i in 0..3 {
+                    let (x1, y1) = p(i);
+                    let (x2, y2) = p(i + 1);
+                    let _ = MoveToEx(hdc, x1, y1, None);
+                    let _ = LineTo(hdc, x2, y2);
+                }
+                for i in [0usize, 3] {
+                    let (x, y) = p(i);
+                    let dot = rect(x - 1, y - 1, x + 2, y + 2);
+                    fill_rect_color(hdc, &dot, node);
+                }
+            }
+            tx += tile;
+        }
+        ty += tile;
+    }
+    SelectObject(hdc, old);
+    let _ = DeleteObject(HGDIOBJ(pen.0));
+}
+
+unsafe fn draw_backdrop(hdc: HDC, rc: &RECT, theme: &Theme, k: f32) {
+    let p = |v: f32| -> i32 { (v * k).round().max(1.0) as i32 };
+    match theme.id {
+        "obsidian" => {
+            let top = mix_color(theme.bg, theme.accent, 0.07);
+            draw_vertical_gradient(hdc, rc, top, theme.bg, p(4.0));
+        }
+        "glass" => {
+            let top = mix_color(theme.bg, theme.accent, 0.16);
+            let bottom = mix_color(theme.bg, theme.accent_hover, 0.05);
+            draw_vertical_gradient(hdc, rc, top, bottom, p(4.0));
+        }
+        "matrix" => {
+            draw_grid(hdc, rc, p(32.0), mix_color(theme.bg, theme.accent, 0.10), 1);
+        }
+        "tactical" => {
+            draw_grid(hdc, rc, p(36.0), mix_color(theme.bg, theme.accent, 0.10), 1);
+        }
+        "dos" => {
+            draw_scanlines(hdc, rc, p(3.0), mix_color(theme.bg, theme.text, 0.07));
+        }
+        "pixel" => {
+            draw_dots(hdc, rc, p(22.0), p(2.0), mix_color(theme.bg, theme.faint, 0.35));
+        }
+        "win95" => {
+            // Classic solid desktop grey.
+        }
+        "cockpit" => {
+            draw_carbon(hdc, rc, p(14.0), mix_color(theme.bg, theme.muted, 0.10));
+        }
+        "synthwave" => {
+            let top = mix_color(theme.bg, theme.swatch[2], 0.10);
+            draw_vertical_gradient(hdc, rc, top, theme.bg, p(4.0));
+            draw_synth_grid(hdc, rc, theme);
+        }
+        "cyber" => {
+            draw_grid(hdc, rc, p(40.0), mix_color(theme.bg, theme.text, 0.05), 1);
+            draw_circuit(hdc, rc, theme, k);
+        }
+        _ => {}
+    }
 }
 
 unsafe fn fill_circle(hdc: HDC, cx: i32, cy: i32, r: i32, color: COLORREF) {
@@ -363,6 +588,7 @@ struct Tr {
     pin_hint_hidden: &'static str,
     addr_title: &'static str,
     no_lan: &'static str,
+    theme_title: &'static str,
     settings_title: &'static str,
     settings_note: &'static str,
     saved: &'static str,
@@ -436,6 +662,7 @@ const TR_AR: Tr = Tr {
     pin_hint_hidden: "PIN مخفي — اضغط «تغيير PIN» لعرض كود جديد",
     addr_title: "العنوان في تطبيق الموبايل",
     no_lan: "مفيش عنوان شبكة محلي — اتأكد إن الكمبيوتر متصل بالواي فاي",
+    theme_title: "ثيم النافذة",
     settings_title: "جودة البث",
     settings_note: "بتتطبق فورًا وبتتحفظ تلقائيًا",
     saved: "✓ تم الحفظ",
@@ -502,6 +729,7 @@ const TR_EN: Tr = Tr {
     pin_hint_hidden: "PIN hidden — press Change PIN for a new code",
     addr_title: "Address for the phone app",
     no_lan: "No local network address — make sure the PC is connected to Wi-Fi",
+    theme_title: "Window theme",
     settings_title: "Stream quality",
     settings_note: "Applies instantly and saves automatically",
     saved: "✓ Saved",
@@ -571,45 +799,45 @@ fn status_text(lang: Lang, clients: usize) -> String {
 }
 
 /// Localized status line and colour for the in-app update card.
-fn update_text(lang: Lang, state: &UpdateState) -> (String, COLORREF) {
+fn update_text(lang: Lang, state: &UpdateState, theme: &Theme) -> (String, COLORREF) {
     let tr = lang.tr();
     match state {
-        UpdateState::Idle => (tr.update_idle.to_string(), C_MUTED),
-        UpdateState::Checking => (tr.update_checking.to_string(), C_ACCENT),
+        UpdateState::Idle => (tr.update_idle.to_string(), theme.muted),
+        UpdateState::Checking => (tr.update_checking.to_string(), theme.accent),
         UpdateState::UpToDate { version } => (
             match lang {
                 Lang::Ar => format!("أنت على أحدث إصدار (v{version})"),
                 Lang::En => format!("You are on the latest version (v{version})"),
             },
-            C_GREEN,
+            theme.green,
         ),
         UpdateState::Downloading { version, percent } => (
             match lang {
                 Lang::Ar => format!("جاري تنزيل الإصدار {version}… {percent}%"),
                 Lang::En => format!("Downloading v{version}… {percent}%"),
             },
-            C_ACCENT,
+            theme.accent,
         ),
         UpdateState::Installing { version } => (
             match lang {
                 Lang::Ar => format!("جاري تثبيت الإصدار {version}…"),
                 Lang::En => format!("Installing v{version}…"),
             },
-            C_ACCENT,
+            theme.accent,
         ),
         UpdateState::Restarting { version } => (
             match lang {
                 Lang::Ar => format!("تم التحديث إلى {version} — جاري إعادة التشغيل…"),
                 Lang::En => format!("Updated to v{version} — restarting…"),
             },
-            C_GREEN,
+            theme.green,
         ),
         UpdateState::Failed { message } => (
             match lang {
                 Lang::Ar => format!("فشل التحديث: {message}"),
                 Lang::En => format!("Update failed: {message}"),
             },
-            C_RED,
+            theme.red,
         ),
     }
 }
@@ -752,6 +980,8 @@ enum HitAction {
     Startup,
     /// Turns Local-only (block internet) mode on or off.
     LocalOnly,
+    /// Applies the theme at this index in `themes::THEMES`.
+    Theme(usize),
     /// Checks for, downloads and installs a newer agent build.
     Update,
 }
@@ -839,6 +1069,10 @@ struct Layout {
     lang_btn: RECT,
     title: RECT,
     subtitle: RECT,
+    theme_card: RECT,
+    theme_title: RECT,
+    theme_name: RECT,
+    theme_swatches: Vec<RECT>,
     pin_card: RECT,
     pin_label: RECT,
     pin_value: RECT,
@@ -879,6 +1113,8 @@ struct Layout {
     radius_lg: i32,
     radius_md: i32,
     radius_sm: i32,
+    radius_chip: i32,
+    radius_value: i32,
     client_w: i32,
     client_h: i32,
     pad: i32,
@@ -901,6 +1137,12 @@ impl Layout {
         shift(&mut self.lang_btn);
         shift(&mut self.title);
         shift(&mut self.subtitle);
+        shift(&mut self.theme_card);
+        shift(&mut self.theme_title);
+        shift(&mut self.theme_name);
+        for swatch in &mut self.theme_swatches {
+            shift(swatch);
+        }
         shift(&mut self.pin_card);
         shift(&mut self.pin_label);
         shift(&mut self.pin_value);
@@ -956,9 +1198,9 @@ impl Layout {
 impl Layout {
     /// Builds the right-to-left (Arabic) layout at the default width, then
     /// mirrors it for English.
-    fn compute(k: f32, entries: &[AddrEntry], lang: Lang) -> Self {
+    fn compute(k: f32, entries: &[AddrEntry], lang: Lang, theme: &Theme) -> Self {
         let w = ((580.0 * k).round()) as i32;
-        Self::compute_in(k, entries, lang, w, 0)
+        Self::compute_in(k, entries, lang, theme, w, 0)
     }
 
     /// Builds the layout for an actual client width. The content column
@@ -969,6 +1211,7 @@ impl Layout {
         k: f32,
         entries: &[AddrEntry],
         lang: Lang,
+        theme: &Theme,
         window_w: i32,
         scroll_y: i32,
     ) -> Self {
@@ -982,9 +1225,11 @@ impl Layout {
         let left = p(24);
 
         let mut l = Layout::default();
-        l.radius_lg = p(14);
-        l.radius_md = p(10);
-        l.radius_sm = p(9);
+        l.radius_lg = p(theme.radius_card);
+        l.radius_md = p(theme.radius_soft);
+        l.radius_sm = p(theme.radius_button);
+        l.radius_chip = p(theme.radius_chip);
+        l.radius_value = p(theme.radius_value);
         l.pad = p(24);
         l.client_w = w;
         l.title = rect(left, p(18), right, p(54));
@@ -992,7 +1237,21 @@ impl Layout {
         l.status_pill = rect(left, p(24), left + p(172), p(58));
         l.lang_btn = rect(l.status_pill.right + p(8), p(24), l.status_pill.right + p(8) + p(92), p(58));
 
-        let pin_top = p(88);
+        // ---- theme picker card: title/current name plus ten swatch buttons
+        let theme_top = p(88);
+        l.theme_card = rect(left, theme_top, right, theme_top + p(80));
+        l.theme_title = rect(right - p(18) - p(120), theme_top + p(10), right - p(18), theme_top + p(32));
+        l.theme_name = rect(left + p(18), theme_top + p(10), right - p(18) - p(120) - p(8), theme_top + p(32));
+        let sw = p(28);
+        let sw_gap = p(8);
+        let sw_top = theme_top + p(40);
+        let mut sw_right = right - p(18);
+        for _ in 0..themes::THEMES.len() {
+            l.theme_swatches.push(rect(sw_right - sw, sw_top, sw_right, sw_top + sw));
+            sw_right -= sw + sw_gap;
+        }
+
+        let pin_top = l.theme_card.bottom + p(14);
         l.pin_card = rect(left, pin_top, right, pin_top + p(172));
         l.pin_label = rect(left + p(18), pin_top + p(12), right - p(18), pin_top + p(34));
         l.pin_value = rect(left + p(18), pin_top + p(32), right - p(18), pin_top + p(98));
@@ -1127,6 +1386,12 @@ impl Layout {
             l.lang_btn = mirror_rect(l.lang_btn, w);
             l.title = mirror_rect(l.title, w);
             l.subtitle = mirror_rect(l.subtitle, w);
+            l.theme_card = mirror_rect(l.theme_card, w);
+            l.theme_title = mirror_rect(l.theme_title, w);
+            l.theme_name = mirror_rect(l.theme_name, w);
+            for swatch in &mut l.theme_swatches {
+                *swatch = mirror_rect(*swatch, w);
+            }
             l.pin_card = mirror_rect(l.pin_card, w);
             l.pin_label = mirror_rect(l.pin_label, w);
             l.pin_value = mirror_rect(l.pin_value, w);
@@ -1190,6 +1455,9 @@ fn build_hits(layout: &Layout, entries: &[AddrEntry]) -> Vec<Hit> {
         Hit { rect: layout.network_btn, action: HitAction::LocalOnly },
         Hit { rect: layout.update_btn, action: HitAction::Update },
     ];
+    for (i, swatch) in layout.theme_swatches.iter().enumerate() {
+        hits.push(Hit { rect: *swatch, action: HitAction::Theme(i) });
+    }
     for (i, row) in layout.rows.iter().enumerate() {
         if let Some(copy) = row.copy {
             if matches!(entries.get(i), Some(AddrEntry::Url { .. })) {
@@ -1246,6 +1514,7 @@ struct GuiState {
     k: f32,
     dpi: u32,
     lang: Lang,
+    theme: &'static Theme,
     fonts: Fonts,
     layout: Layout,
     hits: Vec<Hit>,
@@ -1290,8 +1559,9 @@ impl GuiState {
         dpi: u32,
         hinst: HINSTANCE,
         lang: Lang,
+        theme: &'static Theme,
     ) -> Self {
-        let layout = Layout::compute(k, &entries, lang);
+        let layout = Layout::compute(k, &entries, lang, theme);
         let fonts = unsafe { Fonts::new(dpi) };
         let hits = build_hits(&layout, &entries);
         let (max_width, quality) = state.capturer.settings();
@@ -1318,6 +1588,7 @@ impl GuiState {
             k,
             dpi,
             lang,
+            theme,
             fonts,
             client_w: layout.client_w,
             client_h: layout.client_h,
@@ -1374,14 +1645,22 @@ impl GuiState {
             self.client_w = cw;
             self.client_h = ch;
 
-            let probe = Layout::compute_in(self.k, &self.entries, self.lang, cw, 0);
+            let probe =
+                Layout::compute_in(self.k, &self.entries, self.lang, self.theme, cw, 0);
             let virtual_h = probe.client_h;
             let max_scroll = (virtual_h - ch).max(0);
             self.scroll = self.scroll.clamp(0, max_scroll);
             self.layout = if self.scroll == 0 {
                 probe
             } else {
-                Layout::compute_in(self.k, &self.entries, self.lang, cw, self.scroll)
+                Layout::compute_in(
+                    self.k,
+                    &self.entries,
+                    self.lang,
+                    self.theme,
+                    cw,
+                    self.scroll,
+                )
             };
             self.hits = build_hits(&self.layout, &self.entries);
 
@@ -1444,18 +1723,26 @@ impl GuiState {
         primary: bool,
         hovered: bool,
     ) {
+        let th = self.theme;
         let (fill, border, text) = if primary {
             if hovered {
-                (C_ACCENT_HOVER, C_ACCENT_HOVER, C_ACCENT_TEXT)
+                (th.accent_hover, th.accent_hover, th.accent_text)
             } else {
-                (C_ACCENT, C_ACCENT, C_ACCENT_TEXT)
+                (th.accent, th.accent, th.accent_text)
             }
         } else if hovered {
-            (C_BTN_HOVER, C_BTN_BORDER_HOVER, C_TEXT)
+            (th.btn_hover, th.btn_border_hover, th.text)
         } else {
-            (C_BTN, C_BTN_BORDER, C_TEXT)
+            (th.btn, th.btn_border, th.text)
         };
-        fill_round(hdc, rc, self.layout.radius_sm, fill, border);
+        fill_round(
+            hdc,
+            rc,
+            self.layout.radius_sm,
+            fill,
+            border,
+            stroke_px(th, self.k),
+        );
         draw_text(hdc, label, rc, self.fonts.btn, text, align_center(self.lang));
     }
 
@@ -1477,6 +1764,32 @@ impl GuiState {
         self.relayout();
     }
 
+    /// Applies a theme from the picker, remembers it in the config and
+    /// rebuilds the layout because corner radii and border widths change too.
+    fn select_theme(&mut self, index: usize) {
+        let Some(next) = themes::THEMES.get(index) else {
+            return;
+        };
+        if next.id == self.theme.id {
+            return;
+        }
+        {
+            let mut config = self.state.config.blocking_write();
+            let mut updated = config.clone();
+            updated.theme = Some(next.id.to_string());
+            match self.state.store.save(&updated) {
+                Ok(()) => *config = updated,
+                Err(_) => return,
+            }
+        }
+        self.theme = next;
+        self.hover = None;
+        unsafe {
+            apply_title_bar_theme(self.hwnd, next);
+        }
+        self.relayout();
+    }
+
     // ------------------------------------------------------------- painting
 
     fn paint(&self) {
@@ -1488,9 +1801,12 @@ impl GuiState {
             let mem = CreateCompatibleDC(Some(hdc));
             let bmp = CreateCompatibleBitmap(hdc, rc.right.max(1), rc.bottom.max(1));
             let old = SelectObject(mem, HGDIOBJ(bmp.0));
-            let bg = CreateSolidBrush(C_BG);
+            let th = self.theme;
+            let pen = stroke_px(th, self.k);
+            let bg = CreateSolidBrush(th.bg);
             FillRect(mem, &rc, bg);
             let _ = DeleteObject(HGDIOBJ(bg.0));
+            draw_backdrop(mem, &rc, th, self.k);
 
             let l = &self.layout;
             let lang = self.lang;
@@ -1500,25 +1816,25 @@ impl GuiState {
             let center = align_center(lang);
 
             // ---- header
-            draw_text(mem, tr.title, &l.title, self.fonts.title, C_TEXT, start);
+            draw_text(mem, tr.title, &l.title, self.fonts.title, th.text, start);
             draw_text(
                 mem,
                 &format!("PC Remote Agent {APP_VERSION}"),
                 &l.subtitle,
                 self.fonts.small,
-                C_MUTED,
+                th.muted,
                 start,
             );
             let local_only = self.online_snapshot.local_only;
             let online = !local_only && self.online_snapshot.connected;
             let (pill_bg, pill_border, pill_dot, pill_text_color, pill_label) = if local_only {
-                (C_OK_BG, C_OK_BORDER, C_GREEN, C_OK_TEXT, tr.pill_local)
+                (th.ok_bg, th.ok_border, th.green, th.ok_text, tr.pill_local)
             } else if online {
-                (C_WARN_BG, C_WARN_BORDER, C_AMBER, C_WARN_TEXT, tr.pill_online)
+                (th.warn_bg, th.warn_border, th.amber, th.warn_text, tr.pill_online)
             } else {
-                (C_WARN_BG, C_WARN_BORDER, C_AMBER, C_WARN_TEXT, tr.pill_allowed)
+                (th.warn_bg, th.warn_border, th.amber, th.warn_text, tr.pill_allowed)
             };
-            fill_round(mem, &l.status_pill, self.px(17), pill_bg, pill_border);
+            fill_round(mem, &l.status_pill, l.radius_chip, pill_bg, pill_border, pen);
             let pill = l.status_pill;
             let cy = (pill.top + pill.bottom) / 2;
             let dot_x = if lang.is_rtl() { pill.left + self.px(20) } else { pill.right - self.px(20) };
@@ -1538,14 +1854,60 @@ impl GuiState {
                 self.hover == Some(HitAction::Language),
             );
 
+            // ---- theme picker card
+            fill_round(mem, &l.theme_card, l.radius_lg, th.card, th.card_border, pen);
+            draw_text(
+                mem,
+                tr.theme_title,
+                &l.theme_title,
+                self.fonts.heading,
+                th.muted,
+                start,
+            );
+            draw_text(
+                mem,
+                theme_label(th, lang),
+                &l.theme_name,
+                self.fonts.small,
+                th.accent,
+                end | DT_END_ELLIPSIS,
+            );
+            let sw_gap = self.px(2);
+            for (i, sw_rc) in l.theme_swatches.iter().enumerate() {
+                let Some(sw_theme) = themes::THEMES.get(i) else { continue };
+                let selected = sw_theme.id == th.id;
+                let hovered = self.hover == Some(HitAction::Theme(i));
+                let border = if selected {
+                    th.accent
+                } else if hovered {
+                    th.accent_hover
+                } else {
+                    th.btn_border
+                };
+                let sw_pen = if selected { self.px(2).max(2) } else { pen };
+                fill_round(mem, sw_rc, self.px(4), sw_theme.swatch[1], border, sw_pen);
+                let pad = self.px(5);
+                let dot = ((sw_rc.right - sw_rc.left) - pad * 2 - sw_gap) / 2;
+                if dot > 0 {
+                    for (j, color) in sw_theme.swatch.iter().enumerate() {
+                        let col = (j % 2) as i32;
+                        let row = (j / 2) as i32;
+                        let x = sw_rc.left + pad + col * (dot + sw_gap);
+                        let y = sw_rc.top + pad + row * (dot + sw_gap);
+                        let cell = rect(x, y, x + dot, y + dot);
+                        fill_round(mem, &cell, self.px(2), *color, *color, 1);
+                    }
+                }
+            }
+
             // ---- pairing PIN card
-            fill_round(mem, &l.pin_card, l.radius_lg, C_CARD, C_CARD_BORDER);
+            fill_round(mem, &l.pin_card, l.radius_lg, th.card, th.card_border, pen);
             draw_text(
                 mem,
                 tr.pin_label,
                 &l.pin_label,
                 self.fonts.heading,
-                C_MUTED,
+                th.muted,
                 start,
             );
             match &self.pin {
@@ -1554,10 +1916,10 @@ impl GuiState {
                     &format_pin(pin),
                     &l.pin_value,
                     self.fonts.pin,
-                    C_ACCENT,
+                    th.accent,
                     start,
                 ),
-                None => draw_text(mem, "••••••", &l.pin_value, self.fonts.pin, C_FAINT, start),
+                None => draw_text(mem, "••••••", &l.pin_value, self.fonts.pin, th.faint, start),
             }
 
             // copy-PIN button (primary when a PIN is shown)
@@ -1566,14 +1928,14 @@ impl GuiState {
             let copy_label = if self.is_copied(HitAction::CopyPin) { tr.copied } else { tr.copy };
             let (fill, border, txt) = if self.pin.is_some() {
                 if copy_pin_hover {
-                    (C_ACCENT_HOVER, C_ACCENT_HOVER, C_ACCENT_TEXT)
+                    (th.accent_hover, th.accent_hover, th.accent_text)
                 } else {
-                    (C_ACCENT, C_ACCENT, C_ACCENT_TEXT)
+                    (th.accent, th.accent, th.accent_text)
                 }
             } else {
-                (C_BTN, C_BTN_BORDER, C_FAINT)
+                (th.btn, th.btn_border, th.faint)
             };
-            fill_round(mem, &l.btn_copy_pin, l.radius_sm, fill, border);
+            fill_round(mem, &l.btn_copy_pin, l.radius_sm, fill, border, pen);
             draw_text(mem, copy_label, &l.btn_copy_pin, self.fonts.btn, txt, center);
             self.draw_button(
                 mem,
@@ -1583,9 +1945,9 @@ impl GuiState {
                 self.hover == Some(HitAction::ChangePin),
             );
             let (hint, hint_color) = if self.pin.is_some() {
-                (tr.pin_hint_copy, C_FAINT)
+                (tr.pin_hint_copy, th.faint)
             } else {
-                (tr.pin_hint_hidden, C_AMBER)
+                (tr.pin_hint_hidden, th.amber)
             };
             draw_text(
                 mem,
@@ -1597,18 +1959,18 @@ impl GuiState {
             );
 
             // ---- addresses card
-            fill_round(mem, &l.addr_card, l.radius_lg, C_CARD, C_CARD_BORDER);
+            fill_round(mem, &l.addr_card, l.radius_lg, th.card, th.card_border, pen);
             draw_text(
                 mem,
                 tr.addr_title,
                 &l.addr_title,
                 self.fonts.heading,
-                C_MUTED,
+                th.muted,
                 start,
             );
             for (i, entry) in self.entries.iter().enumerate() {
                 let Some(row) = l.rows.get(i) else { continue };
-                fill_round(mem, &row.row, l.radius_md, C_ROW, C_ROW_BORDER);
+                fill_round(mem, &row.row, l.radius_md, th.row, th.row_border, pen);
                 let inner_left = row.row.left + self.px(14);
                 let text_right = row.row.right - self.px(14);
                 match entry {
@@ -1635,7 +1997,7 @@ impl GuiState {
                                 url,
                                 &text_rc,
                                 self.fonts.mono,
-                                if *lan { C_TEXT } else { C_MUTED },
+                                if *lan { th.text } else { th.muted },
                                 start | DT_END_ELLIPSIS,
                             );
                             let label = if self.is_copied(HitAction::CopyUrl(i)) {
@@ -1659,7 +2021,7 @@ impl GuiState {
                             tr.no_lan,
                             &text_rc,
                             self.fonts.small,
-                            C_MUTED,
+                            th.muted,
                             start,
                         );
                     }
@@ -1667,19 +2029,19 @@ impl GuiState {
             }
 
             // ---- stream quality card
-            fill_round(mem, &l.settings_card, l.radius_lg, C_CARD, C_CARD_BORDER);
+            fill_round(mem, &l.settings_card, l.radius_lg, th.card, th.card_border, pen);
             draw_text(
                 mem,
                 tr.settings_title,
                 &l.settings_title,
                 self.fonts.heading,
-                C_MUTED,
+                th.muted,
                 start,
             );
             let now = Instant::now();
             let (note, note_color) = match &self.settings_feedback {
                 Some((text, until, color)) if now < *until => (text.as_str(), *color),
-                _ => (tr.settings_note, C_FAINT),
+                _ => (tr.settings_note, th.faint),
             };
             draw_text(
                 mem,
@@ -1709,11 +2071,11 @@ impl GuiState {
                     label,
                     &column.label,
                     self.fonts.small,
-                    C_MUTED,
+                    th.muted,
                     center | DT_END_ELLIPSIS,
                 );
-                fill_round(mem, &column.value, self.px(8), C_ROW, C_ROW_BORDER);
-                draw_text(mem, value, &column.value, self.fonts.btn, C_ACCENT, DT_CENTER);
+                fill_round(mem, &column.value, l.radius_value, th.row, th.row_border, pen);
+                draw_text(mem, value, &column.value, self.fonts.btn, th.accent, DT_CENTER);
                 self.draw_button(
                     mem,
                     &column.minus,
@@ -1731,18 +2093,18 @@ impl GuiState {
             }
 
             // ---- start with Windows card
-            fill_round(mem, &l.startup_card, l.radius_lg, C_CARD, C_CARD_BORDER);
+            fill_round(mem, &l.startup_card, l.radius_lg, th.card, th.card_border, pen);
             let (startup_hint, startup_hint_color) = match &self.startup_feedback {
                 Some((text, until, color)) if now < *until => (text.as_str(), *color),
-                _ if self.autostart => (tr.startup_hint_on, C_FAINT),
-                _ => (tr.startup_hint_off, C_FAINT),
+                _ if self.autostart => (tr.startup_hint_on, th.faint),
+                _ => (tr.startup_hint_off, th.faint),
             };
             draw_text(
                 mem,
                 tr.startup_title,
                 &l.startup_title,
                 self.fonts.heading,
-                C_MUTED,
+                th.muted,
                 start | DT_END_ELLIPSIS,
             );
             draw_text(
@@ -1767,11 +2129,11 @@ impl GuiState {
             );
 
             // ---- status card
-            fill_round(mem, &l.status_card, l.radius_lg, C_CARD, C_CARD_BORDER);
+            fill_round(mem, &l.status_card, l.radius_lg, th.card, th.card_border, pen);
             let (dx, dy, dr) = l.status_dot;
-            fill_circle(mem, dx, dy, dr, if self.clients > 0 { C_GREEN } else { C_FAINT });
+            fill_circle(mem, dx, dy, dr, if self.clients > 0 { th.green } else { th.faint });
             let status_line = status_text(lang, self.clients);
-            let status_color = if self.clients > 0 { C_GREEN } else { C_MUTED };
+            let status_color = if self.clients > 0 { th.green } else { th.muted };
             draw_text(
                 mem,
                 &status_line,
@@ -1781,9 +2143,9 @@ impl GuiState {
                 start,
             );
             let (note, note_color) = if self.dry_run {
-                (tr.note_dry_run, C_AMBER)
+                (tr.note_dry_run, th.amber)
             } else {
-                (tr.note_normal, C_FAINT)
+                (tr.note_normal, th.faint)
             };
             draw_text(
                 mem,
@@ -1796,46 +2158,46 @@ impl GuiState {
 
             // ---- network mode & privacy card
             let snap = &self.online_snapshot;
-            fill_round(mem, &l.network_card, l.radius_lg, C_CARD, C_CARD_BORDER);
+            fill_round(mem, &l.network_card, l.radius_lg, th.card, th.card_border, pen);
             draw_text(
                 mem,
                 tr.network_title,
                 &l.network_title,
                 self.fonts.heading,
-                C_MUTED,
+                th.muted,
                 start,
             );
             let (ndx, ndy, ndr) = l.network_dot;
             let (net_value, net_value_color, net_hint, net_hint_color) = if snap.local_only {
                 (
                     tr.network_value_local.to_string(),
-                    C_GREEN,
+                    th.green,
                     tr.network_hint_local,
-                    C_FAINT,
+                    th.faint,
                 )
             } else if snap.connected && snap.linked {
                 (
                     tr.network_value_online.to_string(),
-                    C_AMBER,
+                    th.amber,
                     tr.network_hint_online_linked,
-                    C_FAINT,
+                    th.faint,
                 )
             } else if snap.connected {
                 (
                     tr.network_value_online.to_string(),
-                    C_AMBER,
+                    th.amber,
                     tr.network_hint_online_waiting,
-                    C_FAINT,
+                    th.faint,
                 )
             } else {
                 (
                     tr.network_value_online_offline.to_string(),
-                    C_AMBER,
+                    th.amber,
                     tr.network_hint_online_connecting,
-                    C_FAINT,
+                    th.faint,
                 )
             };
-            let net_dot_color = if snap.local_only { C_GREEN } else { C_AMBER };
+            let net_dot_color = if snap.local_only { th.green } else { th.amber };
             fill_circle(mem, ndx, ndy, ndr, net_dot_color);
             let (net_hint, net_hint_color) = match &self.network_feedback {
                 Some((text, until, color)) if now < *until => (text.as_str(), *color),
@@ -1871,54 +2233,54 @@ impl GuiState {
             );
 
             // ---- online (Telegram bot) card
-            fill_round(mem, &l.online_card, l.radius_lg, C_CARD, C_CARD_BORDER);
+            fill_round(mem, &l.online_card, l.radius_lg, th.card, th.card_border, pen);
             draw_text(
                 mem,
                 tr.online_title,
                 &l.online_title,
                 self.fonts.heading,
-                C_MUTED,
+                th.muted,
                 start,
             );
             let (dot_x, dot_y, dot_r) = l.online_dot;
             let dot_color = if snap.local_only {
-                C_MUTED
+                th.muted
             } else if !snap.connected {
-                C_AMBER
+                th.amber
             } else if snap.linked {
-                C_GREEN
+                th.green
             } else {
-                C_ACCENT
+                th.accent
             };
             fill_circle(mem, dot_x, dot_y, dot_r, dot_color);
             let (value, value_color, hint, hint_color) = if snap.local_only {
                 (
                     tr.online_blocked.to_string(),
-                    C_MUTED,
+                    th.muted,
                     tr.online_hint_blocked,
-                    C_FAINT,
+                    th.faint,
                 )
             } else if !snap.connected {
                 (
                     tr.online_connecting.to_string(),
-                    C_AMBER,
+                    th.amber,
                     tr.online_hint_connecting,
-                    C_FAINT,
+                    th.faint,
                 )
             } else if snap.linked {
                 let who = snap.username.as_deref().unwrap_or("Telegram");
                 (
                     format!("{} {who}", tr.online_linked_prefix),
-                    C_GREEN,
+                    th.green,
                     tr.online_hint_linked,
-                    C_FAINT,
+                    th.faint,
                 )
             } else {
                 (
                     format_online_code(&snap.code),
-                    C_ACCENT,
+                    th.accent,
                     tr.online_hint_code,
-                    C_FAINT,
+                    th.faint,
                 )
             };
             draw_text(
@@ -1939,20 +2301,20 @@ impl GuiState {
             );
 
             // ---- in-app update card
-            fill_round(mem, &l.update_card, l.radius_lg, C_CARD, C_CARD_BORDER);
+            fill_round(mem, &l.update_card, l.radius_lg, th.card, th.card_border, pen);
             draw_text(
                 mem,
                 tr.update_title,
                 &l.update_title,
                 self.fonts.heading,
-                C_MUTED,
+                th.muted,
                 start,
             );
             let update_blocked = snap.local_only;
             let (update_line, update_color) = if update_blocked {
-                (tr.update_blocked.to_string(), C_AMBER)
+                (tr.update_blocked.to_string(), th.amber)
             } else {
-                update_text(lang, &self.update_state)
+                update_text(lang, &self.update_state, th)
             };
             draw_text(
                 mem,
@@ -1965,13 +2327,13 @@ impl GuiState {
             let update_busy = self.update_state.is_busy() || update_blocked;
             let update_hover = !update_busy && self.hover == Some(HitAction::Update);
             let (fill, border, txt) = if update_busy {
-                (C_BTN, C_BTN_BORDER, C_MUTED)
+                (th.btn, th.btn_border, th.muted)
             } else if update_hover {
-                (C_ACCENT_HOVER, C_ACCENT_HOVER, C_ACCENT_TEXT)
+                (th.accent_hover, th.accent_hover, th.accent_text)
             } else {
-                (C_ACCENT, C_ACCENT, C_ACCENT_TEXT)
+                (th.accent, th.accent, th.accent_text)
             };
-            fill_round(mem, &l.update_btn, l.radius_sm, fill, border);
+            fill_round(mem, &l.update_btn, l.radius_sm, fill, border, pen);
             let update_label = if update_busy { tr.update_busy } else { tr.update_btn };
             draw_text(mem, update_label, &l.update_btn, self.fonts.btn, txt, center);
 
@@ -2099,6 +2461,7 @@ impl GuiState {
             }
             HitAction::Step(setting, dir) => self.step_setting(setting, dir),
             HitAction::Language => self.toggle_language(),
+            HitAction::Theme(index) => self.select_theme(index),
             HitAction::Startup => self.toggle_startup(),
             HitAction::LocalOnly => self.toggle_local_only(),
             HitAction::Update => {
@@ -2144,7 +2507,7 @@ impl GuiState {
                 self.settings_feedback = Some((
                     self.lang.tr().saved.to_string(),
                     Instant::now() + Duration::from_millis(1800),
-                    C_GREEN,
+                    self.theme.green,
                 ));
             }
             Err(_) => {
@@ -2152,7 +2515,7 @@ impl GuiState {
                 self.settings_feedback = Some((
                     self.lang.tr().save_failed.to_string(),
                     Instant::now() + Duration::from_millis(3500),
-                    C_RED,
+                    self.theme.red,
                 ));
             }
         }
@@ -2177,14 +2540,14 @@ impl GuiState {
                 self.startup_feedback = Some((
                     self.lang.tr().saved.to_string(),
                     Instant::now() + Duration::from_millis(1800),
-                    C_GREEN,
+                    self.theme.green,
                 ));
             }
             Err(err) => {
                 self.startup_feedback = Some((
                     startup_error(self.lang, &err),
                     Instant::now() + Duration::from_millis(4000),
-                    C_RED,
+                    self.theme.red,
                 ));
             }
         }
@@ -2212,7 +2575,7 @@ impl GuiState {
                 self.network_feedback = Some((
                     self.lang.tr().saved.to_string(),
                     Instant::now() + Duration::from_millis(1800),
-                    C_GREEN,
+                    self.theme.green,
                 ));
             }
             Err(_) => {
@@ -2220,7 +2583,7 @@ impl GuiState {
                 self.network_feedback = Some((
                     self.lang.tr().save_failed.to_string(),
                     Instant::now() + Duration::from_millis(3500),
-                    C_RED,
+                    self.theme.red,
                 ));
             }
         }
@@ -2261,6 +2624,7 @@ impl GuiState {
                 self as *mut GuiState,
                 gui_save_pin,
                 self.lang,
+                self.theme,
             );
             let ptr = Box::into_raw(dialog);
             let mut rc = rect(0, 0, (*ptr).layout.client_w, (*ptr).layout.client_h);
@@ -2295,6 +2659,7 @@ impl GuiState {
             match created {
                 Ok(hwnd) => {
                     self.dialog = Some(hwnd);
+                    apply_title_bar_theme(hwnd, self.theme);
                     let _ = EnableWindow(self.hwnd, false);
                     let _ = ShowWindow(hwnd, SW_SHOWNORMAL);
                     let _ = SetForegroundWindow(hwnd);
@@ -2345,7 +2710,7 @@ struct DialogLayout {
 }
 
 impl DialogLayout {
-    fn compute(k: f32) -> Self {
+    fn compute(k: f32, theme: &Theme) -> Self {
         let p = |v: i32| -> i32 { ((v as f32) * k).round() as i32 };
         let w = p(400);
         let left = p(24);
@@ -2365,7 +2730,7 @@ impl DialogLayout {
             btn_gen: rect(left, btn_top, left + p(124), btn_bottom),
             btn_save,
             btn_cancel: rect(btn_save.left - p(10) - p(84), btn_top, btn_save.left - p(10), btn_bottom),
-            radius_sm: p(9),
+            radius_sm: p(theme.radius_button),
         }
     }
 }
@@ -2376,6 +2741,7 @@ struct PinDialog {
     hinst: HINSTANCE,
     k: f32,
     lang: Lang,
+    theme: &'static Theme,
     fonts: *const Fonts,
     layout: DialogLayout,
     edit: HWND,
@@ -2399,6 +2765,7 @@ impl PinDialog {
         owner_ctx: *mut GuiState,
         on_save: SaveCallback,
         lang: Lang,
+        theme: &'static Theme,
     ) -> Box<Self> {
         Box::new(Self {
             hwnd: HWND(std::ptr::null_mut()),
@@ -2406,15 +2773,16 @@ impl PinDialog {
             hinst,
             k,
             lang,
+            theme,
             fonts,
-            layout: DialogLayout::compute(k),
+            layout: DialogLayout::compute(k, theme),
             edit: HWND(std::ptr::null_mut()),
-            edit_brush: CreateSolidBrush(C_INPUT_BG),
-            bg_brush: CreateSolidBrush(C_BG),
+            edit_brush: CreateSolidBrush(theme.input_bg),
+            bg_brush: CreateSolidBrush(theme.bg),
             hover: None,
             tracking: false,
             status: String::new(),
-            status_color: C_MUTED,
+            status_color: theme.muted,
             edit_old_proc: 0,
             owner_ctx,
             on_save,
@@ -2461,7 +2829,7 @@ impl PinDialog {
             let _ = SetFocus(Some(self.edit));
             SendMessageW(self.edit, EM_SETSEL, Some(WPARAM(0)), Some(LPARAM(-1)));
         }
-        self.set_status(self.lang.tr().dlg_new_code, C_MUTED);
+        self.set_status(self.lang.tr().dlg_new_code, self.theme.muted);
     }
 
     fn save(&mut self) {
@@ -2469,7 +2837,7 @@ impl PinDialog {
         let clean = match validate_pin(&raw) {
             Ok(pin) => pin,
             Err(_) => {
-                self.set_status(self.lang.tr().dlg_invalid, C_RED);
+                self.set_status(self.lang.tr().dlg_invalid, self.theme.red);
                 unsafe {
                     let _ = SetFocus(Some(self.edit));
                 }
@@ -2483,24 +2851,26 @@ impl PinDialog {
                 }
             }
             Err(err) => {
-                self.set_status(err, C_RED);
+                self.set_status(err, self.theme.red);
             }
         }
     }
 
     unsafe fn draw_button(&self, hdc: HDC, rc: &RECT, label: &str, primary: bool, hovered: bool) {
+        let th = self.theme;
+        let pen = stroke_px(th, self.k);
         let (fill, border, text) = if primary {
             if hovered {
-                (C_ACCENT_HOVER, C_ACCENT_HOVER, C_ACCENT_TEXT)
+                (th.accent_hover, th.accent_hover, th.accent_text)
             } else {
-                (C_ACCENT, C_ACCENT, C_ACCENT_TEXT)
+                (th.accent, th.accent, th.accent_text)
             }
         } else if hovered {
-            (C_BTN_HOVER, C_BTN_BORDER_HOVER, C_TEXT)
+            (th.btn_hover, th.btn_border_hover, th.text)
         } else {
-            (C_BTN, C_BTN_BORDER, C_TEXT)
+            (th.btn, th.btn_border, th.text)
         };
-        fill_round(hdc, rc, self.layout.radius_sm, fill, border);
+        fill_round(hdc, rc, self.layout.radius_sm, fill, border, pen);
         draw_text(hdc, label, rc, (*self.fonts).btn, text, align_center(self.lang));
     }
 
@@ -2512,14 +2882,17 @@ impl PinDialog {
         let mem = CreateCompatibleDC(Some(hdc));
         let bmp = CreateCompatibleBitmap(hdc, rc.right.max(1), rc.bottom.max(1));
         let old = SelectObject(mem, HGDIOBJ(bmp.0));
+        let th = self.theme;
+        let pen = stroke_px(th, self.k);
         FillRect(mem, &rc, self.bg_brush);
+        draw_backdrop(mem, &rc, th, self.k);
 
         let l = &self.layout;
         let f = &*self.fonts;
         let tr = self.lang.tr();
         let start = align_start(self.lang);
-        draw_text(mem, tr.dlg_title, &l.title, f.heading, C_TEXT, start);
-        draw_text(mem, tr.dlg_desc, &l.desc, f.small, C_MUTED, start);
+        draw_text(mem, tr.dlg_title, &l.title, f.heading, th.text, start);
+        draw_text(mem, tr.dlg_desc, &l.desc, f.small, th.muted, start);
 
         // frame behind the native EDIT control, coloured by focus state
         let focused = GetFocus() == self.edit;
@@ -2529,8 +2902,9 @@ impl PinDialog {
             mem,
             &frame,
             l.radius_sm,
-            C_INPUT_BG,
-            if focused { C_ACCENT } else { C_BTN_BORDER },
+            th.input_bg,
+            if focused { th.accent } else { th.btn_border },
+            pen,
         );
 
         if !self.status.is_empty() {
@@ -2724,8 +3098,8 @@ unsafe extern "system" fn dialog_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPAR
             let d = &*ptr;
             let hdc = HDC(wp.0 as *mut c_void);
             SetBkMode(hdc, TRANSPARENT);
-            SetBkColor(hdc, C_INPUT_BG);
-            SetTextColor(hdc, C_ACCENT);
+            SetBkColor(hdc, d.theme.input_bg);
+            SetTextColor(hdc, d.theme.accent);
             LRESULT(d.edit_brush.0 as isize)
         }
         WM_MOUSEMOVE => {
@@ -3003,8 +3377,24 @@ pub fn run_gui(options: GuiOptions, shutdown: Shutdown) -> Result<GuiExit, Strin
 
         let module = GetModuleHandleW(None).map_err(|e| format!("GetModuleHandleW: {e}"))?;
         let hinst = HINSTANCE(module.0);
-        let bg_brush = CreateSolidBrush(C_BG);
-        let icon = LoadIconW(None, IDI_APPLICATION).unwrap_or_default();
+        let (lang, theme) = {
+            let saved = options.state.config.blocking_read();
+            let lang = Lang::from_setting(saved.lang.as_deref(), Lang::system());
+            let theme = themes::resolve(saved.theme.as_deref());
+            (lang, theme)
+        };
+        let bg_brush = CreateSolidBrush(theme.bg);
+        // Resource id 1 is the icon embedded by build.rs from assets/icon.ico.
+        let icon_id = PCWSTR(1 as *const u16);
+        let large = GetSystemMetrics(SM_CXICON);
+        let small_w = GetSystemMetrics(SM_CXSMICON);
+        let small_h = GetSystemMetrics(SM_CYSMICON);
+        let icon = LoadImageW(Some(hinst), icon_id, IMAGE_ICON, large, large, LR_SHARED)
+            .map(|handle| HICON(handle.0))
+            .unwrap_or_else(|_| LoadIconW(None, IDI_APPLICATION).unwrap_or_default());
+        let icon_sm = LoadImageW(Some(hinst), icon_id, IMAGE_ICON, small_w, small_h, LR_SHARED)
+            .map(|handle| HICON(handle.0))
+            .unwrap_or(icon);
         let cursor = LoadCursorW(None, IDC_ARROW).unwrap_or_default();
 
         let main_class = WNDCLASSEXW {
@@ -3019,7 +3409,7 @@ pub fn run_gui(options: GuiOptions, shutdown: Shutdown) -> Result<GuiExit, Strin
             hbrBackground: bg_brush,
             lpszMenuName: PCWSTR::null(),
             lpszClassName: MAIN_CLASS,
-            hIconSm: icon,
+            hIconSm: icon_sm,
         };
         let dialog_class = WNDCLASSEXW {
             lpszClassName: DIALOG_CLASS,
@@ -3032,13 +3422,9 @@ pub fn run_gui(options: GuiOptions, shutdown: Shutdown) -> Result<GuiExit, Strin
             return Err("Could not register the window class".to_string());
         }
 
-        let lang = {
-            let saved = options.state.config.blocking_read().lang.clone();
-            Lang::from_setting(saved.as_deref(), Lang::system())
-        };
         let entries = options.entries;
         let updater_exit = Arc::clone(&options.updater);
-        let layout = Layout::compute(k, &entries, lang);
+        let layout = Layout::compute(k, &entries, lang, theme);
         let style = main_window_style();
 
         // Open at the natural content height, but never taller than the work
@@ -3084,6 +3470,7 @@ pub fn run_gui(options: GuiOptions, shutdown: Shutdown) -> Result<GuiExit, Strin
             dpi,
             hinst,
             lang,
+            theme,
         ));
         let state_ptr = Box::into_raw(state);
         let title = wide("PC Remote Agent");
@@ -3110,6 +3497,7 @@ pub fn run_gui(options: GuiOptions, shutdown: Shutdown) -> Result<GuiExit, Strin
             }
         };
 
+        apply_title_bar_theme(hwnd, theme);
         let _ = ShowWindow(hwnd, SW_SHOWNORMAL);
         let _ = UpdateWindow(hwnd);
         (*state_ptr).relayout();
@@ -3257,7 +3645,7 @@ mod tests {
         let ar_fields = [
             ar.title, ar.pin_label, ar.copy, ar.copied, ar.change_pin,
             ar.pin_hint_copy, ar.pin_hint_hidden, ar.addr_title, ar.no_lan,
-            ar.settings_title, ar.settings_note, ar.saved, ar.save_failed, ar.quality,
+            ar.theme_title, ar.settings_title, ar.settings_note, ar.saved, ar.save_failed, ar.quality,
             ar.resolution,
             ar.fps, ar.status_none, ar.status_one, ar.note_normal,
             ar.note_dry_run, ar.close_title, ar.close_text, ar.dlg_caption, ar.dlg_title,
@@ -3278,7 +3666,7 @@ mod tests {
         let en_fields = [
             en.title, en.pin_label, en.copy, en.copied, en.change_pin,
             en.pin_hint_copy, en.pin_hint_hidden, en.addr_title, en.no_lan,
-            en.settings_title, en.settings_note, en.saved, en.save_failed, en.quality,
+            en.theme_title, en.settings_title, en.settings_note, en.saved, en.save_failed, en.quality,
             en.resolution,
             en.fps, en.status_none, en.status_one, en.note_normal,
             en.note_dry_run, en.close_title, en.close_text, en.dlg_caption, en.dlg_title,
@@ -3316,27 +3704,35 @@ mod tests {
 
             // Update card wording exists in both languages and keeps the
             // version/percent/error details from the shared update state.
-            let idle = update_text(lang, &UpdateState::Idle);
+            let th = themes::default_theme();
+            let idle = update_text(lang, &UpdateState::Idle, th);
             assert_eq!(idle.0, lang.tr().update_idle);
             assert_eq!(has_arabic(&idle.0), lang == Lang::Ar);
-            let checking = update_text(lang, &UpdateState::Checking);
+            let checking = update_text(lang, &UpdateState::Checking, th);
             assert_eq!(checking.0, lang.tr().update_checking);
-            let current = update_text(lang, &UpdateState::UpToDate { version: "1.3.0".into() });
+            let current = update_text(lang, &UpdateState::UpToDate { version: "1.3.0".into() }, th);
             assert!(current.0.contains("1.3.0"));
-            assert_eq!(current.1, C_GREEN);
+            assert_eq!(current.1, th.green);
             let downloading = update_text(
                 lang,
                 &UpdateState::Downloading { version: "1.4.0".into(), percent: 42 },
+                th,
             );
             assert!(downloading.0.contains("1.4.0") && downloading.0.contains("42%"));
-            assert_eq!(downloading.1, C_ACCENT);
-            let installing = update_text(lang, &UpdateState::Installing { version: "1.4.0".into() });
+            assert_eq!(downloading.1, th.accent);
+            let installing =
+                update_text(lang, &UpdateState::Installing { version: "1.4.0".into() }, th);
             assert!(installing.0.contains("1.4.0"));
-            let restarting = update_text(lang, &UpdateState::Restarting { version: "1.4.0".into() });
+            let restarting =
+                update_text(lang, &UpdateState::Restarting { version: "1.4.0".into() }, th);
             assert!(restarting.0.contains("1.4.0"));
-            let failed = update_text(lang, &UpdateState::Failed { message: "checksum mismatch".into() });
+            let failed = update_text(
+                lang,
+                &UpdateState::Failed { message: "checksum mismatch".into() },
+                th,
+            );
             assert!(failed.0.contains("checksum mismatch"));
-            assert_eq!(failed.1, C_RED);
+            assert_eq!(failed.1, th.red);
             for text in [&idle.0, &checking.0, &current.0, &downloading.0, &installing.0, &restarting.0, &failed.0] {
                 assert_eq!(has_arabic(text), lang == Lang::Ar, "unexpected language: {text}");
             }
@@ -3360,13 +3756,17 @@ mod tests {
             AddrEntry::Url { url: "http://192.168.1.10:8765".to_string(), lan: true },
             AddrEntry::NoLan,
         ];
-        let ar = Layout::compute(1.0, &entries, Lang::Ar);
-        let en = Layout::compute(1.0, &entries, Lang::En);
+        let th = themes::default_theme();
+        let ar = Layout::compute(1.0, &entries, Lang::Ar, th);
+        let en = Layout::compute(1.0, &entries, Lang::En, th);
         assert_eq!(ar.client_w, 580);
         assert_eq!(en.client_w, 580);
         assert_eq!(ar.client_h, en.client_h);
         let w = 580;
         for (a, e) in [
+            (ar.theme_card, en.theme_card),
+            (ar.theme_title, en.theme_title),
+            (ar.theme_name, en.theme_name),
             (ar.pin_card, en.pin_card),
             (ar.addr_card, en.addr_card),
             (ar.settings_card, en.settings_card),
@@ -3405,6 +3805,9 @@ mod tests {
             (ar.rows[0].copy.unwrap(), en.rows[0].copy.unwrap()),
         ] {
             assert_eq!(e, mirror_rect(a, w), "rectangle was not mirrored for English");
+        }
+        for (a, e) in ar.theme_swatches.iter().zip(&en.theme_swatches) {
+            assert_eq!(*e, mirror_rect(*a, w));
         }
         for i in 0..3 {
             assert_eq!(en.settings[i].minus, mirror_rect(ar.settings[i].minus, w));
@@ -3448,7 +3851,7 @@ mod tests {
         assert!(en.startup_title.right < en.startup_btn.left);
 
         for lang in [Lang::Ar, Lang::En] {
-            let layout = Layout::compute(1.0, &entries, lang);
+            let layout = Layout::compute(1.0, &entries, lang, th);
             let hits = build_hits(&layout, &entries);
             assert!(hits
                 .iter()
@@ -3463,7 +3866,10 @@ mod tests {
                 .iter()
                 .any(|h| h.action == HitAction::LocalOnly && h.rect == layout.network_btn));
             assert_eq!(hits.iter().filter(|h| matches!(h.action, HitAction::CopyUrl(_))).count(), 1);
-            assert_eq!(hits.len(), 13);
+            for (i, swatch) in layout.theme_swatches.iter().enumerate() {
+                assert!(hits.iter().any(|h| h.action == HitAction::Theme(i) && h.rect == *swatch));
+            }
+            assert_eq!(hits.len(), 13 + themes::THEMES.len());
             for hit in &hits {
                 assert!(
                     hit.rect.left >= 0
@@ -3493,20 +3899,21 @@ mod tests {
             AddrEntry::Url { url: "http://192.168.1.10:8765".to_string(), lan: true },
             AddrEntry::NoLan,
         ];
+        let th = themes::default_theme();
         // Wide window: the content column is capped at 840 and centred.
-        let wide = Layout::compute_in(1.0, &entries, Lang::Ar, 1400, 0);
+        let wide = Layout::compute_in(1.0, &entries, Lang::Ar, th, 1400, 0);
         assert_eq!(wide.client_w, 840);
         assert_eq!(wide.pin_card.left, 24 + (1400 - 840) / 2);
         assert_eq!(wide.pin_card.right, 1400 - 24 - (1400 - 840) / 2);
 
         // Normal window: content fills the width with 24px margins.
-        let mid = Layout::compute_in(1.0, &entries, Lang::Ar, 600, 0);
+        let mid = Layout::compute_in(1.0, &entries, Lang::Ar, th, 600, 0);
         assert_eq!(mid.client_w, 600);
         assert_eq!(mid.pin_card.left, 24);
         assert_eq!(mid.pin_card.right, 576);
 
         // Narrower than the minimum column: kept at the 480 logical px width.
-        let narrow = Layout::compute_in(1.0, &entries, Lang::Ar, 400, 0);
+        let narrow = Layout::compute_in(1.0, &entries, Lang::Ar, th, 400, 0);
         assert_eq!(narrow.client_w, 480);
         assert_eq!(narrow.pin_card.left, 24);
         assert_eq!(narrow.pin_card.right, 456);
@@ -3517,8 +3924,8 @@ mod tests {
         assert!(resolution_value_w >= 88, "resolution value too narrow: {resolution_value_w}");
 
         // Scrolling shifts every row and status dot up, keeping virtual height.
-        let top = Layout::compute_in(1.0, &entries, Lang::Ar, 600, 0);
-        let scrolled = Layout::compute_in(1.0, &entries, Lang::Ar, 600, 120);
+        let top = Layout::compute_in(1.0, &entries, Lang::Ar, th, 600, 0);
+        let scrolled = Layout::compute_in(1.0, &entries, Lang::Ar, th, 600, 120);
         assert_eq!(scrolled.client_h, top.client_h);
         assert_eq!(scrolled.online_card.top, top.online_card.top - 120);
         assert_eq!(scrolled.online_hint.bottom, top.online_hint.bottom - 120);
@@ -3539,8 +3946,8 @@ mod tests {
         assert!(top.client_h > 300, "content should need scrolling in a 300px tall window");
 
         // English in a wide window mirrors inside the centred column.
-        let en_wide = Layout::compute_in(1.0, &entries, Lang::En, 1400, 0);
-        let en_ref = Layout::compute_in(1.0, &entries, Lang::En, 840, 0);
+        let en_wide = Layout::compute_in(1.0, &entries, Lang::En, th, 1400, 0);
+        let en_ref = Layout::compute_in(1.0, &entries, Lang::En, th, 840, 0);
         let offset = (1400 - 840) / 2;
         assert_eq!(en_wide.status_pill.left, en_ref.status_pill.left + offset);
         assert_eq!(en_wide.status_pill.right, en_ref.status_pill.right + offset);
@@ -3549,6 +3956,97 @@ mod tests {
         // Hit regions of the wide layout stay inside the centred column.
         for hit in build_hits(&wide, &entries) {
             assert!(hit.rect.left >= 24 + offset && hit.rect.right <= 1400 - 24 - offset);
+        }
+    }
+
+    #[test]
+    fn theme_registry_resolves_ids_and_falls_back_to_obsidian() {
+        assert_eq!(themes::THEMES.len(), 10);
+        assert_eq!(themes::default_theme().id, "obsidian");
+        assert_eq!(themes::resolve(None).id, "obsidian");
+        assert_eq!(themes::resolve(Some("")).id, "obsidian");
+        assert_eq!(themes::resolve(Some("no-such-theme")).id, "obsidian");
+        assert_eq!(themes::resolve(Some(" MATRIX ")).id, "matrix");
+        assert_eq!(themes::resolve(Some("Win95")).id, "win95");
+        let mut ids: Vec<&str> = themes::THEMES.iter().map(|theme| theme.id).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        assert_eq!(ids.len(), themes::THEMES.len(), "theme ids must be unique");
+        for theme in &themes::THEMES {
+            assert!(!theme.name.is_empty());
+            assert!(!theme.name_ar.is_empty());
+            assert!(
+                theme.name_ar.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c)),
+                "Arabic theme name missing Arabic text: {}",
+                theme.name_ar
+            );
+            assert!(theme.stroke_w > 0.0);
+            assert!(theme.radius_card >= 0);
+            assert!(theme.radius_soft >= 0);
+            assert!(theme.radius_button >= 0);
+            assert!(theme.radius_chip >= 0);
+            assert!(theme.radius_value >= 0);
+            assert_ne!(theme.text, theme.bg);
+            assert_ne!(theme.text, theme.card);
+            assert_ne!(theme.muted, theme.text);
+            assert_ne!(theme.accent, theme.bg);
+        }
+        let light: Vec<&str> =
+            themes::THEMES.iter().filter(|theme| theme.light).map(|theme| theme.id).collect();
+        assert_eq!(light, vec!["win95"]);
+        assert_eq!(theme_label(themes::resolve(Some("win95")), Lang::En), "Windows 95");
+        assert_eq!(theme_label(themes::resolve(Some("win95")), Lang::Ar), "ويندوز 95");
+    }
+
+    #[test]
+    fn theme_controls_corner_radii_strokes_and_swatch_hits() {
+        let entries = vec![AddrEntry::NoLan];
+        let obsidian = themes::resolve(Some("obsidian"));
+        let win95 = themes::resolve(Some("win95"));
+        let dos = themes::resolve(Some("dos"));
+        let ar = Layout::compute(1.0, &entries, Lang::Ar, obsidian);
+        let win = Layout::compute(1.0, &entries, Lang::Ar, win95);
+        assert_eq!(ar.radius_lg, obsidian.radius_card);
+        assert_eq!(ar.radius_md, obsidian.radius_soft);
+        assert_eq!(ar.radius_sm, obsidian.radius_button);
+        assert_eq!(ar.radius_chip, obsidian.radius_chip);
+        assert_eq!(ar.radius_value, obsidian.radius_value);
+        assert_eq!(win.radius_lg, win95.radius_card);
+        assert_eq!(win.radius_md, win95.radius_soft);
+        assert_eq!(win.radius_sm, win95.radius_button);
+        assert_eq!(win.radius_chip, win95.radius_chip);
+        assert_eq!(win.radius_value, win95.radius_value);
+        for layout in [&ar, &win] {
+            assert_eq!(layout.theme_swatches.len(), themes::THEMES.len());
+            for swatch in &layout.theme_swatches {
+                assert!(swatch.left >= layout.theme_card.left + 12);
+                assert!(swatch.right <= layout.theme_card.right - 12);
+                assert!(swatch.top >= layout.theme_card.top + 36);
+                assert!(swatch.bottom <= layout.theme_card.bottom);
+            }
+            for pair in layout.theme_swatches.windows(2) {
+                let disjoint = pair[0].right <= pair[1].left || pair[1].right <= pair[0].left;
+                assert!(disjoint, "theme swatches must not overlap");
+            }
+            assert!(layout.theme_card.bottom < layout.pin_card.top);
+        }
+        // Swatches follow reading order: first on the right in Arabic, left in English.
+        assert!(ar.theme_swatches[0].left > ar.theme_swatches[9].left);
+        let en = Layout::compute(1.0, &entries, Lang::En, win95);
+        assert!(en.theme_swatches[0].left < en.theme_swatches[9].left);
+        // Stroke width follows the theme (DOS uses 2 logical px, Obsidian 1).
+        assert_eq!(stroke_px(obsidian, 1.0), 1);
+        assert_eq!(stroke_px(dos, 1.0), 2);
+        assert_eq!(stroke_px(dos, 1.5), 3);
+        // Every theme keeps the stream quality columns readable at the default width.
+        for theme in &themes::THEMES {
+            let layout = Layout::compute(1.0, &entries, Lang::En, theme);
+            let hits = build_hits(&layout, &entries);
+            assert_eq!(
+                hits.iter().filter(|hit| matches!(hit.action, HitAction::Theme(_))).count(),
+                themes::THEMES.len()
+            );
+            assert!(layout.client_h > layout.theme_card.bottom);
         }
     }
 }
