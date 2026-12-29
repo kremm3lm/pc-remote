@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Hand-written view/drawable attributes for the custom theme skinning classes:
+    ThemeFrameDrawable  background frames (cards, chips, buttons, bars, dialogs)
+    ThemeBarDrawable    progress bars, ring gauges and equalizer bars
+    ThemeArtView        decorative per-theme artwork (palm, icons, grid blocks)
+  Palette, radii and strokes come from values/themes.xml via ?attr/..., so these
+  classes follow the active theme automatically.
+-->
+<resources>
+    <declare-styleable name="ThemeFrameDrawable">
+        <attr name="tf_role" format="string" />
+        <attr name="tf_focus" format="boolean" />
+    </declare-styleable>
+    <declare-styleable name="ThemeBarDrawable">
+        <attr name="tb_tone" format="string" />
+        <attr name="tb_mode" format="string" />
+        <attr name="tb_label" format="boolean" />
+    </declare-styleable>
+    <declare-styleable name="ThemeArtView">
+        <attr name="ta_art" format="string" />
+    </declare-styleable>
+</resources>

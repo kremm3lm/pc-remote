@@ -1,21 +1,3 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:id="@android:id/background">
-        <shape android:shape="rectangle">
-            <corners android:radius="?attr/radius_progress" />
-            <solid android:color="?attr/bar_bg" />
-        </shape>
-    </item>
-    <item android:id="@android:id/progress">
-        <clip>
-            <shape android:shape="rectangle">
-                <corners android:radius="?attr/radius_progress" />
-                <gradient
-                    android:angle="0"
-                    android:endColor="?attr/bar_amber_end"
-                    android:startColor="?attr/bar_amber_start"
-                    android:type="linear" />
-            </shape>
-        </clip>
-    </item>
-</layer-list>
+<!-- Theme-aware custom background drawable; drawn by ThemeFrameDrawable. -->
+<com.pcremote.app.ThemeBarDrawable xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" app:tb_tone="amber" app:tb_mode="bar" />

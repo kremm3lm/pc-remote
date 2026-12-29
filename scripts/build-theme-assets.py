@@ -559,6 +559,7 @@ def style_items(theme: dict) -> list[tuple[str, str]]:
         items.append((dim, theme["dims"][dim]))
     items.append(("theme_bg", f"@drawable/bg_theme_{theme['id']}"))
     items.append(("is_light_theme", "true" if theme["light"] else "false"))
+    items.append(("theme_id", theme["id"]))
     return items
 
 
@@ -580,9 +581,10 @@ def attrs_xml() -> str:
         out.append(f"    <attr name=\"{dim}\" format=\"dimension\" />")
     out.extend([
         "",
-        "    <!-- Backdrop drawable (bg_theme_*) and light/dark flag -->",
+        "    <!-- Backdrop drawable (bg_theme_*), light/dark flag and theme id -->",
         "    <attr name=\"theme_bg\" format=\"reference\" />",
         "    <attr name=\"is_light_theme\" format=\"boolean\" />",
+        "    <attr name=\"theme_id\" format=\"string\" />",
         "</resources>",
         "",
     ])
@@ -984,10 +986,13 @@ def main() -> None:
     (AGENT_SRC / "themes.rs").write_text(agent_themes_rs(), encoding="utf-8", newline="\n")
     build_tiles()
     build_preview()
+    from theme_dashboards import build_dashboards
+    dashboards = build_dashboards(RES / "layout", THEMES)
     print(f"themes: {len(THEMES)} -> {VALUES / 'themes.xml'}")
     print(f"backdrops: {len(THEMES)} -> {DRAWABLE / 'bg_theme_*.xml'}")
     print(f"agent themes -> {AGENT_SRC / 'themes.rs'}")
     print(f"tiles: 7 -> {DRAWABLE_NODPI}")
+    print(f"dashboards: {dashboards} -> {RES / 'layout'}")
     print(f"preview -> {DESIGN / 'preview.png'}")
 
 

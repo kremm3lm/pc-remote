@@ -1,10 +1,3 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="rectangle">
-    <corners android:radius="?attr/radius_logo" />
-    <gradient
-        android:angle="315"
-        android:endColor="?attr/cyan"
-        android:startColor="?attr/primary"
-        android:type="linear" />
-</shape>
+<!-- Theme-aware custom background drawable; drawn by ThemeFrameDrawable. -->
+<com.pcremote.app.ThemeFrameDrawable xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" app:tf_role="logo" />

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Theme-aware custom background drawable; drawn by ThemeFrameDrawable. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:color="?attr/ripple">
+    <item>
+        <com.pcremote.app.ThemeFrameDrawable xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" app:tf_role="power_emerald" />
+    </item>
+</ripple>

@@ -1,21 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<selector xmlns:android="http://schemas.android.com/apk/res/android">
+<!-- Theme-aware custom background drawable; drawn by ThemeFrameDrawable. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
     <item android:state_focused="true">
-        <shape android:shape="rectangle">
-            <corners android:radius="?attr/radius_input" />
-            <solid android:color="?attr/input_bg" />
-            <stroke
-                android:width="?attr/stroke_focus"
-                android:color="?attr/primary" />
-        </shape>
+        <com.pcremote.app.ThemeFrameDrawable xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" app:tf_role="input" app:tf_focus="true" />
     </item>
     <item>
-        <shape android:shape="rectangle">
-            <corners android:radius="?attr/radius_input" />
-            <solid android:color="?attr/input_bg" />
-            <stroke
-                android:width="?attr/stroke_input"
-                android:color="?attr/stroke" />
-        </shape>
+        <com.pcremote.app.ThemeFrameDrawable xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" app:tf_role="input" />
     </item>
 </selector>

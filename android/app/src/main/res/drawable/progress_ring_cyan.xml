@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Theme-aware custom background drawable; drawn by ThemeFrameDrawable. -->
+<com.pcremote.app.ThemeBarDrawable xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" app:tb_tone="cyan" app:tb_mode="ring" app:tb_label="true" />

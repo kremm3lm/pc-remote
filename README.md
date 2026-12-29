@@ -4,7 +4,7 @@
 
 **Control your Windows PC from your Android phone — on your local Wi-Fi or from anywhere with a Telegram bot. Lightweight, native, and bilingual.**
 
-[![Version](https://img.shields.io/badge/version-1.8.0-22D3EE?style=flat-square)](https://github.com/kremm3lm/pc-remote/releases/tag/v1.8.0)
+[![Version](https://img.shields.io/badge/version-1.8.1-22D3EE?style=flat-square)](https://github.com/kremm3lm/pc-remote/releases/tag/v1.8.1)
 [![Agent](https://img.shields.io/badge/agent-Rust%20%E2%80%A2%20~2.0%20MB-10B981?style=flat-square&logo=rust&logoColor=white)](agent/)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20%E2%80%A2%20~550%20KB-3DDC84?style=flat-square&logo=android&logoColor=white)](android/)
 [![Relay](https://img.shields.io/badge/relay-Cloudflare%20free-F38020?style=flat-square&logo=cloudflare&logoColor=white)](cloudflare/)
@@ -22,9 +22,9 @@ A fast, zero-bloat remote control suite pairing a **native Rust Windows agent** 
 
 ## ✨ Key Features
 
-- **10 Built-in Themes (new in 1.8.0):** **Obsidian** (default dark-navy UI, `#05070B` / `#131A26`, cyan/emerald accents) plus nine selectable themes — **Matrix HUD**, **Aurora Glass**, **Retro DOS**, **Pixel Grid**, **Tactical HUD**, **Windows 95**, **Cockpit**, **Synthwave**, and **Cyberpunk** — switched live from **Settings → Theme** in the Android app or the **Window theme** card in the Windows agent. Each theme restyles colors, corner radii, border widths, icon ink, progress bars, and the textured page/backdrop; on Windows it also themes the PIN dialog and the native title bar. Custom SVG line icons and zero system-dialog clutter.
+- **10 Built-in Themes (new in 1.8.0, fully custom-painted in 1.8.1):** **Obsidian** (default dark-navy UI, `#05070B` / `#131A26`, cyan/emerald accents) plus nine selectable themes — **Matrix HUD**, **Aurora Glass**, **Retro DOS**, **Pixel Grid**, **Tactical HUD**, **Windows 95**, **Cockpit**, **Synthwave**, and **Cyberpunk** — switched live from **Settings → Theme** in the Android app or the **Window theme** card in the Windows agent. Every theme is its own design, not just a palette swap: on Android each theme has a dedicated dashboard layout and custom-painted cards, buttons, chips, inputs, pills, logo, dialogs and progress bars/rings/equalizers; on Windows each theme has its own GDI-painted card, row, field, button, pill, status-dot, swatch and PIN-dialog chrome (chamfers, bevels, glows, scanlines, hazard stripes, pixel corners, metal capsules) plus its own typography and native title bar.
 - **New App & Agent Icon (new in 1.8.0):** a matching adaptive launcher icon for Android and embedded Windows executable/setup icon generated from the same Obsidian palette (`scripts/build-icon.py`).
-- **Bilingual (English & Arabic):** Both the app and the Windows agent auto-detect your device language and let you switch live with instant RTL/LTR mirroring. All **367** UI strings are mirrored key-for-key in both languages.
+- **Bilingual (English & Arabic):** Both the app and the Windows agent auto-detect your device language and let you switch live with instant RTL/LTR mirroring. All **394** UI strings are mirrored key-for-key in both languages.
 - **Native Agent GUI:** Lightweight Win32/GDI desktop window (no Electron or WebView) showing a **Window theme** card with ten live palette swatches, the LAN pairing PIN, LAN addresses, live connection status, stream quality controls with labeled **Resolution** presets (144p to 4320p, with pixel dimensions), a **Network mode & privacy** card with a one-click **Block internet (Local only) / Allow internet** toggle, a **Start with Windows** card with a one-click on/off toggle, the **Online** card (pairing code or linked Telegram account), and a **Software update** card with a one-click **Update** button. The window is freely resizable and maximizable; the content column stays centered and scrolls vertically when the window is short.
 - **Local-only Mode (new in 1.7.0):** one switch stops every outbound internet connection the agent could make — the Telegram relay tunnel and update checks/downloads — while LAN control on the same Wi‑Fi keeps working. The header pill always shows the current state: green **Local only**, amber **Online** when the Telegram relay is connected, or amber **Internet allowed** when internet is on but the relay is offline; the Online card shows "Blocked — Local only" and the update button is disabled while blocked. Also available from the CLI with `--local-only on|off|status`. Off by default so existing installs keep working as before.
 - **Single-EXE Windows Setup (new in 1.7.0):** download **`PC-Remote-Setup.exe`** and run it like any normal Windows program — no ZIP, no extraction, no administrator rights. The bilingual wizard (English / العربية) lets you choose the install folder, decide whether the agent **starts with Windows** (on by default), and optionally create a Desktop shortcut. It adds a Start Menu shortcut, registers **PC Remote Agent** in Windows Settings → Apps, keeps your existing `agent_config.json` (PIN and Online pairing) when upgrading, and includes a clean uninstaller. The agent's **Start with Windows** switch and `--autostart` still work after installation.
@@ -74,7 +74,7 @@ A fast, zero-bloat remote control suite pairing a **native Rust Windows agent** 
 ```
 PC-Remote/
 ├─ dist/
-│  ├─ PC-Remote.apk            ← the app (version 1.8.0, versionCode 12 - ready to install)
+│  ├─ PC-Remote.apk            ← the app (version 1.8.1, versionCode 13 - ready to install)
 │  └─ PC-Remote-Setup.exe      ← the Windows installer (single EXE — no ZIP or extraction)
 ├─ agent/                      ← Rust agent (LAN server + GUI + Online relay client)
 │  ├─ Cargo.toml
@@ -273,7 +273,7 @@ Quick buttons below the screen: **Keyboard** (type text including Arabic, restor
 
 - **Default follows the device:** the app opens in Arabic on Arabic phones and English otherwise; the agent window follows the Windows display language.
 - **Quick switch:** the login screen chip (app), Settings → Language, and the agent window header switch the whole UI immediately (RTL in Arabic, LTR in English) and save the choice.
-- **App strings:** all UI text lives in `res/values/strings.xml` (English) and `res/values-ar/strings.xml` (Arabic) with identical keys (367 each); a unit test enforces key/placeholder parity and that every `@string/` reference exists.
+- **App strings:** all UI text lives in `res/values/strings.xml` (English) and `res/values-ar/strings.xml` (Arabic) with identical keys (394 each); a unit test enforces key/placeholder parity and that every `@string/` reference exists.
 - **Bot language:** the relay replies in Arabic or English based on the Telegram client's language code.
 - App language and agent language are independent.
 
@@ -281,9 +281,9 @@ Quick buttons below the screen: **Keyboard** (type text including Arabic, restor
 
 ## 🎨 Themes (Android app + Windows agent)
 
-Pick a theme from **Settings → Theme** on Android. The change applies immediately (the activity recreates) and is stored in SharedPreferences as `theme_id`. The theme picker shows a four-dot color preview and a checkmark on the active theme.
+Pick a theme from **Settings → Theme** on Android. The change applies immediately (the activity recreates) and is stored in SharedPreferences as `theme_id`. The theme picker shows a four-dot color preview and a checkmark on the active theme. Each theme swaps in its own generated dashboard layout (`view_dashboard_<theme>.xml`) and custom-paints every drawable it uses, so cards, buttons, chips, inputs, pills, the logo and the progress bars/rings/equalizers all follow that theme's design language instead of a recolored default. The bottom navigation and status pill are also skinned per theme (bracketed/uppercase labels on the HUD themes, theme-specific active/inactive colors).
 
-On Windows, click one of the ten palette swatches in the **Window theme** card at the top of the agent window. The change applies immediately to the main window and the PIN dialog - colors, corner radii, border widths, backdrop texture and the light/dark title bar - and is stored as `theme` in `agent_config.json` (absent means Obsidian; unknown ids fall back to Obsidian).
+On Windows, click one of the ten palette swatches in the **Window theme** card at the top of the agent window. The change applies immediately to the main window and the PIN dialog - colors, corner radii, border widths, backdrop texture, per-theme GDI chrome (chamfers, bevels, glows, scanlines, hazard stripes, metal capsules), per-theme fonts and the light/dark title bar - and is stored as `theme` in `agent_config.json` (absent means Obsidian; unknown ids fall back to Obsidian).
 
 | # | Theme | Look |
 |---|-------|------|
@@ -298,9 +298,9 @@ On Windows, click one of the ten palette swatches in the **Window theme** card a
 | 8 | **Synthwave** | Deep violet perspective grid with neon pink/cyan borders, gradients and pink active accents. |
 | 9 | **Cyberpunk** | Dark blue-black circuit-trace page with hazard-yellow controls, cyan/red numbers and fine 1.5dp frames. |
 
-- **How it works:** `res/values/attrs.xml` declares 67 theme attributes (palette colors, corner radii, border widths, ripple/bar colors, `theme_bg` backdrop, `is_light_theme`). `res/values/styles.xml` holds the system-level `Base.Theme.PCRemote`; `res/values/themes.xml` defines `Theme.PCRemote` (Obsidian) and nine child styles. Every layout, shape drawable, progress bar, color selector and vector icon references `?attr/...` instead of fixed `@color/...`, and Kotlin resolves theme colors through `Themes.color(context, R.attr.xxx)`.
-- **Windows agent:** `agent/src/themes.rs` is generated from the same palette table as the Android `THEMES` (pre-blended GDI `COLORREF` colors, corner radii, border width and four preview swatches per theme, plus a light-theme flag). The native Win32 main window and PIN dialog read the active theme through `gui.rs`; backdrops are painted with GDI primitives (gradients, grids, CRT scanlines, dot matrix, carbon weave, circuit traces, synthwave perspective grid) and the title bar follows the theme's light/dark flag via DWM.
-- **Regenerating:** `res/values/attrs.xml`, `res/values/themes.xml`, `res/drawable/bg_theme_*.xml`, `res/drawable-nodpi/tile_*.png`, `agent/src/themes.rs` and `design/themes/preview.png` are produced by `scripts/build-theme-assets.py` (Python 3.10+ with Pillow); edit the palette table there and rerun `py scripts/build-theme-assets.py`. The nine reference mockups live in `design/themes/refs/`.
+- **How it works:** `res/values/attrs.xml` declares 68 theme attributes (palette colors, corner radii, border widths, ripple/bar colors, `theme_bg` backdrop, `is_light_theme`, `theme_id`). `res/values/styles.xml` holds the system-level `Base.Theme.PCRemote`; `res/values/themes.xml` defines `Theme.PCRemote` (Obsidian) and nine child styles. Every layout, shape drawable, progress bar, color selector and vector icon references `?attr/...` instead of fixed `@color/...`, and Kotlin resolves theme colors through `Themes.color(context, R.attr.xxx)`. The `bg_*` and `progress_*` drawables are `ThemeFrameDrawable` / `ThemeBarDrawable` XML roots that resolve the active palette at draw time and dispatch to per-theme painters in `FramesA.kt` / `FramesB.kt` (shared primitives in `ThemeDraw.kt`); `ThemedBar` adds themed bar/ring/equalizer modes and `ThemeArtView` draws per-theme dashboard art. Ten generated `view_dashboard_<theme>.xml` layouts (built by `scripts/theme_dashboards.py`) give each theme its own dashboard structure, inflated before `bindViews()`.
+- **Windows agent:** `agent/src/themes.rs` is generated from the same palette table as the Android `THEMES` (pre-blended GDI `COLORREF` colors, corner radii, border width and four preview swatches per theme, plus a light-theme flag). The native Win32 main window and PIN dialog read the active theme through `gui.rs`; backdrops are painted with GDI primitives (gradients, grids, CRT scanlines, dot matrix, carbon weave, circuit traces, synthwave perspective grid), `agent/src/chrome.rs` paints each theme's cards, rows, fields, buttons, pills, status dots, theme swatches and dialog chrome, and `Fonts` picks a per-theme typeface (Segoe UI, Consolas, Bahnschrift or Tahoma). The title bar follows the theme's light/dark flag via DWM.
+- **Regenerating:** `res/values/attrs.xml`, `res/values/themes.xml`, `res/drawable/bg_theme_*.xml`, `res/drawable-nodpi/tile_*.png`, `res/layout/view_dashboard_<theme>.xml`, `agent/src/themes.rs` and `design/themes/preview.png` are produced by `scripts/build-theme-assets.py` (Python 3.10+ with Pillow; dashboard layouts via `scripts/theme_dashboards.py`); edit the palette table there and rerun `py scripts/build-theme-assets.py`. The nine reference mockups live in `design/themes/refs/`.
 
 ---
 
@@ -455,7 +455,7 @@ gradlew.bat testDebugUnitTest
 - Release is minified with R8, unused resources stripped, and signed with the debug key so it installs over older versions. For wider distribution, use your own keystore in `android/app/build.gradle.kts`.
 - Lightweight by design: **Kotlin + XML Views**, no AndroidX/Compose/Material/ConstraintLayout; the only runtime dependency is **OkHttp 4.12.0** (JSON via platform `org.json`). Permissions: `INTERNET` and `REQUEST_INSTALL_PACKAGES` (the latter only lets the in-app updater hand its verified APK to the system installer; the user still confirms installation).
 - **22 JVM unit tests** (3 optional live-agent integration tests are skipped unless `PC_REMOTE_TEST_URL` / `PC_REMOTE_TEST_PIN` are set): number/uptime/temperature formatting, address/WebSocket URL building (including `monitor=`), response parsing (clipboard/file/upload/delete/rename/mkdir/monitor payloads), clipboard/transfer helpers (UTF-8 size, previews, name-conflict detection, progress), file list search/sort helpers and image-preview detection, language resolution, string parity, layout `@string/` references, theme registry (ids, styles, fallback) and theme-attribute coverage (`?attr/` references vs `attrs.xml` vs `Theme.PCRemote`), plus updater manifest parsing, version-code validation, size/hash fields, URL resolution, and HTTPS/loopback URL rules.
-- **Bilingual:** 367 English + 367 Arabic strings; default follows the phone language; `Lang.wrap` applies the saved choice (`language_mode`: `system` / `ar` / `en`) before views are built.
+- **Bilingual:** 394 English + 394 Arabic strings; default follows the phone language; `Lang.wrap` applies the saved choice (`language_mode`: `system` / `ar` / `en`) before views are built.
 - **Themes:** `setTheme()` applies the saved `theme_id` before `setContentView()`; `Themes.entries` lists Obsidian + the nine child styles. Add a theme by adding a palette row to `scripts/build-theme-assets.py`, rerunning it, and appending an entry to `Themes.kt` and both `strings.xml` files. On Windows, rerunning the script regenerates `agent/src/themes.rs` and the agent's theme card picks up the new swatch automatically.
 - Fonts: subset Cairo (4 weights) and JetBrains Mono (2 weights) under the SIL Open Font License (`android/licenses/`), bundled in the APK.
 - **Online card:** `online_bot_username` in both `strings.xml` files points at the shared bot; the button opens `https://t.me/<username>` or `https://t.me/<username>?start=<8-digit-code>` via an `ACTION_VIEW` intent.
@@ -503,6 +503,7 @@ Installed agents and apps then pick up the new build from their **Update / App u
 agent/src/
 ├─ main.rs         ← CLI/GUI startup, banner (LAN PIN + Online pairing code), --update/--check-update/--install/--uninstall/--autostart/--local-only
 ├─ gui.rs          ← Win32/GDI window: theme picker, PIN, addresses, stream quality, Start with Windows, Network mode, Online + Software update cards
+├─ chrome.rs       ← per-theme GDI chrome painters: cards, rows, fields, buttons, pills, status dots, swatches, PIN-dialog controls
 ├─ themes.rs       ← generated theme palettes (shared palette table with Android), corner radii/strokes, preview swatches and id lookup/fallback
 ├─ netmode.rs      ← Local-only mode guard shared by the relay tunnel and updater (blocks outbound internet)
 ├─ updater.rs      ← self-update: manifest, HTTPS download, SHA-256/size verify, exe swap, restart/cleanup (refuses network while Local-only)
@@ -522,7 +523,7 @@ agent/src/
 agent/installer/PC-Remote.iss ← Inno Setup script: per-user wizard, folder picker, Start with Windows task, shortcuts, uninstaller
 agent/install.bat  ← legacy CLI installer wrapper (runs pc-remote-agent.exe --install); the normal installer is PC-Remote-Setup.exe
 scripts/build-setup.mjs ← builds dist/PC-Remote-Setup.exe from the release exe and PC-Remote.iss
-scripts/build-icon.py / build-theme-assets.py ← launcher/exe icons and Android + Windows agent theme styles, backdrops, tile textures, preview sheet
+scripts/build-icon.py / build-theme-assets.py / theme_dashboards.py ← launcher/exe icons, Android + Windows agent theme styles, backdrops, tile textures, per-theme dashboard layouts, preview sheet
 
 cloudflare/
 ├─ src/index.js        ← Worker entry: /health, /telegram, /agent/ws, /updates/* (KV UPDATES)
@@ -546,16 +547,19 @@ android/app/src/main/java/com/pcremote/app/
 ├─ FileAdapter.kt      ← file/folder rows with rename + download + delete buttons
 ├─ SyncLogic.kt        ← clipboard/transfer pure helpers (UTF-8 size, previews, name conflicts, progress, file search/sort, image detection)
 ├─ Lang.kt             ← language selection + Context wrapping
-├─ Themes.kt           ← theme registry, persistence key, theme-attribute color resolver, light-theme flag
+├─ Themes.kt           ← theme registry, persistence key, theme-attribute color resolver, light-theme flag, dashboard layout mapping
+├─ ThemeDraw.kt / FramesA.kt / FramesB.kt ← shared drawing primitives and per-theme painters for all themed drawables
+├─ ThemeFrameDrawable.kt / ThemeBarDrawable.kt / ThemedBar.kt / ThemeArtView.kt ← XML drawable roots, bars/rings/equalizers, per-theme art
+├─ ThemeTokens.kt / ThemeSkin.kt ← resolved theme tokens and runtime nav/status text + color transforms
 └─ Models.kt / Format.kt
 
 android/app/src/main/res/
-├─ values/ + values-ar/ ← attrs.xml (theme attributes), styles.xml (Base.Theme.PCRemote), themes.xml (Obsidian + 9 themes), strings (367 mirrored per language)
+├─ values/ + values-ar/ ← attrs.xml (theme attributes), styles.xml (Base.Theme.PCRemote), themes.xml (Obsidian + 9 themes), strings (394 mirrored per language)
 ├─ drawable/            ← theme-attribute line icons + card/button/progress/backdrop (bg_theme_*) backgrounds
 ├─ drawable-nodpi/      ← tiling textures (grid, scanlines, dot matrix, carbon, circuit traces)
 ├─ color/               ← themed checkbox tint selector
 ├─ font/                ← Cairo + JetBrains Mono (OFL)
-└─ layout/              ← activity_main, view_{dashboard,processes,disks,tools,files,clipboard,remote,terminal}, items, dialogs (settings/theme/language/update row)
+└─ layout/              ← activity_main, view_dashboard_<theme> (10 generated), view_{processes,disks,tools,files,clipboard,remote,terminal}, items, dialogs (settings/theme/language/update row)
 
 docs/PC-Remote-App-Design.md ← single-file Android visual design snapshot (v1.2.1)
 ```

@@ -282,6 +282,8 @@ class MainActivity : Activity() {
     private lateinit var dashRam: TextView
     private lateinit var dashRamBar: ProgressBar
     private lateinit var dashRamSub: TextView
+    private var dashCpuEq: ProgressBar? = null
+    private var dashGpuEq: ProgressBar? = null
 
     private lateinit var processesView: View
     private lateinit var procSearch: EditText
@@ -564,6 +566,10 @@ class MainActivity : Activity() {
     // ------------------------------------------------------------------ binding
     private fun bindViews() {
         root = findViewById(R.id.root)
+        // Every theme ships its own dashboard layout; inflate the active one into
+        // the shared content frame before looking up the dashboard views.
+        val content = findViewById<ViewGroup>(R.id.contentContainer)
+        content.addView(layoutInflater.inflate(Themes.dashboardLayout(Themes.current(prefs)), content, false), 0)
         loginScroll = findViewById(R.id.loginScroll)
         loginLang = findViewById(R.id.loginLang)
         loginUrl = findViewById(R.id.loginUrl)
@@ -677,6 +683,8 @@ class MainActivity : Activity() {
         dashRam = findViewById(R.id.dashRam)
         dashRamBar = findViewById(R.id.dashRamBar)
         dashRamSub = findViewById(R.id.dashRamSub)
+        dashCpuEq = findViewById(R.id.dashCpuEq)
+        dashGpuEq = findViewById(R.id.dashGpuEq)
 
         processesView = findViewById(R.id.processesView)
         procSearch = findViewById(R.id.procSearch)
@@ -1344,7 +1352,7 @@ class MainActivity : Activity() {
             packageManager.getPackageInfo(packageName, 0).versionName
         } catch (e: Exception) {
             null
-        } ?: "1.8.0"
+        } ?: "1.8.1"
         sheetVersion.text = getString(R.string.settings_version_format, version)
         sheetLanguageValue.text = currentLangLabel()
         sheetThemeValue.text = currentThemeLabel()
@@ -1626,21 +1634,33 @@ class MainActivity : Activity() {
     }
 
     private fun updateBottomNav() {
-        val items = arrayOf(
-            Triple(R.id.tabDashboardIcon, R.id.tabDashboardLabel, currentTab == TAB_DASHBOARD),
-            Triple(R.id.tabProcessesIcon, R.id.tabProcessesLabel, currentTab == TAB_PROCESSES),
-            Triple(R.id.tabDisksIcon, R.id.tabDisksLabel, currentTab == TAB_DISKS),
-            Triple(R.id.tabToolsIcon, R.id.tabToolsLabel, currentTab == TAB_TOOLS),
-            Triple(R.id.tabRemoteIcon, R.id.tabRemoteLabel, currentTab == TAB_REMOTE),
-            Triple(R.id.tabTerminalIcon, R.id.tabTerminalLabel, currentTab == TAB_TERMINAL)
+        val tabs = intArrayOf(
+            R.id.tabDashboard, R.id.tabProcesses, R.id.tabDisks,
+            R.id.tabTools, R.id.tabRemote, R.id.tabTerminal
         )
-        for ((iconId, labelId, selected) in items) {
-            val icon = findViewById<ImageView>(iconId)
-            val label = findViewById<TextView>(labelId)
-            val color = themeColor(if (selected) R.attr.primary else R.attr.text_secondary)
+        val icons = intArrayOf(
+            R.id.tabDashboardIcon, R.id.tabProcessesIcon, R.id.tabDisksIcon,
+            R.id.tabToolsIcon, R.id.tabRemoteIcon, R.id.tabTerminalIcon
+        )
+        val labels = intArrayOf(
+            R.id.tabDashboardLabel, R.id.tabProcessesLabel, R.id.tabDisksLabel,
+            R.id.tabToolsLabel, R.id.tabRemoteLabel, R.id.tabTerminalLabel
+        )
+        val labelStrings = intArrayOf(
+            R.string.tab_home, R.string.tab_processes, R.string.tab_disks,
+            R.string.tab_tools, R.string.tab_remote, R.string.tab_terminal
+        )
+        for (i in tabs.indices) {
+            val selected = currentTab == i
+            val icon = findViewById<ImageView>(icons[i])
+            val label = findViewById<TextView>(labels[i])
+            val color = ThemeSkin.navColor(this, selected)
             icon.imageTintList = ColorStateList.valueOf(color)
             label.setTextColor(color)
+            label.text = ThemeSkin.navLabel(this, getString(labelStrings[i]))
             label.typeface = resources.getFont(if (selected) R.font.cairo_bold else R.font.cairo_regular)
+            val tab = findViewById<View>(tabs[i])
+            tab.setBackgroundResource(if (selected) R.drawable.bg_nav_active else 0)
         }
     }
 
@@ -1652,7 +1672,7 @@ class MainActivity : Activity() {
                 else -> R.drawable.bg_dot_offline
             }
         )
-        statusText.text = label ?: getString(if (online) R.string.status_online else R.string.status_offline)
+        statusText.text = ThemeSkin.status(this, online, label, getString(if (online) R.string.status_online else R.string.status_offline))
         statusText.setTextColor(
             themeColor(
                 when {
@@ -1677,6 +1697,7 @@ class MainActivity : Activity() {
         dashCpu.text = "—"
         dashCpuSub.text = "—"
         dashCpuBar.progress = 0
+        dashCpuEq?.progress = 0
         dashCpuTempChip.visibility = View.GONE
         dashCpuTemp.text = ""
         dashGpuCard.visibility = View.GONE
@@ -1684,6 +1705,7 @@ class MainActivity : Activity() {
         dashGpu.text = "—"
         dashGpuSub.text = "—"
         dashGpuBar.progress = 0
+        dashGpuEq?.progress = 0
         dashGpuTempChip.visibility = View.GONE
         dashGpuTemp.text = ""
         dashRam.text = "—"
@@ -1759,8 +1781,8 @@ class MainActivity : Activity() {
 
         dashCpuModel.text = info.cpuName ?: "—"
         dashCpu.text = Fmt.percent(info.cpuPercent, 1)
-        dashCpuBar.progressDrawable = getDrawable(levelProgress(info.cpuPercent, emeraldBase = false))
-        dashCpuBar.progress = info.cpuPercent.roundToInt().coerceIn(0, 100)
+        setBarLevel(dashCpuBar, info.cpuPercent, emeraldBase = false)
+        dashCpuEq?.progress = info.cpuPercent.roundToInt().coerceIn(0, 100)
         val freq = info.cpuFreqMhz?.takeIf { it > 0 }?.let { " • ${Fmt.number(it / 1000.0, 2)} GHz" }.orEmpty()
         val cores = if (info.cpuPhysical > 0) info.cpuPhysical else info.cpuCount
         dashCpuSub.text = getString(R.string.dash_cores, cores, info.cpuCount, freq)
@@ -1779,12 +1801,12 @@ class MainActivity : Activity() {
             dashGpuName.text = gpuName ?: "—"
             if (gpuPercent == null) {
                 dashGpu.text = "—"
-                dashGpuBar.progressDrawable = getDrawable(R.drawable.progress_cyan)
-                dashGpuBar.progress = 0
+                setBarLevel(dashGpuBar, 0.0, emeraldBase = false, forceTone = "cyan")
+                dashGpuEq?.progress = 0
             } else {
                 dashGpu.text = Fmt.percent(gpuPercent, 0)
-                dashGpuBar.progressDrawable = getDrawable(levelProgress(gpuPercent, emeraldBase = false))
-                dashGpuBar.progress = gpuPercent.roundToInt().coerceIn(0, 100)
+                setBarLevel(dashGpuBar, gpuPercent, emeraldBase = false)
+                dashGpuEq?.progress = gpuPercent.roundToInt().coerceIn(0, 100)
             }
             updateTempChip(
                 dashGpuTempChip, dashGpuTempIcon, dashGpuTemp,
@@ -1805,8 +1827,7 @@ class MainActivity : Activity() {
         }
 
         dashRam.text = Fmt.percent(info.memoryPercent, 1)
-        dashRamBar.progressDrawable = getDrawable(levelProgress(info.memoryPercent, emeraldBase = true))
-        dashRamBar.progress = info.memoryPercent.roundToInt().coerceIn(0, 100)
+        setBarLevel(dashRamBar, info.memoryPercent, emeraldBase = true)
         dashRamSub.text = getString(R.string.dash_ram_usage, Fmt.bytes(info.memoryUsed), Fmt.bytes(info.memoryTotal))
     }
 
@@ -1821,6 +1842,28 @@ class MainActivity : Activity() {
         percent >= 65.0 -> R.drawable.progress_amber
         emeraldBase -> R.drawable.progress_emerald
         else -> R.drawable.progress_cyan
+    }
+
+    /**
+     * Updates a themed meter while keeping its presentation (bar, ring gauge or
+     * equalizer) and only swapping the severity tone (emerald/cyan/amber/rose).
+     */
+    private fun setBarLevel(bar: ProgressBar, percent: Double, emeraldBase: Boolean, forceTone: String? = null) {
+        val tone = forceTone ?: when {
+            percent >= 85.0 -> "rose"
+            percent >= 65.0 -> "amber"
+            emeraldBase -> "emerald"
+            else -> "cyan"
+        }
+        val old = bar.progressDrawable as? ThemeBarDrawable
+        if (old != null) {
+            if (old.toneName != tone) {
+                bar.progressDrawable = ThemeBarDrawable(this, tone, old.modeName, old.hasLabel)
+            }
+        } else {
+            bar.progressDrawable = getDrawable(levelProgress(percent, emeraldBase))
+        }
+        bar.progress = percent.roundToInt().coerceIn(0, 100)
     }
 
     /** Shows a temperature pill; hidden when the agent reports no sensor. */
@@ -2173,9 +2216,8 @@ class MainActivity : Activity() {
                 text = Fmt.percent(percent, 0)
                 setTextColor(themeColor(color))
             }
-            card.findViewById<ProgressBar>(R.id.diskBar).apply {
-                progressDrawable = getDrawable(levelProgress(percent, emeraldBase = true))
-                progress = percent.roundToInt().coerceIn(0, 100)
+            card.findViewById<ProgressBar>(R.id.diskBar).let { bar ->
+                setBarLevel(bar, percent, emeraldBase = true)
             }
             card.findViewById<TextView>(R.id.diskUsed).text = Fmt.bytes(disk.used)
             card.findViewById<TextView>(R.id.diskFree).text = Fmt.bytes(disk.free)

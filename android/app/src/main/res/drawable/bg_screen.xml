@@ -1,9 +1,3 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android"
-    android:shape="rectangle">
-    <corners android:radius="?attr/radius_screen" />
-    <solid android:color="?attr/bg_deep" />
-    <stroke
-        android:width="?attr/stroke_card"
-        android:color="?attr/stroke" />
-</shape>
+<!-- Theme-aware custom background drawable; drawn by ThemeFrameDrawable. -->
+<com.pcremote.app.ThemeFrameDrawable xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" app:tf_role="screen" />

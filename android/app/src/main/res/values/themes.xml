@@ -72,6 +72,7 @@
         <item name="stroke_button">1dp</item>
         <item name="theme_bg">@drawable/bg_theme_obsidian</item>
         <item name="is_light_theme">false</item>
+        <item name="theme_id">obsidian</item>
     </style>
 
     <!-- Reference image 1: Matrix HUD -->
@@ -130,6 +131,7 @@
         <item name="radius_terminal">4dp</item>
         <item name="radius_nav_indicator">0dp</item>
         <item name="theme_bg">@drawable/bg_theme_matrix</item>
+        <item name="theme_id">matrix</item>
     </style>
 
     <!-- Reference image 2: Aurora Glass -->
@@ -187,6 +189,7 @@
         <item name="radius_terminal">16dp</item>
         <item name="radius_nav_indicator">100dp</item>
         <item name="theme_bg">@drawable/bg_theme_glass</item>
+        <item name="theme_id">glass</item>
     </style>
 
     <!-- Reference image 3: Retro DOS -->
@@ -253,6 +256,7 @@
         <item name="stroke_chip">2dp</item>
         <item name="stroke_button">2dp</item>
         <item name="theme_bg">@drawable/bg_theme_dos</item>
+        <item name="theme_id">dos</item>
     </style>
 
     <!-- Reference image 4: Pixel Grid -->
@@ -303,6 +307,7 @@
         <item name="radius_terminal">6dp</item>
         <item name="radius_nav_indicator">0dp</item>
         <item name="theme_bg">@drawable/bg_theme_pixel</item>
+        <item name="theme_id">pixel</item>
     </style>
 
     <!-- Reference image 5: Tactical HUD -->
@@ -365,6 +370,7 @@
         <item name="stroke_chip">1.5dp</item>
         <item name="stroke_button">1.5dp</item>
         <item name="theme_bg">@drawable/bg_theme_tactical</item>
+        <item name="theme_id">tactical</item>
     </style>
 
     <!-- Reference image 6: Windows 95 -->
@@ -434,6 +440,7 @@
         <item name="stroke_button">2dp</item>
         <item name="theme_bg">@drawable/bg_theme_win95</item>
         <item name="is_light_theme">true</item>
+        <item name="theme_id">win95</item>
     </style>
 
     <!-- Reference image 7: Cockpit -->
@@ -486,6 +493,7 @@
         <item name="stroke_chip">1.5dp</item>
         <item name="stroke_button">1.5dp</item>
         <item name="theme_bg">@drawable/bg_theme_cockpit</item>
+        <item name="theme_id">cockpit</item>
     </style>
 
     <!-- Reference image 8: Synthwave -->
@@ -546,6 +554,7 @@
         <item name="stroke_chip">1.5dp</item>
         <item name="stroke_button">1.5dp</item>
         <item name="theme_bg">@drawable/bg_theme_synthwave</item>
+        <item name="theme_id">synthwave</item>
     </style>
 
     <!-- Reference image 9: Cyberpunk -->
@@ -611,5 +620,6 @@
         <item name="stroke_chip">1.5dp</item>
         <item name="stroke_button">1.5dp</item>
         <item name="theme_bg">@drawable/bg_theme_cyber</item>
+        <item name="theme_id">cyber</item>
     </style>
 </resources>

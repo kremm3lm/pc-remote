@@ -73,7 +73,8 @@
     <attr name="stroke_chip" format="dimension" />
     <attr name="stroke_button" format="dimension" />
 
-    <!-- Backdrop drawable (bg_theme_*) and light/dark flag -->
+    <!-- Backdrop drawable (bg_theme_*), light/dark flag and theme id -->
     <attr name="theme_bg" format="reference" />
     <attr name="is_light_theme" format="boolean" />
+    <attr name="theme_id" format="string" />
 </resources>

@@ -1,13 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ripple xmlns:android="http://schemas.android.com/apk/res/android"
-    android:color="?attr/ripple_accent">
+<!-- Theme-aware custom background drawable; drawn by ThemeFrameDrawable. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:color="?attr/ripple_accent">
     <item>
-        <shape android:shape="rectangle">
-            <corners android:radius="?attr/radius_chip" />
-            <solid android:color="?attr/primary_dim" />
-            <stroke
-                android:width="?attr/stroke_chip"
-                android:color="?attr/primary_stroke" />
-        </shape>
+        <com.pcremote.app.ThemeFrameDrawable xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" app:tf_role="chip_selected" />
     </item>
 </ripple>

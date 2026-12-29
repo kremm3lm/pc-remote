@@ -474,7 +474,7 @@
             android:layout_height="0dp"
             android:layout_weight="1">
 
-            <include layout="@layout/view_dashboard" />
+            <!-- The per-theme dashboard (view_dashboard_<theme>) is inflated here by MainActivity.bindViews(). -->
 
             <include layout="@layout/view_processes" />
 

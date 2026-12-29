@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:id="@+id/dashboardView" android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false" android:scrollbars="none" android:visibility="gone">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingStart="14dp" android:paddingTop="12dp" android:paddingEnd="14dp" android:paddingBottom="26dp" android:orientation="vertical">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+            <LinearLayout android:layout_width="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:layout_height="wrap_content">
+                <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/bg_chip_emerald" android:gravity="center_vertical" android:paddingStart="10dp" android:paddingTop="5dp" android:paddingEnd="10dp" android:paddingBottom="5dp" android:orientation="horizontal">
+                    <View android:layout_width="7dp" android:layout_height="7dp" android:background="@drawable/bg_dot_online" />
+                    <TextView android:text="ONLINE • LOCAL_NET" android:textColor="?attr/emerald_bright" android:textSize="10.5sp" android:fontFamily="@font/jbmono_bold" android:layout_marginStart="6dp" android:layout_width="wrap_content" android:layout_height="wrap_content" android:letterSpacing="0.05" />
+                </LinearLayout>
+                <TextView android:text="TAC_NET // 01" android:textColor="?attr/text_muted" android:textSize="9.5sp" android:fontFamily="@font/jbmono_bold" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="end" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:layout_height="wrap_content">
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginTop="6dp" android:orientation="vertical">
+                    <TextView android:id="@+id/dashHostname" android:text="@string/default_host" android:layout_width="match_parent" android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1" android:textColor="?attr/text_primary" android:textSize="25sp" android:fontFamily="@font/jbmono_bold" android:textAllCaps="true" android:layoutDirection="ltr" android:textDirection="ltr" />
+                    <TextView android:text="—" android:id="@+id/dashOs" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:ellipsize="end" android:maxLines="1" android:textColor="?attr/text_secondary" android:textSize="11.5sp" android:fontFamily="@font/jbmono_regular" />
+                </LinearLayout>
+                <com.pcremote.app.ThemeArtView app:ta_art="reticle" android:layout_width="78dp" android:layout_height="78dp" android:layout_marginStart="8dp" />
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:background="@drawable/bg_card" android:padding="14dp" android:gravity="center_vertical" android:orientation="horizontal">
+            <com.pcremote.app.ThemeArtView app:ta_art="reticle" android:layout_width="58dp" android:layout_height="58dp" android:layout_marginEnd="10dp" />
+            <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                <LinearLayout android:layout_width="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:layout_height="wrap_content">
+                    <TextView android:fontFamily="@font/jbmono_bold" android:textAllCaps="false" android:maxLines="1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/lbl_console" android:textSize="11sp" android:textColor="?attr/primary" />
+                    <TextView android:text="—" android:id="@+id/dashBatteryChip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/bg_chip_emerald" android:fontFamily="@font/jbmono_bold" android:textSize="9.5sp" android:textColor="?attr/emerald_bright" android:paddingStart="6dp" android:paddingTop="2dp" android:paddingEnd="6dp" android:paddingBottom="2dp" android:maxLines="1" android:layout_marginStart="0dp" android:layout_gravity="end" />
+                </LinearLayout>
+                <TextView android:fontFamily="@font/jbmono_bold" android:textAllCaps="false" android:layout_marginTop="1dp" android:maxLines="1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/lbl_node" android:textSize="9sp" android:textColor="?attr/text_muted" />
+                <LinearLayout android:layout_width="match_parent" android:layout_marginTop="10dp" android:baselineAligned="false" android:orientation="horizontal" android:layout_height="wrap_content">
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginEnd="6dp" android:orientation="vertical">
+                        <TextView android:fontFamily="@font/jbmono_bold" android:textAllCaps="true" android:maxLines="1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/dash_uptime" android:textSize="8.5sp" android:textColor="?attr/text_muted" />
+                        <TextView android:text="—" android:id="@+id/dashUptime" android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/jbmono_bold" android:textSize="11sp" android:textColor="?attr/text_primary" android:maxLines="1" android:ellipsize="end" android:layout_marginTop="2dp" />
+                    </LinearLayout>
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="6dp" android:layout_marginEnd="6dp" android:orientation="vertical">
+                        <TextView android:fontFamily="@font/jbmono_bold" android:textAllCaps="true" android:maxLines="1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/dash_user" android:textSize="8.5sp" android:textColor="?attr/text_muted" />
+                        <TextView android:text="—" android:id="@+id/dashUser" android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/jbmono_bold" android:textSize="11sp" android:textColor="?attr/text_primary" android:maxLines="1" android:ellipsize="end" android:layout_marginTop="2dp" />
+                    </LinearLayout>
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="6dp" android:orientation="vertical">
+                        <TextView android:fontFamily="@font/jbmono_bold" android:textAllCaps="true" android:maxLines="1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/dash_battery" android:textSize="8.5sp" android:textColor="?attr/text_muted" />
+                        <TextView android:text="—" android:id="@+id/dashBattery" android:layout_width="match_parent" android:layout_height="wrap_content" android:fontFamily="@font/jbmono_bold" android:textSize="11sp" android:textColor="?attr/text_primary" android:maxLines="1" android:ellipsize="end" android:layout_marginTop="2dp" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:background="@drawable/bg_card" android:padding="14dp" android:orientation="vertical">
+            <LinearLayout android:layout_width="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:layout_height="wrap_content">
+                <ImageView android:src="@drawable/ic_cpu" android:layout_width="36dp" android:layout_height="36dp" android:background="@drawable/bg_circle_green" android:tint="?attr/emerald_bright" android:padding="8dp" android:contentDescription="@null" />
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:layout_weight="1" android:orientation="vertical">
+                    <LinearLayout android:layout_width="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:layout_height="wrap_content">
+                        <TextView android:fontFamily="@font/jbmono_bold" android:textAllCaps="false" android:maxLines="1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/lbl_cpu_tactical" android:textSize="11sp" android:textColor="?attr/primary" />
+                        <LinearLayout android:id="@+id/dashCpuTempChip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="7dp" android:background="@drawable/bg_chip_emerald" android:gravity="center_vertical" android:paddingStart="6dp" android:paddingTop="2dp" android:paddingEnd="7dp" android:paddingBottom="2dp" android:visibility="gone" android:orientation="horizontal">
+                            <ImageView android:src="@drawable/ic_thermo" android:id="@+id/dashCpuTempIcon" android:layout_width="11dp" android:layout_height="11dp" android:tint="?attr/emerald_bright" android:contentDescription="@null" />
+                            <TextView android:id="@+id/dashCpuTemp" android:fontFamily="@font/jbmono_bold" android:textSize="10.5sp" android:textColor="?attr/emerald_bright" android:layout_marginStart="3dp" android:maxLines="1" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+                        </LinearLayout>
+                    </LinearLayout>
+                    <TextView android:text="—" android:id="@+id/dashCpuModel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:ellipsize="end" android:maxLines="1" android:textColor="?attr/text_primary" android:textSize="12.5sp" android:fontFamily="@font/cairo_bold" />
+                </LinearLayout>
+                <TextView android:text="—" android:id="@+id/dashCpu" android:fontFamily="@font/jbmono_bold" android:textSize="24sp" android:textColor="?attr/text_primary" android:layout_marginStart="8dp" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+            </LinearLayout>
+            <ProgressBar android:id="@+id/dashCpuBar" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="11dp" android:max="100" android:progress="0" android:progressDrawable="@drawable/progress_bar" android:layout_marginTop="12dp" />
+            <TextView android:text="—" android:id="@+id/dashCpuSub" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:ellipsize="end" android:maxLines="1" android:textColor="?attr/text_muted" android:textSize="10.5sp" android:fontFamily="@font/jbmono_regular" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:background="@drawable/bg_card" android:padding="14dp" android:id="@+id/dashGpuCard" android:orientation="vertical" android:visibility="gone">
+            <LinearLayout android:layout_width="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:layout_height="wrap_content">
+                <ImageView android:src="@drawable/ic_gpu" android:layout_width="36dp" android:layout_height="36dp" android:background="@drawable/bg_circle_sky" android:tint="?attr/cyan" android:padding="8dp" android:contentDescription="@null" />
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:layout_weight="1" android:orientation="vertical">
+                    <LinearLayout android:layout_width="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:layout_height="wrap_content">
+                        <TextView android:fontFamily="@font/jbmono_bold" android:textAllCaps="false" android:maxLines="1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/lbl_gpu_tactical" android:textSize="11sp" android:textColor="?attr/primary" />
+                        <LinearLayout android:id="@+id/dashGpuTempChip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="7dp" android:background="@drawable/bg_chip_sky" android:gravity="center_vertical" android:paddingStart="6dp" android:paddingTop="2dp" android:paddingEnd="7dp" android:paddingBottom="2dp" android:visibility="gone" android:orientation="horizontal">
+                            <ImageView android:src="@drawable/ic_thermo" android:id="@+id/dashGpuTempIcon" android:layout_width="11dp" android:layout_height="11dp" android:tint="?attr/cyan" android:contentDescription="@null" />
+                            <TextView android:id="@+id/dashGpuTemp" android:fontFamily="@font/jbmono_bold" android:textSize="10.5sp" android:textColor="?attr/cyan" android:layout_marginStart="3dp" android:maxLines="1" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+                        </LinearLayout>
+                    </LinearLayout>
+                    <TextView android:text="—" android:id="@+id/dashGpuName" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:ellipsize="end" android:maxLines="1" android:textColor="?attr/text_primary" android:textSize="12.5sp" android:fontFamily="@font/cairo_bold" />
+                </LinearLayout>
+                <TextView android:text="—" android:id="@+id/dashGpu" android:fontFamily="@font/jbmono_bold" android:textSize="24sp" android:textColor="?attr/text_primary" android:layout_marginStart="8dp" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+            </LinearLayout>
+            <ProgressBar android:id="@+id/dashGpuBar" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="11dp" android:max="100" android:progress="0" android:progressDrawable="@drawable/progress_cyan" android:layout_marginTop="12dp" />
+            <TextView android:text="—" android:id="@+id/dashGpuSub" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:ellipsize="end" android:maxLines="1" android:textColor="?attr/text_muted" android:textSize="10.5sp" android:fontFamily="@font/jbmono_regular" />
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:background="@drawable/bg_card_amber" android:padding="14dp" android:orientation="vertical">
+            <LinearLayout android:layout_width="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:layout_height="wrap_content">
+                <ImageView android:src="@drawable/ic_memory" android:layout_width="36dp" android:layout_height="36dp" android:background="@drawable/bg_circle_amber_oval" android:tint="?attr/warning" android:padding="8dp" android:contentDescription="@null" />
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:fontFamily="@font/jbmono_bold" android:textAllCaps="false" android:maxLines="1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/lbl_ram_tactical" android:textSize="11sp" android:textColor="?attr/warning" />
+                    <TextView android:text="MEMORY BANK //" android:fontFamily="@font/jbmono_bold" android:textAllCaps="false" android:layout_marginTop="1dp" android:maxLines="1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="8.5sp" android:textColor="?attr/text_muted" />
+                </LinearLayout>
+                <TextView android:text="—" android:id="@+id/dashRam" android:fontFamily="@font/jbmono_bold" android:textSize="24sp" android:textColor="?attr/warning" android:layout_marginStart="8dp" android:layout_width="wrap_content" android:layout_height="wrap_content" />
+            </LinearLayout>
+            <ProgressBar android:id="@+id/dashRamBar" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="11dp" android:max="100" android:progress="0" android:progressDrawable="@drawable/progress_amber" android:layout_marginTop="12dp" />
+            <TextView android:text="—" android:id="@+id/dashRamSub" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:ellipsize="end" android:maxLines="1" android:textColor="?attr/text_muted" android:textSize="10.5sp" android:fontFamily="@font/jbmono_regular" />
+        </LinearLayout>
+        <TextView android:text="@string/dash_power_title" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="18dp" android:textColor="?attr/primary" android:textSize="12sp" android:fontFamily="@font/jbmono_bold" android:textAllCaps="true" android:letterSpacing="0.05" />
+        <TextView android:text="@string/dash_power_hint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:textColor="?attr/text_muted" android:textSize="10.5sp" android:fontFamily="@font/jbmono_regular" />
+        <LinearLayout android:layout_width="match_parent" android:baselineAligned="false" android:orientation="horizontal" android:layout_height="wrap_content" android:layout_marginTop="10dp">
+            <LinearLayout android:id="@+id/btnShutdown" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:background="@drawable/bg_power_danger" android:clickable="true" android:focusable="true" android:gravity="center_vertical" android:orientation="horizontal" android:padding="12dp" android:layout_marginEnd="8dp">
+                <ImageView android:src="@drawable/ic_power" android:layout_width="18dp" android:layout_height="18dp" android:tint="?attr/white" android:contentDescription="@null" />
+                <TextView android:text="@string/power_shutdown" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="7dp" android:ellipsize="end" android:maxLines="1" android:textColor="?attr/white" android:textSize="11sp" android:fontFamily="@font/jbmono_bold" android:textAllCaps="true" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/btnRestart" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:background="@drawable/bg_power_warning" android:clickable="true" android:focusable="true" android:gravity="center_vertical" android:orientation="horizontal" android:padding="12dp" android:layout_marginStart="8dp">
+                <ImageView android:src="@drawable/ic_restart" android:layout_width="18dp" android:layout_height="18dp" android:tint="?attr/on_accent" android:contentDescription="@null" />
+                <TextView android:text="@string/power_restart" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="7dp" android:ellipsize="end" android:maxLines="1" android:textColor="?attr/on_accent" android:textSize="11sp" android:fontFamily="@font/jbmono_bold" android:textAllCaps="true" />
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:baselineAligned="false" android:layout_marginTop="10dp" android:orientation="horizontal" android:layout_height="wrap_content">
+            <LinearLayout android:id="@+id/btnLock" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:background="@drawable/bg_power_sky" android:clickable="true" android:focusable="true" android:gravity="center_vertical" android:orientation="horizontal" android:padding="12dp" android:layout_marginEnd="8dp">
+                <ImageView android:src="@drawable/ic_lock" android:layout_width="18dp" android:layout_height="18dp" android:tint="?attr/on_accent" android:contentDescription="@null" />
+                <TextView android:text="@string/power_lock" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="7dp" android:ellipsize="end" android:maxLines="1" android:textColor="?attr/on_accent" android:textSize="11sp" android:fontFamily="@font/jbmono_bold" android:textAllCaps="true" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/btnCancelShutdown" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:background="@drawable/bg_power_neutral" android:clickable="true" android:focusable="true" android:gravity="center_vertical" android:orientation="horizontal" android:padding="12dp" android:layout_marginStart="8dp">
+                <ImageView android:src="@drawable/ic_cancel" android:layout_width="18dp" android:layout_height="18dp" android:tint="?attr/text_primary" android:contentDescription="@null" />
+                <TextView android:text="@string/power_cancel" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="7dp" android:ellipsize="end" android:maxLines="1" android:textColor="?attr/text_primary" android:textSize="11sp" android:fontFamily="@font/jbmono_bold" android:textAllCaps="true" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

@@ -8,6 +8,7 @@
 //! like a classic console program (banner, `--help`, Ctrl+C to stop).
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 
+mod chrome;
 mod config;
 mod files;
 mod gui;

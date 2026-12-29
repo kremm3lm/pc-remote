@@ -1,13 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ripple xmlns:android="http://schemas.android.com/apk/res/android"
-    android:color="?attr/ripple">
+<!-- Theme-aware custom background drawable; drawn by ThemeFrameDrawable. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:color="?attr/ripple">
     <item>
-        <shape android:shape="rectangle">
-            <corners android:radius="?attr/radius_button" />
-            <solid android:color="?attr/surface_variant" />
-            <stroke
-                android:width="?attr/stroke_button"
-                android:color="?attr/stroke" />
-        </shape>
+        <com.pcremote.app.ThemeFrameDrawable xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" app:tf_role="button_surface" />
     </item>
 </ripple>

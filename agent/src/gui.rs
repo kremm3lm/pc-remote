@@ -15,7 +15,7 @@ use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{COLORREF, HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     BeginPaint, BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, CreateFontW, CreatePen,
-    CreateSolidBrush, DeleteDC, DeleteObject, DrawTextW, Ellipse, EndPaint, FillRect,
+    CreateSolidBrush, DeleteDC, DeleteObject, DrawTextW, EndPaint, FillRect,
     InvalidateRect, LineTo, MoveToEx, RoundRect, SelectObject, SetBkMode, SetBkColor,
     SetTextColor, UpdateWindow, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET,
     DEFAULT_PITCH, DRAW_TEXT_FORMAT, DT_CENTER, DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX, DT_RIGHT,
@@ -50,6 +50,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WS_THICKFRAME, WS_VISIBLE, WS_VSCROLL,
 };
 
+use crate::chrome;
 use crate::config::{new_pin, validate_pin};
 use crate::input::write_clipboard_text;
 use crate::online::{OnlineSnapshot, OnlineStatus};
@@ -82,6 +83,7 @@ fn mix_color(a: COLORREF, b: COLORREF, t: f32) -> COLORREF {
     COLORREF(mix(0) | (mix(8) << 8) | (mix(16) << 16))
 }
 
+#[cfg(test)]
 fn stroke_px(theme: &Theme, k: f32) -> i32 {
     ((theme.stroke_w * k).round() as i32).max(1)
 }
@@ -174,7 +176,7 @@ struct Fonts {
 }
 
 impl Fonts {
-    unsafe fn new(dpi: u32) -> Self {
+    unsafe fn new(dpi: u32, theme_id: &str) -> Self {
         let k = dpi as f32 / 96.0;
         let mk = |px: f32, weight: u32, face: PCWSTR| -> HFONT {
             let h = -((px * k).round().max(1.0) as i32);
@@ -196,18 +198,39 @@ impl Fonts {
                 face,
             )
         };
-        let ui = w!("Segoe UI");
+        // Each theme gets its own typographic voice: terminal monospace for
+        // Matrix/DOS/Pixel, DIN-like tech sans for the HUD themes, and period
+        // UI faces for Windows 95.
+        let (ui, display, mono): (PCWSTR, PCWSTR, PCWSTR) = match theme_id {
+            "matrix" | "dos" | "pixel" => (w!("Consolas"), w!("Consolas"), w!("Consolas")),
+            "tactical" | "cockpit" | "cyber" => {
+                (w!("Bahnschrift"), w!("Bahnschrift"), w!("Consolas"))
+            }
+            "win95" => (w!("Tahoma"), w!("Tahoma"), w!("Consolas")),
+            "synthwave" => (w!("Segoe UI"), w!("Bahnschrift"), w!("Consolas")),
+            _ => (w!("Segoe UI"), w!("Segoe UI"), w!("Consolas")),
+        };
+        // Monospace runs wider than Segoe UI at the same pixel size, so the
+        // terminal themes use slightly smaller sizes to keep every card label
+        // inside the same layout boxes without clipping.
+        let terminal = matches!(theme_id, "matrix" | "dos" | "pixel");
+        let (title_px, heading_px, body_px, small_px, pin_px, btn_px, status_px, online_px) =
+            if terminal {
+                (25.0, 13.5, 13.0, 11.2, 44.0, 12.5, 14.0, 28.0)
+            } else {
+                (26.0, 15.0, 14.0, 12.5, 46.0, 13.5, 15.0, 30.0)
+            };
         Self {
-            title: mk(26.0, FW_BOLD.0, ui),
-            heading: mk(15.0, FW_SEMIBOLD.0, ui),
-            body: mk(14.0, FW_NORMAL.0, ui),
-            small: mk(12.5, FW_NORMAL.0, ui),
-            pin: mk(46.0, FW_BOLD.0, ui),
-            mono: mk(15.0, FW_NORMAL.0, w!("Consolas")),
-            btn: mk(13.5, FW_SEMIBOLD.0, ui),
-            status: mk(15.0, FW_SEMIBOLD.0, ui),
-            input: mk(21.0, FW_SEMIBOLD.0, ui),
-            online: mk(30.0, FW_BOLD.0, ui),
+            title: mk(title_px, FW_BOLD.0, display),
+            heading: mk(heading_px, FW_SEMIBOLD.0, ui),
+            body: mk(body_px, FW_NORMAL.0, ui),
+            small: mk(small_px, FW_NORMAL.0, ui),
+            pin: mk(pin_px, FW_BOLD.0, display),
+            mono: mk(15.0, FW_NORMAL.0, mono),
+            btn: mk(btn_px, FW_SEMIBOLD.0, ui),
+            status: mk(status_px, FW_SEMIBOLD.0, display),
+            input: mk(21.0, FW_SEMIBOLD.0, display),
+            online: mk(online_px, FW_BOLD.0, display),
         }
     }
 }
@@ -456,18 +479,6 @@ unsafe fn draw_backdrop(hdc: HDC, rc: &RECT, theme: &Theme, k: f32) {
         }
         _ => {}
     }
-}
-
-unsafe fn fill_circle(hdc: HDC, cx: i32, cy: i32, r: i32, color: COLORREF) {
-    let brush = CreateSolidBrush(color);
-    let pen = CreatePen(PS_SOLID, 1, color);
-    let old_brush = SelectObject(hdc, HGDIOBJ(brush.0));
-    let old_pen = SelectObject(hdc, HGDIOBJ(pen.0));
-    let _ = Ellipse(hdc, cx - r, cy - r, cx + r, cy + r);
-    SelectObject(hdc, old_brush);
-    SelectObject(hdc, old_pen);
-    let _ = DeleteObject(HGDIOBJ(brush.0));
-    let _ = DeleteObject(HGDIOBJ(pen.0));
 }
 
 unsafe fn draw_text(
@@ -1281,11 +1292,11 @@ impl Layout {
 
         let set_top = l.addr_card.bottom + p(14);
         l.settings_card = rect(left, set_top, right, set_top + p(106));
-        l.settings_title = rect(right - p(18) - p(120), set_top + p(10), right - p(18), set_top + p(32));
+        l.settings_title = rect(right - p(18) - p(150), set_top + p(10), right - p(18), set_top + p(32));
         l.settings_note = rect(
             left + p(18),
             set_top + p(10),
-            right - p(18) - p(120) - p(8),
+            right - p(18) - p(150) - p(8),
             set_top + p(32),
         );
         let inner_l = left + p(18);
@@ -1562,7 +1573,7 @@ impl GuiState {
         theme: &'static Theme,
     ) -> Self {
         let layout = Layout::compute(k, &entries, lang, theme);
-        let fonts = unsafe { Fonts::new(dpi) };
+        let fonts = unsafe { Fonts::new(dpi, theme.id) };
         let hits = build_hits(&layout, &entries);
         let (max_width, quality) = state.capturer.settings();
         let update_state = updater.state();
@@ -1724,24 +1735,15 @@ impl GuiState {
         hovered: bool,
     ) {
         let th = self.theme;
-        let (fill, border, text) = if primary {
-            if hovered {
-                (th.accent_hover, th.accent_hover, th.accent_text)
-            } else {
-                (th.accent, th.accent, th.accent_text)
-            }
-        } else if hovered {
-            (th.btn_hover, th.btn_border_hover, th.text)
-        } else {
-            (th.btn, th.btn_border, th.text)
-        };
-        fill_round(
+        let text = if primary { th.accent_text } else { th.text };
+        chrome::button(
             hdc,
             rc,
             self.layout.radius_sm,
-            fill,
-            border,
-            stroke_px(th, self.k),
+            th,
+            self.k,
+            primary,
+            hovered,
         );
         draw_text(hdc, label, rc, self.fonts.btn, text, align_center(self.lang));
     }
@@ -1783,6 +1785,7 @@ impl GuiState {
             }
         }
         self.theme = next;
+        self.fonts = unsafe { Fonts::new(self.dpi, next.id) };
         self.hover = None;
         unsafe {
             apply_title_bar_theme(self.hwnd, next);
@@ -1802,7 +1805,6 @@ impl GuiState {
             let bmp = CreateCompatibleBitmap(hdc, rc.right.max(1), rc.bottom.max(1));
             let old = SelectObject(mem, HGDIOBJ(bmp.0));
             let th = self.theme;
-            let pen = stroke_px(th, self.k);
             let bg = CreateSolidBrush(th.bg);
             FillRect(mem, &rc, bg);
             let _ = DeleteObject(HGDIOBJ(bg.0));
@@ -1834,11 +1836,20 @@ impl GuiState {
             } else {
                 (th.warn_bg, th.warn_border, th.amber, th.warn_text, tr.pill_allowed)
             };
-            fill_round(mem, &l.status_pill, l.radius_chip, pill_bg, pill_border, pen);
             let pill = l.status_pill;
+            let pill_text_color = chrome::pill(
+                mem,
+                &pill,
+                l.radius_chip,
+                th,
+                self.k,
+                pill_bg,
+                pill_border,
+                pill_text_color,
+            );
             let cy = (pill.top + pill.bottom) / 2;
             let dot_x = if lang.is_rtl() { pill.left + self.px(20) } else { pill.right - self.px(20) };
-            fill_circle(mem, dot_x, cy, self.px(4), pill_dot);
+            chrome::dot(mem, dot_x, cy, self.px(4), pill_dot, th, self.k);
             let pill_text = if lang.is_rtl() {
                 rect(pill.left + self.px(34), pill.top, pill.right - self.px(12), pill.bottom)
             } else {
@@ -1855,7 +1866,7 @@ impl GuiState {
             );
 
             // ---- theme picker card
-            fill_round(mem, &l.theme_card, l.radius_lg, th.card, th.card_border, pen);
+            chrome::card(mem, &l.theme_card, l.radius_lg, th, self.k);
             draw_text(
                 mem,
                 tr.theme_title,
@@ -1877,15 +1888,7 @@ impl GuiState {
                 let Some(sw_theme) = themes::THEMES.get(i) else { continue };
                 let selected = sw_theme.id == th.id;
                 let hovered = self.hover == Some(HitAction::Theme(i));
-                let border = if selected {
-                    th.accent
-                } else if hovered {
-                    th.accent_hover
-                } else {
-                    th.btn_border
-                };
-                let sw_pen = if selected { self.px(2).max(2) } else { pen };
-                fill_round(mem, sw_rc, self.px(4), sw_theme.swatch[1], border, sw_pen);
+                chrome::swatch(mem, sw_rc, sw_theme, selected, hovered, self.k);
                 let pad = self.px(5);
                 let dot = ((sw_rc.right - sw_rc.left) - pad * 2 - sw_gap) / 2;
                 if dot > 0 {
@@ -1901,7 +1904,7 @@ impl GuiState {
             }
 
             // ---- pairing PIN card
-            fill_round(mem, &l.pin_card, l.radius_lg, th.card, th.card_border, pen);
+            chrome::card(mem, &l.pin_card, l.radius_lg, th, self.k);
             draw_text(
                 mem,
                 tr.pin_label,
@@ -1926,17 +1929,18 @@ impl GuiState {
             let copy_pin_hover =
                 self.pin.is_some() && self.hover == Some(HitAction::CopyPin);
             let copy_label = if self.is_copied(HitAction::CopyPin) { tr.copied } else { tr.copy };
-            let (fill, border, txt) = if self.pin.is_some() {
-                if copy_pin_hover {
-                    (th.accent_hover, th.accent_hover, th.accent_text)
-                } else {
-                    (th.accent, th.accent, th.accent_text)
-                }
-            } else {
-                (th.btn, th.btn_border, th.faint)
-            };
-            fill_round(mem, &l.btn_copy_pin, l.radius_sm, fill, border, pen);
-            draw_text(mem, copy_label, &l.btn_copy_pin, self.fonts.btn, txt, center);
+            let copy_enabled = self.pin.is_some();
+            chrome::button(
+                mem,
+                &l.btn_copy_pin,
+                l.radius_sm,
+                th,
+                self.k,
+                copy_enabled,
+                copy_enabled && copy_pin_hover,
+            );
+            let copy_txt = if copy_enabled { th.accent_text } else { th.faint };
+            draw_text(mem, copy_label, &l.btn_copy_pin, self.fonts.btn, copy_txt, center);
             self.draw_button(
                 mem,
                 &l.btn_change_pin,
@@ -1959,7 +1963,7 @@ impl GuiState {
             );
 
             // ---- addresses card
-            fill_round(mem, &l.addr_card, l.radius_lg, th.card, th.card_border, pen);
+            chrome::card(mem, &l.addr_card, l.radius_lg, th, self.k);
             draw_text(
                 mem,
                 tr.addr_title,
@@ -1970,7 +1974,7 @@ impl GuiState {
             );
             for (i, entry) in self.entries.iter().enumerate() {
                 let Some(row) = l.rows.get(i) else { continue };
-                fill_round(mem, &row.row, l.radius_md, th.row, th.row_border, pen);
+                chrome::row(mem, &row.row, l.radius_md, th, self.k);
                 let inner_left = row.row.left + self.px(14);
                 let text_right = row.row.right - self.px(14);
                 match entry {
@@ -2029,7 +2033,7 @@ impl GuiState {
             }
 
             // ---- stream quality card
-            fill_round(mem, &l.settings_card, l.radius_lg, th.card, th.card_border, pen);
+            chrome::card(mem, &l.settings_card, l.radius_lg, th, self.k);
             draw_text(
                 mem,
                 tr.settings_title,
@@ -2074,7 +2078,7 @@ impl GuiState {
                     th.muted,
                     center | DT_END_ELLIPSIS,
                 );
-                fill_round(mem, &column.value, l.radius_value, th.row, th.row_border, pen);
+                chrome::field(mem, &column.value, l.radius_value, th, self.k, false);
                 draw_text(mem, value, &column.value, self.fonts.btn, th.accent, DT_CENTER);
                 self.draw_button(
                     mem,
@@ -2093,7 +2097,7 @@ impl GuiState {
             }
 
             // ---- start with Windows card
-            fill_round(mem, &l.startup_card, l.radius_lg, th.card, th.card_border, pen);
+            chrome::card(mem, &l.startup_card, l.radius_lg, th, self.k);
             let (startup_hint, startup_hint_color) = match &self.startup_feedback {
                 Some((text, until, color)) if now < *until => (text.as_str(), *color),
                 _ if self.autostart => (tr.startup_hint_on, th.faint),
@@ -2129,9 +2133,17 @@ impl GuiState {
             );
 
             // ---- status card
-            fill_round(mem, &l.status_card, l.radius_lg, th.card, th.card_border, pen);
+            chrome::card(mem, &l.status_card, l.radius_lg, th, self.k);
             let (dx, dy, dr) = l.status_dot;
-            fill_circle(mem, dx, dy, dr, if self.clients > 0 { th.green } else { th.faint });
+            chrome::dot(
+                mem,
+                dx,
+                dy,
+                dr,
+                if self.clients > 0 { th.green } else { th.faint },
+                th,
+                self.k,
+            );
             let status_line = status_text(lang, self.clients);
             let status_color = if self.clients > 0 { th.green } else { th.muted };
             draw_text(
@@ -2158,7 +2170,7 @@ impl GuiState {
 
             // ---- network mode & privacy card
             let snap = &self.online_snapshot;
-            fill_round(mem, &l.network_card, l.radius_lg, th.card, th.card_border, pen);
+            chrome::card(mem, &l.network_card, l.radius_lg, th, self.k);
             draw_text(
                 mem,
                 tr.network_title,
@@ -2198,7 +2210,7 @@ impl GuiState {
                 )
             };
             let net_dot_color = if snap.local_only { th.green } else { th.amber };
-            fill_circle(mem, ndx, ndy, ndr, net_dot_color);
+            chrome::dot(mem, ndx, ndy, ndr, net_dot_color, th, self.k);
             let (net_hint, net_hint_color) = match &self.network_feedback {
                 Some((text, until, color)) if now < *until => (text.as_str(), *color),
                 _ => (net_hint, net_hint_color),
@@ -2233,7 +2245,7 @@ impl GuiState {
             );
 
             // ---- online (Telegram bot) card
-            fill_round(mem, &l.online_card, l.radius_lg, th.card, th.card_border, pen);
+            chrome::card(mem, &l.online_card, l.radius_lg, th, self.k);
             draw_text(
                 mem,
                 tr.online_title,
@@ -2252,7 +2264,7 @@ impl GuiState {
             } else {
                 th.accent
             };
-            fill_circle(mem, dot_x, dot_y, dot_r, dot_color);
+            chrome::dot(mem, dot_x, dot_y, dot_r, dot_color, th, self.k);
             let (value, value_color, hint, hint_color) = if snap.local_only {
                 (
                     tr.online_blocked.to_string(),
@@ -2301,7 +2313,7 @@ impl GuiState {
             );
 
             // ---- in-app update card
-            fill_round(mem, &l.update_card, l.radius_lg, th.card, th.card_border, pen);
+            chrome::card(mem, &l.update_card, l.radius_lg, th, self.k);
             draw_text(
                 mem,
                 tr.update_title,
@@ -2326,16 +2338,18 @@ impl GuiState {
             );
             let update_busy = self.update_state.is_busy() || update_blocked;
             let update_hover = !update_busy && self.hover == Some(HitAction::Update);
-            let (fill, border, txt) = if update_busy {
-                (th.btn, th.btn_border, th.muted)
-            } else if update_hover {
-                (th.accent_hover, th.accent_hover, th.accent_text)
-            } else {
-                (th.accent, th.accent, th.accent_text)
-            };
-            fill_round(mem, &l.update_btn, l.radius_sm, fill, border, pen);
+            chrome::button(
+                mem,
+                &l.update_btn,
+                l.radius_sm,
+                th,
+                self.k,
+                !update_busy,
+                update_hover,
+            );
+            let update_txt = if update_busy { th.muted } else { th.accent_text };
             let update_label = if update_busy { tr.update_busy } else { tr.update_btn };
-            draw_text(mem, update_label, &l.update_btn, self.fonts.btn, txt, center);
+            draw_text(mem, update_label, &l.update_btn, self.fonts.btn, update_txt, center);
 
             // ---- flush to screen
             let _ = BitBlt(hdc, 0, 0, rc.right, rc.bottom, Some(mem), 0, 0, SRCCOPY);
@@ -2858,19 +2872,16 @@ impl PinDialog {
 
     unsafe fn draw_button(&self, hdc: HDC, rc: &RECT, label: &str, primary: bool, hovered: bool) {
         let th = self.theme;
-        let pen = stroke_px(th, self.k);
-        let (fill, border, text) = if primary {
-            if hovered {
-                (th.accent_hover, th.accent_hover, th.accent_text)
-            } else {
-                (th.accent, th.accent, th.accent_text)
-            }
-        } else if hovered {
-            (th.btn_hover, th.btn_border_hover, th.text)
-        } else {
-            (th.btn, th.btn_border, th.text)
-        };
-        fill_round(hdc, rc, self.layout.radius_sm, fill, border, pen);
+        let text = if primary { th.accent_text } else { th.text };
+        chrome::button(
+            hdc,
+            rc,
+            self.layout.radius_sm,
+            th,
+            self.k,
+            primary,
+            hovered,
+        );
         draw_text(hdc, label, rc, (*self.fonts).btn, text, align_center(self.lang));
     }
 
@@ -2883,7 +2894,6 @@ impl PinDialog {
         let bmp = CreateCompatibleBitmap(hdc, rc.right.max(1), rc.bottom.max(1));
         let old = SelectObject(mem, HGDIOBJ(bmp.0));
         let th = self.theme;
-        let pen = stroke_px(th, self.k);
         FillRect(mem, &rc, self.bg_brush);
         draw_backdrop(mem, &rc, th, self.k);
 
@@ -2897,15 +2907,8 @@ impl PinDialog {
         // frame behind the native EDIT control, coloured by focus state
         let focused = GetFocus() == self.edit;
         let er = l.edit;
-        let frame = rect(er.left - self.px(3), er.top - 1, er.right + self.px(3), er.bottom + 1);
-        fill_round(
-            mem,
-            &frame,
-            l.radius_sm,
-            th.input_bg,
-            if focused { th.accent } else { th.btn_border },
-            pen,
-        );
+        let frame = rect(er.left - self.px(4), er.top - 2, er.right + self.px(4), er.bottom + 2);
+        chrome::field(mem, &frame, l.radius_sm, th, self.k, focused);
 
         if !self.status.is_empty() {
             draw_text(

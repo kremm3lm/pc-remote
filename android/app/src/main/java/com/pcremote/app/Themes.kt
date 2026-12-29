@@ -98,4 +98,21 @@ object Themes {
         val value = TypedValue()
         return context.theme.resolveAttribute(R.attr.is_light_theme, value, true) && value.data != 0
     }
+
+    private val DASHBOARD_LAYOUTS: Map<String, Int> = mapOf(
+        "obsidian" to R.layout.view_dashboard_obsidian,
+        "matrix" to R.layout.view_dashboard_matrix,
+        "glass" to R.layout.view_dashboard_glass,
+        "dos" to R.layout.view_dashboard_dos,
+        "pixel" to R.layout.view_dashboard_pixel,
+        "tactical" to R.layout.view_dashboard_tactical,
+        "win95" to R.layout.view_dashboard_win95,
+        "cockpit" to R.layout.view_dashboard_cockpit,
+        "synthwave" to R.layout.view_dashboard_synthwave,
+        "cyber" to R.layout.view_dashboard_cyber,
+    )
+
+    /** Layout resource of the custom dashboard for [id] (falls back to Obsidian). */
+    fun dashboardLayout(id: String?): Int =
+        DASHBOARD_LAYOUTS[normalize(id)] ?: R.layout.view_dashboard_obsidian
 }
