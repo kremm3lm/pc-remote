@@ -1352,7 +1352,7 @@ class MainActivity : Activity() {
             packageManager.getPackageInfo(packageName, 0).versionName
         } catch (e: Exception) {
             null
-        } ?: "1.8.3"
+        } ?: "1.8.4"
         sheetVersion.text = getString(R.string.settings_version_format, version)
         sheetLanguageValue.text = currentLangLabel()
         sheetThemeValue.text = currentThemeLabel()
@@ -1650,8 +1650,15 @@ class MainActivity : Activity() {
             R.string.tab_home, R.string.tab_processes, R.string.tab_disks,
             R.string.tab_tools, R.string.tab_remote, R.string.tab_terminal
         )
+        // Visual left-to-right order is Home, Processes, Disks, Tools, Remote,
+        // Terminal, which is not the TAB_* constant order; map each slot to its
+        // tab id before checking which one is selected.
+        val tabIds = intArrayOf(
+            TAB_DASHBOARD, TAB_PROCESSES, TAB_DISKS,
+            TAB_TOOLS, TAB_REMOTE, TAB_TERMINAL
+        )
         for (i in tabs.indices) {
-            val selected = currentTab == i
+            val selected = currentTab == tabIds[i]
             val icon = findViewById<ImageView>(icons[i])
             val label = findViewById<TextView>(labels[i])
             val color = ThemeSkin.navColor(this, selected)

@@ -4,7 +4,7 @@
 
 **Control your Windows PC from your Android phone — on your local Wi-Fi or from anywhere with a Telegram bot. Lightweight, native, and bilingual.**
 
-[![Version](https://img.shields.io/badge/version-1.8.3-22D3EE?style=flat-square)](https://github.com/kremm3lm/pc-remote/releases/tag/v1.8.3)
+[![Version](https://img.shields.io/badge/version-1.8.4-22D3EE?style=flat-square)](https://github.com/kremm3lm/pc-remote/releases/tag/v1.8.4)
 [![Agent](https://img.shields.io/badge/agent-Rust%20%E2%80%A2%20~2.0%20MB-10B981?style=flat-square&logo=rust&logoColor=white)](agent/)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20%E2%80%A2%20~550%20KB-3DDC84?style=flat-square&logo=android&logoColor=white)](android/)
 [![Relay](https://img.shields.io/badge/relay-Cloudflare%20free-F38020?style=flat-square&logo=cloudflare&logoColor=white)](cloudflare/)
@@ -22,7 +22,7 @@ A fast, zero-bloat remote control suite pairing a **native Rust Windows agent** 
 
 ## ✨ Key Features
 
-- **10 Built-in Themes (new in 1.8.0, fully custom-painted in 1.8.1, Android drawable rendering fixed in 1.8.2, launch crash fixed in 1.8.3):** **Obsidian** (default dark-navy UI, `#05070B` / `#131A26`, cyan/emerald accents) plus nine selectable themes — **Matrix HUD**, **Aurora Glass**, **Retro DOS**, **Pixel Grid**, **Tactical HUD**, **Windows 95**, **Cockpit**, **Synthwave**, and **Cyberpunk** — switched live from **Settings → Theme** in the Android app or the **Window theme** card in the Windows agent. Every theme is its own design, not just a palette swap: on Android each theme has a dedicated dashboard layout and custom-painted cards, buttons, chips, inputs, pills, logo, dialogs and progress bars/rings/equalizers; on Windows each theme has its own GDI-painted card, row, field, button, pill, status-dot, swatch and PIN-dialog chrome (chamfers, bevels, glows, scanlines, hazard stripes, pixel corners, metal capsules) plus its own typography and native title bar.
+- **10 Built-in Themes (new in 1.8.0, fully custom-painted in 1.8.1, Android drawable rendering fixed in 1.8.2, launch crash fixed in 1.8.3, bottom-nav highlight fixed in 1.8.4):** **Obsidian** (default dark-navy UI, `#05070B` / `#131A26`, cyan/emerald accents) plus nine selectable themes — **Matrix HUD**, **Aurora Glass**, **Retro DOS**, **Pixel Grid**, **Tactical HUD**, **Windows 95**, **Cockpit**, **Synthwave**, and **Cyberpunk** — switched live from **Settings → Theme** in the Android app or the **Window theme** card in the Windows agent. Every theme is its own design, not just a palette swap: on Android each theme has a dedicated dashboard layout and custom-painted cards, buttons, chips, inputs, pills, logo, dialogs and progress bars/rings/equalizers; on Windows each theme has its own GDI-painted card, row, field, button, pill, status-dot, swatch and PIN-dialog chrome (chamfers, bevels, glows, scanlines, hazard stripes, pixel corners, metal capsules) plus its own typography and native title bar.
 - **New App & Agent Icon (new in 1.8.0):** a matching adaptive launcher icon for Android and embedded Windows executable/setup icon generated from the same Obsidian palette (`scripts/build-icon.py`).
 - **Bilingual (English & Arabic):** Both the app and the Windows agent auto-detect your device language and let you switch live with instant RTL/LTR mirroring. All **394** UI strings are mirrored key-for-key in both languages.
 - **Native Agent GUI:** Lightweight Win32/GDI desktop window (no Electron or WebView) showing a **Window theme** card with ten live palette swatches, the LAN pairing PIN, LAN addresses, live connection status, stream quality controls with labeled **Resolution** presets (144p to 4320p, with pixel dimensions), a **Network mode & privacy** card with a one-click **Block internet (Local only) / Allow internet** toggle, a **Start with Windows** card with a one-click on/off toggle, the **Online** card (pairing code or linked Telegram account), and a **Software update** card with a one-click **Update** button. The window is freely resizable and maximizable; the content column stays centered and scrolls vertically when the window is short.
@@ -74,7 +74,7 @@ A fast, zero-bloat remote control suite pairing a **native Rust Windows agent** 
 ```
 PC-Remote/
 ├─ dist/
-│  ├─ PC-Remote.apk            ← the app (version 1.8.3, versionCode 15 - ready to install)
+│  ├─ PC-Remote.apk            ← the app (version 1.8.4, versionCode 16 - ready to install)
 │  └─ PC-Remote-Setup.exe      ← the Windows installer (single EXE — no ZIP or extraction)
 ├─ agent/                      ← Rust agent (LAN server + GUI + Online relay client)
 │  ├─ Cargo.toml
