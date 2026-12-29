@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.lang.reflect.Modifier
 
 /** JVM tests for the selectable theme registry (ids, styles, swatches). */
 class ThemesTest {
@@ -92,5 +93,40 @@ class ThemesTest {
             }
         }
         assertTrue("expected theme attribute references in resources", checked > 100)
+    }
+
+    /**
+     * Android inflates XML-root drawables with the no-arg constructor and then
+     * calls Drawable.inflate(res, parser, attrs, theme) -- never the
+     * (Context, AttributeSet) constructor. Both custom drawables must therefore
+     * read their role/tone/mode attributes and keep Resources/Theme in inflate,
+     * otherwise every card/button/bar paints nothing (or with wrong defaults).
+     */
+    @Test
+    fun xmlRootDrawablesReadAttributesInInflate() {
+        for (cls in listOf(ThemeFrameDrawable::class.java, ThemeBarDrawable::class.java)) {
+            val noArg = cls.getDeclaredConstructor()
+            assertTrue("${cls.simpleName} needs a public no-arg constructor", Modifier.isPublic(noArg.modifiers))
+            val inflate = cls.getDeclaredMethod(
+                "inflate",
+                android.content.res.Resources::class.java,
+                org.xmlpull.v1.XmlPullParser::class.java,
+                android.util.AttributeSet::class.java,
+                android.content.res.Resources.Theme::class.java,
+            )
+            assertEquals(cls, inflate.declaringClass)
+        }
+    }
+
+    /** ThemeTokens resolves palette/dim attrs from generated R.attr tables (R8-safe). */
+    @Test
+    fun themeAttrIdTablesMatchGeneratedTokens() {
+        assertEquals(45, ThemeAttrIds.colorNames.size)
+        assertEquals(ThemeAttrIds.colorNames.size, ThemeAttrIds.colors.size)
+        assertEquals(20, ThemeAttrIds.dimNames.size)
+        assertEquals(ThemeAttrIds.dimNames.size, ThemeAttrIds.dims.size)
+        assertTrue(ThemeAttrIds.colors.all { it != 0 })
+        assertTrue(ThemeAttrIds.dims.all { it != 0 })
+        assertTrue(ThemeAttrIds.themeId != 0)
     }
 }

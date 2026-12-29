@@ -18,53 +18,49 @@ internal class ThemeTokens private constructor(
     private val dims: Map<String, Float>,
     val density: Float,
 ) {
-    fun c(name: String): Int = colors[name] ?: 0xFFFF00FF.toInt()
+    fun c(name: String): Int = colors[name] ?: FALLBACK
     fun d(name: String): Float = dims[name] ?: 0f
     fun px(dp: Float): Float = dp * density
 
     val light: Boolean get() = id == "win95"
 
     companion object {
-        private val COLOR_NAMES = listOf(
-            "bg", "bg_deep", "surface", "surface_variant", "header_bg", "nav_bg",
-            "subbox_bg", "input_bg", "stroke", "primary", "primary_dim", "primary_stroke",
-            "on_accent", "cyan", "cyan_dim", "cyan_stroke", "emerald", "emerald_bright",
-            "emerald_dim", "emerald_stroke", "warning", "warning_dim", "warning_stroke",
-            "danger", "danger_solid", "danger_dim", "danger_stroke",
-            "text_primary", "text_secondary", "text_muted", "icon_ink", "white",
-            "scrim", "scrim_heavy", "ripple", "ripple_accent", "bar_bg",
-            "bar_cyan_start", "bar_cyan_end", "bar_emerald_start", "bar_emerald_end",
-            "bar_amber_start", "bar_amber_end", "bar_rose_start", "bar_rose_end",
-        )
-        private val DIM_NAMES = listOf(
-            "radius_card", "radius_card_soft", "radius_button", "radius_button_sm",
-            "radius_input", "radius_chip", "radius_dialog", "radius_sheet", "radius_key",
-            "radius_logo", "radius_circle", "radius_progress", "radius_screen",
-            "radius_terminal", "radius_nav_indicator",
-            "stroke_card", "stroke_input", "stroke_focus", "stroke_chip", "stroke_button",
-        )
+        private const val FALLBACK = 0xFFFF00FF.toInt()
+        private val COLOR_NAMES: Array<String> = ThemeAttrIds.colorNames
+        private val DIM_NAMES: Array<String> = ThemeAttrIds.dimNames
 
         @Volatile
         private var cached: ThemeTokens? = null
 
+        /**
+         * Style of the theme most recently resolved from a Context. Drawables
+         * inflated without an explicit theme fall back to it instead of
+         * rendering with an empty palette.
+         */
+        @Volatile
+        private var activeStyle: Int = R.style.Theme_PCRemote
+
         fun get(context: Context, theme: Resources.Theme? = null): ThemeTokens {
             val t = theme ?: context.theme
-            val density = context.resources.displayMetrics.density
-            val id = currentThemeId(context, t)
+            activeStyle = Themes.entry(currentThemeId(t)).styleRes
+            return get(context.resources, t)
+        }
+
+        fun get(res: Resources, theme: Resources.Theme?): ThemeTokens {
+            val density = res.displayMetrics.density
+            val t = theme ?: res.newTheme().apply { applyStyle(activeStyle, true) }
+            val id = currentThemeId(t)
             cached?.let { if (it.id == id && it.density == density) return it }
             synchronized(this) {
                 cached?.let { if (it.id == id && it.density == density) return it }
-                val tokens = load(context, t, id, density)
+                val tokens = load(res, t, id, density)
                 cached = tokens
                 return tokens
             }
         }
 
-        private fun currentThemeId(context: Context, theme: Resources.Theme): String {
-            val res = context.resources
-            val idAttr = res.getIdentifier("theme_id", "attr", context.packageName)
-            if (idAttr == 0) return Themes.DEFAULT_ID
-            val ta = theme.obtainStyledAttributes(intArrayOf(idAttr))
+        private fun currentThemeId(theme: Resources.Theme): String {
+            val ta = theme.obtainStyledAttributes(intArrayOf(ThemeAttrIds.themeId))
             return try {
                 Themes.normalize(ta.getString(0))
             } finally {
@@ -73,29 +69,25 @@ internal class ThemeTokens private constructor(
         }
 
         private fun load(
-            context: Context,
+            res: Resources,
             theme: Resources.Theme,
             id: String,
             density: Float,
         ): ThemeTokens {
-            val res = context.resources
-            val pkg = context.packageName
             val tv = TypedValue()
             val colors = HashMap<String, Int>(COLOR_NAMES.size * 2)
-            for (name in COLOR_NAMES) {
-                val attr = res.getIdentifier(name, "attr", pkg)
-                val ok = attr != 0 && theme.resolveAttribute(attr, tv, true)
-                colors[name] = when {
-                    !ok -> 0xFFFF00FF.toInt()
-                    tv.resourceId != 0 -> context.getColor(tv.resourceId)
+            for (i in COLOR_NAMES.indices) {
+                val ok = theme.resolveAttribute(ThemeAttrIds.colors[i], tv, true)
+                colors[COLOR_NAMES[i]] = when {
+                    !ok -> FALLBACK
+                    tv.resourceId != 0 -> res.getColor(tv.resourceId, theme)
                     else -> tv.data
                 }
             }
             val dims = HashMap<String, Float>(DIM_NAMES.size * 2)
-            for (name in DIM_NAMES) {
-                val attr = res.getIdentifier(name, "attr", pkg)
-                val ok = attr != 0 && theme.resolveAttribute(attr, tv, true)
-                dims[name] = when {
+            for (i in DIM_NAMES.indices) {
+                val ok = theme.resolveAttribute(ThemeAttrIds.dims[i], tv, true)
+                dims[DIM_NAMES[i]] = when {
                     !ok -> 0f
                     tv.type == TypedValue.TYPE_DIMENSION -> TypedValue.complexToFloat(tv.data)
                     else -> tv.data.toFloat()

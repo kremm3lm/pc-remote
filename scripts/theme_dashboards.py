@@ -1059,8 +1059,9 @@ def dash_cockpit():
                             [
                                 H([IMG(icon, w="16dp", h="16dp", tint=tint), LABEL(string=label, size="11sp", color=accent, font="jbmono_bold", allcaps=False, ms="5dp"), temp],
                                   w="match_parent", gravity="center_vertical"),
-                                TV(id=model_id, text="—", w="match_parent", h="wrap_content", mt="3dp", ellipsize="end",
-                                   maxlines=1, color="?attr/text_secondary", size="11.5sp", font="cairo_regular"),
+                                *([TV(id=model_id, text="—", w="match_parent", h="wrap_content", mt="3dp", ellipsize="end",
+                                      maxlines=1, color="?attr/text_secondary", size="11.5sp", font="cairo_regular")]
+                                  if model_id else []),
                                 # hidden big % for binding parity; the ring prints the value
                                 TV(id=value_id, text="—", font="jbmono_bold", size="1sp", color="?attr/text_primary", visibility="gone", w="wrap_content", h="wrap_content"),
                                 TV(id=sub_id, text="—", w="match_parent", h="wrap_content", mt="5dp", ellipsize="end", maxlines=1,
@@ -1269,8 +1270,9 @@ def dash_cyber():
                             [
                                 H([LABEL(string=label, size="11.5sp", color=accent, font="jbmono_bold", allcaps=False), temp],
                                   w="match_parent", gravity="center_vertical"),
-                                TV(id=model_id, text="—", w="match_parent", h="wrap_content", mt="3dp", ellipsize="end", maxlines=1,
-                                   color="?attr/text_secondary", size="11.5sp", font="cairo_regular"),
+                                *([TV(id=model_id, text="—", w="match_parent", h="wrap_content", mt="3dp", ellipsize="end", maxlines=1,
+                                      color="?attr/text_secondary", size="11.5sp", font="cairo_regular")]
+                                  if model_id else []),
                                 TV(id=value_id, text="—", font="jbmono_bold", size="28sp", color=accent, mt="1dp", w="wrap_content", h="wrap_content"),
                             ],
                             w="0dp", h="wrap_content", weight="1",
@@ -1335,7 +1337,6 @@ def dash_cyber():
     gpu[1]["visibility"] = "gone"
     ram = stat("lbl_ram_cyber", None, "dashRam", "dashRamBar", None, "dashRamSub", None, "progress_amber",
                card_bg="bg_card_amber", accent="?attr/warning")
-    ram[2][:] = [c for c in ram[2] if not (c[0] == "TextView" and c[1].get("id") is None and c[1].get("text") == "—")]
 
     btns = [
         POWER_BTN("btnShutdown", "bg_power_danger", "ic_power", "power_shutdown", "?attr/white", pad="12dp"),

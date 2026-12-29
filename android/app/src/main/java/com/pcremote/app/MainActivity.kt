@@ -1352,7 +1352,7 @@ class MainActivity : Activity() {
             packageManager.getPackageInfo(packageName, 0).versionName
         } catch (e: Exception) {
             null
-        } ?: "1.8.1"
+        } ?: "1.8.2"
         sheetVersion.text = getString(R.string.settings_version_format, version)
         sheetLanguageValue.text = currentLangLabel()
         sheetThemeValue.text = currentThemeLabel()
@@ -1799,13 +1799,15 @@ class MainActivity : Activity() {
         } else {
             dashGpuCard.visibility = View.VISIBLE
             dashGpuName.text = gpuName ?: "—"
+            // The Glass dashboard draws the GPU dial in the emerald tone like the reference.
+            val glassGpu = Themes.current(prefs) == "glass"
             if (gpuPercent == null) {
                 dashGpu.text = "—"
-                setBarLevel(dashGpuBar, 0.0, emeraldBase = false, forceTone = "cyan")
+                setBarLevel(dashGpuBar, 0.0, emeraldBase = glassGpu, forceTone = if (glassGpu) "emerald" else "cyan")
                 dashGpuEq?.progress = 0
             } else {
                 dashGpu.text = Fmt.percent(gpuPercent, 0)
-                setBarLevel(dashGpuBar, gpuPercent, emeraldBase = false)
+                setBarLevel(dashGpuBar, gpuPercent, emeraldBase = glassGpu)
                 dashGpuEq?.progress = gpuPercent.roundToInt().coerceIn(0, 100)
             }
             updateTempChip(

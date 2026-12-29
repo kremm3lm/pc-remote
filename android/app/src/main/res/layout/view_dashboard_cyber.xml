@@ -73,7 +73,6 @@
                     <LinearLayout android:layout_width="match_parent" android:gravity="center_vertical" android:orientation="horizontal" android:layout_height="wrap_content">
                         <TextView android:fontFamily="@font/jbmono_bold" android:textAllCaps="false" android:maxLines="1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/lbl_ram_cyber" android:textSize="11.5sp" android:textColor="?attr/warning" />
                     </LinearLayout>
-                    <TextView android:text="—" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:ellipsize="end" android:maxLines="1" android:textColor="?attr/text_secondary" android:textSize="11.5sp" android:fontFamily="@font/cairo_regular" />
                     <TextView android:text="—" android:id="@+id/dashRam" android:fontFamily="@font/jbmono_bold" android:textSize="28sp" android:textColor="?attr/warning" android:layout_marginTop="1dp" android:layout_width="wrap_content" android:layout_height="wrap_content" />
                 </LinearLayout>
                 <TextView android:text="" android:layout_width="1dp" android:layout_height="1dp" android:visibility="gone" />

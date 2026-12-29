@@ -1,6 +1,7 @@
 package com.pcremote.app
 
 import android.content.Context
+import android.content.res.Resources
 import android.graphics.Canvas
 import android.graphics.ColorFilter
 import android.graphics.Paint
@@ -13,6 +14,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.util.AttributeSet
 import com.pcremote.app.ThemeDraw as D
+import org.xmlpull.v1.XmlPullParser
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -34,6 +36,8 @@ class ThemeBarDrawable : Drawable {
     private var mode: String = "bar"
     private var label: Boolean = false
     private var ctx: Context? = null
+    private var res: Resources? = null
+    private var theme: Resources.Theme? = null
     private var tk: ThemeTokens? = null
     private companion object { const val MAX_LEVEL = 10000 }
 
@@ -41,29 +45,66 @@ class ThemeBarDrawable : Drawable {
 
     constructor(context: Context, attrs: AttributeSet?) : super() {
         ctx = context
-        val ta = context.obtainStyledAttributes(attrs, R.styleable.ThemeBarDrawable)
-        tone = ta.getString(R.styleable.ThemeBarDrawable_tb_tone) ?: "primary"
-        mode = ta.getString(R.styleable.ThemeBarDrawable_tb_mode) ?: "bar"
-        label = ta.getBoolean(R.styleable.ThemeBarDrawable_tb_label, false)
-        ta.recycle()
+        res = context.resources
+        theme = context.theme
+        readAttrs(context.resources, context.theme, attrs)
     }
 
     constructor(context: Context, tone: String, mode: String, label: Boolean) : super() {
         this.ctx = context
+        this.res = context.resources
+        this.theme = context.theme
         this.tone = tone
         this.mode = mode
         this.label = label
+    }
+
+    /** XML-root drawables are created through the no-arg constructor, then inflated here. */
+    override fun inflate(r: Resources, parser: XmlPullParser, attrs: AttributeSet, theme: Resources.Theme?) {
+        super.inflate(r, parser, attrs, theme)
+        ctx = null
+        res = r
+        this.theme = theme
+        tk = null
+        readAttrs(r, theme, attrs)
+    }
+
+    private fun readAttrs(r: Resources, theme: Resources.Theme?, attrs: AttributeSet?) {
+        if (attrs == null) return
+        val ta = if (theme != null) {
+            theme.obtainStyledAttributes(attrs, R.styleable.ThemeBarDrawable, 0, 0)
+        } else {
+            r.obtainAttributes(attrs, R.styleable.ThemeBarDrawable)
+        }
+        try {
+            tone = ta.getString(R.styleable.ThemeBarDrawable_tb_tone) ?: tone
+            mode = ta.getString(R.styleable.ThemeBarDrawable_tb_mode) ?: mode
+            label = ta.getBoolean(R.styleable.ThemeBarDrawable_tb_label, label)
+        } finally {
+            ta.recycle()
+        }
     }
 
     val toneName: String get() = tone
     val modeName: String get() = mode
     val hasLabel: Boolean get() = label
 
+    private fun resolveTokens(): ThemeTokens? {
+        tk?.let { return it }
+        val r = res
+        val t = when {
+            r != null -> ThemeTokens.get(r, theme)
+            ctx != null -> ThemeTokens.get(ctx!!)
+            else -> null
+        }
+        if (t != null) tk = t
+        return t
+    }
+
     override fun draw(canvas: Canvas) {
-        val context = ctx ?: return
         val b = bounds
         if (b.width() <= 0 || b.height() <= 0) return
-        val tk = this.tk ?: ThemeTokens.get(context).also { this.tk = it }
+        val tk = resolveTokens() ?: return
         val frac = (level.coerceIn(0, MAX_LEVEL)).toFloat() / MAX_LEVEL
         canvas.save()
         canvas.translate(b.left.toFloat(), b.top.toFloat())
@@ -389,7 +430,8 @@ class ThemeBarDrawable : Drawable {
         if (label) {
             val text = "${(frac * 100f).roundToInt()}%"
             val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = if (tk.id == "win95") 0xFF000000.toInt() else tk.c("text_primary")
+                // Glass / Cockpit dials print the percentage in the gauge's own accent colour.
+                color = if (tk.id == "win95") 0xFF000000.toInt() else accent
                 textAlign = Paint.Align.CENTER
                 textSize = radius * 0.62f
                 typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)

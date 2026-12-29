@@ -15,13 +15,14 @@ internal object FramesA {
     fun obsidian(c: Canvas, r: RectF, s: Spec, tk: ThemeTokens) {
         val u = tk.density
         when (s.kind) {
-            "card" -> if (s.role == "sheet") {
+            "card" -> {
+                D.rrFill(c, r, s.radius, s.fill)
+                D.rrStroke(c, r, s.radius, s.border, s.sw)
+            }
+            "sheet" -> {
                 val path = D.topRoundedPath(r, s.radius)
                 D.pathFill(c, path, s.fill)
                 D.pathStroke(c, path, s.border, s.sw)
-            } else {
-                D.rrFill(c, r, s.radius, s.fill)
-                D.rrStroke(c, r, s.radius, s.border, s.sw)
             }
             "screen" -> {
                 D.rrFill(c, r, s.radius, s.fill)
@@ -187,23 +188,35 @@ internal object FramesA {
         when (s.kind) {
             "card" -> {
                 val rad = min(s.radius, r.height() / 2f)
-                val tinted = if (s.role == "card_amber") mixColors(s.fill, tk.c("warning"), 0.16f) else s.fill
+                val tinted = when (s.role) {
+                    "card_amber" -> mixColors(s.fill, tk.c("warning"), 0.16f)
+                    // Dialogs sit over live content; keep them nearly opaque so text stays readable.
+                    "dialog" -> withAlpha(s.fill, 0.97f)
+                    else -> s.fill
+                }
                 val colors = intArrayOf(
                     mixColors(tinted, white, 0.12f),
                     tinted,
                     mixColors(tinted, 0xFF000000.toInt(), 0.16f),
                 )
-                if (s.role == "sheet") {
-                    val path = D.topRoundedPath(r, s.radius)
-                    D.pathGradient(c, path, r, colors)
-                    D.pathStroke(c, path, D.a(white, 0.26f), s.sw)
-                } else {
-                    D.glowRound(c, r, rad, D.a(s.accent, 0.22f), s.sw, 2.4f * u)
-                    D.rrGradient(c, r, rad, colors)
-                    D.rrStroke(c, r, rad, D.a(white, 0.20f), s.sw)
-                    // soft top sheen
-                    D.rrStroke(c, D.inset(r, 1.5f * u), rad, D.a(white, 0.10f), 1f * u)
-                }
+                D.glowRound(c, r, rad, D.a(s.accent, 0.22f), s.sw, 2.4f * u)
+                D.rrGradient(c, r, rad, colors)
+                D.rrStroke(c, r, rad, D.a(white, 0.20f), s.sw)
+                // soft top sheen
+                D.rrStroke(c, D.inset(r, 1.5f * u), rad, D.a(white, 0.10f), 1f * u)
+            }
+            "sheet" -> {
+                // Bottom sheet over live content: frosted gradient with an almost opaque base.
+                val base = withAlpha(s.fill, 0.97f)
+                val colors = intArrayOf(
+                    mixColors(base, white, 0.10f),
+                    base,
+                    mixColors(base, 0xFF000000.toInt(), 0.14f),
+                )
+                val path = D.topRoundedPath(r, s.radius)
+                D.pathGradient(c, path, r, colors)
+                D.pathStroke(c, path, D.a(white, 0.26f), s.sw)
+                D.pathStroke(c, D.topRoundedPath(D.inset(r, 1.5f * u), s.radius), D.a(white, 0.08f), 1f * u)
             }
             "screen" -> {
                 val colors = intArrayOf(D.a(tk.c("bg_deep"), 0.94f), D.a(tk.c("surface"), 0.82f))
@@ -406,17 +419,19 @@ internal object FramesA {
         val white = tk.c("text_primary")
         val dots = if (s.role == "card_amber") D.a(s.accent, 0.85f) else D.a(tk.c("text_muted"), 0.85f)
         when (s.kind) {
-            "card" -> if (s.role == "sheet") {
-                val path = D.topRoundedPath(r, s.radius)
-                D.pathFill(c, path, s.fill)
-                D.pathStroke(c, path, s.border, s.sw)
-            } else {
+            "card" -> {
                 val rad = s.radius
                 D.rrFill(c, r, rad, s.fill)
                 D.rrStroke(c, r, rad, if (s.role == "card_amber") D.a(s.accent, 0.65f) else s.border, s.sw)
                 if (s.role != "card_soft") {
                     D.cornerDots(c, r, dots, 2f * u, 2f * u, 6f * u)
                 }
+            }
+            "sheet" -> {
+                val path = D.topRoundedPath(r, s.radius)
+                D.pathFill(c, path, s.fill)
+                D.pathStroke(c, path, s.border, s.sw)
+                D.rectFill(c, r.left + 18f * u, r.top + 14f * u, r.left + 42f * u, r.top + 17f * u, D.a(s.accent, 0.85f))
             }
             "screen" -> {
                 D.rrFill(c, r, s.radius, s.fill)

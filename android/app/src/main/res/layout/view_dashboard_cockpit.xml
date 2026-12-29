@@ -71,7 +71,6 @@
                         <ImageView android:src="@drawable/ic_memory" android:layout_width="16dp" android:layout_height="16dp" android:tint="?attr/warning" android:contentDescription="@null" />
                         <TextView android:fontFamily="@font/jbmono_bold" android:textAllCaps="false" android:layout_marginStart="5dp" android:maxLines="1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/lbl_ram_cockpit" android:textSize="11sp" android:textColor="?attr/warning" />
                     </LinearLayout>
-                    <TextView android:text="—" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:ellipsize="end" android:maxLines="1" android:textColor="?attr/text_secondary" android:textSize="11.5sp" android:fontFamily="@font/cairo_regular" />
                     <TextView android:text="—" android:id="@+id/dashRam" android:fontFamily="@font/jbmono_bold" android:textSize="1sp" android:textColor="?attr/text_primary" android:visibility="gone" android:layout_width="wrap_content" android:layout_height="wrap_content" />
                     <TextView android:text="—" android:id="@+id/dashRamSub" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="5dp" android:ellipsize="end" android:maxLines="1" android:textColor="?attr/text_muted" android:textSize="10.5sp" android:fontFamily="@font/jbmono_regular" />
                 </LinearLayout>

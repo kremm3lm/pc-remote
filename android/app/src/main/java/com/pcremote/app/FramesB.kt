@@ -141,15 +141,17 @@ internal object FramesB {
         val black = 0xFF000000.toInt()
         when (s.kind) {
             "card" -> {
-                if (s.role == "card_soft") {
-                    D.bevel(c, r, raised = false, fillColor = tk.c("input_bg"), u = u, light = white, shadow = shadow, dark = black)
-                } else {
-                    D.rectFill(c, r.left, r.top, r.right, r.bottom, tk.c("bg"))
-                    // Classic etched group box (1px grey with white highlight).
-                    val w = u.coerceAtLeast(1f)
-                    c.drawRect(r, D.stroke(shadow, w))
-                    D.rectFill(c, r.left + w, r.top + w, r.right - w, r.top + 2f * w, white)
-                    D.rectFill(c, r.left + w, r.top + w, r.left + 2f * w, r.bottom - w, white)
+                when (s.role) {
+                    "dialog" -> D.bevel(c, r, raised = true, fillColor = face, u = u, light = white, shadow = shadow, dark = black)
+                    "card_soft" -> D.bevel(c, r, raised = false, fillColor = tk.c("input_bg"), u = u, light = white, shadow = shadow, dark = black)
+                    else -> {
+                        D.rectFill(c, r.left, r.top, r.right, r.bottom, tk.c("bg"))
+                        // Classic etched group box (1px grey with white highlight).
+                        val w = u.coerceAtLeast(1f)
+                        c.drawRect(r, D.stroke(shadow, w))
+                        D.rectFill(c, r.left + w, r.top + w, r.right - w, r.top + 2f * w, white)
+                        D.rectFill(c, r.left + w, r.top + w, r.left + 2f * w, r.bottom - w, white)
+                    }
                 }
             }
             "sheet", "dialog" -> D.bevel(c, r, raised = true, fillColor = face, u = u, light = white, shadow = shadow, dark = black)
