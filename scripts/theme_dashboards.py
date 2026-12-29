@@ -114,12 +114,18 @@ def _render(node, depth=0) -> str:
 # ----------------------------------------------------------------- node helpers
 
 def V(**kw):
+    kw.setdefault("w", "wrap_content")
+    kw.setdefault("h", "wrap_content")
     return ("View", kw, None)
 
 
 def TV(text=None, **kw):
     if text is not None:
         kw = {"text": text, **kw}
+    # Android's LayoutInflater throws "You must supply a layout_width attribute."
+    # for any view that omits these, so never emit a TextView without them.
+    kw.setdefault("w", "wrap_content")
+    kw.setdefault("h", "wrap_content")
     return ("TextView", kw, None)
 
 

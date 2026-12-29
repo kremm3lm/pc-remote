@@ -116,6 +116,40 @@ class ClientContractTest {
         }
     }
 
+    /**
+     * Android's LayoutInflater throws "You must supply a layout_width attribute."
+     * when any view omits layout_width/layout_height, so every layout element
+     * (except <include>/<merge>/<requestFocus>) must declare both. The generated
+     * dashboards once dropped these on a few TextViews and crashed on launch.
+     */
+    @Test
+    fun everyLayoutViewDeclaresLayoutWidthAndHeight() {
+        val resDir = java.io.File("src/main/res")
+        val layoutDir = java.io.File(resDir, "layout")
+        val layoutFiles = layoutDir.listFiles { f -> f.name.endsWith(".xml") } ?: emptyArray()
+        assertTrue("no layouts found in ${layoutDir.absolutePath}", layoutFiles.isNotEmpty())
+        val skip = setOf("include", "merge", "requestFocus", "tag", "layout")
+        val missing = ArrayList<String>()
+        for (file in layoutFiles) {
+            val doc = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(file)
+            val nodes = doc.getElementsByTagName("*")
+            for (i in 0 until nodes.length) {
+                val el = nodes.item(i) as org.w3c.dom.Element
+                if (el.tagName in skip) continue
+                val w = el.getAttribute("android:layout_width")
+                val h = el.getAttribute("android:layout_height")
+                if (w.isNullOrBlank() || h.isNullOrBlank()) {
+                    val id = el.getAttribute("android:id")
+                    missing.add("${file.name}: <${el.tagName}> id=$id width='$w' height='$h'")
+                }
+            }
+        }
+        assertTrue(
+            "views must declare layout_width and layout_height:\n" + missing.joinToString("\n"),
+            missing.isEmpty()
+        )
+    }
+
     @Test
     fun normalizesServerAddress() {
         assertEquals("http://192.168.1.8:8765", ApiClient.normalizeBaseUrl("192.168.1.8"))

@@ -67,7 +67,7 @@
                 <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="10dp" android:layout_weight="1" android:orientation="vertical">
                     <TextView android:fontFamily="@font/cairo_regular" android:textAllCaps="false" android:maxLines="1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/dash_memory" android:textSize="12sp" android:textColor="?attr/text_secondary" />
                 </LinearLayout>
-                <TextView android:text="—" android:id="@+id/dashRam" android:fontFamily="@font/jbmono_bold" android:textSize="24sp" android:textColor="?attr/text_primary" android:layout_marginStart="8dp" />
+                <TextView android:text="—" android:id="@+id/dashRam" android:fontFamily="@font/jbmono_bold" android:textSize="24sp" android:textColor="?attr/text_primary" android:layout_marginStart="8dp" android:layout_width="wrap_content" android:layout_height="wrap_content" />
             </LinearLayout>
             <ProgressBar android:id="@+id/dashRamBar" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="8dp" android:max="100" android:progress="0" android:progressDrawable="@drawable/progress_emerald" android:layout_marginTop="12dp" />
             <TextView android:text="—" android:id="@+id/dashRamSub" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:ellipsize="end" android:maxLines="1" android:textColor="?attr/text_muted" android:textSize="11.5sp" />
