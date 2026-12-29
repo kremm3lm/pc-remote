@@ -210,10 +210,10 @@ fn print_banner(config: &AgentConfig, shown_pin: Option<&str>, dry_run: bool, on
     match shown_pin {
         Some(pin) => {
             println!("  Pairing PIN : {pin}");
-            println!("  (Write this PIN down. Only its hash is stored on disk.)");
+            println!("  (Stored as a hash plus a Windows-encrypted copy for this user.)");
         }
         None => {
-            println!("  Pairing PIN : unchanged (use  --pin 1234  to set a new one)");
+            println!("  Pairing PIN : hidden (use  --pin 1234  or Change PIN to set a new one)");
         }
     }
     println!();

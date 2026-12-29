@@ -2698,9 +2698,12 @@ impl GuiState {
     fn change_pin(&mut self, pin: &str) -> Result<(), String> {
         let mut config = self.state.config.blocking_write();
         let old_hash = config.pin_hash.clone();
+        let old_sealed = config.pin_sealed.clone();
         config.pin_hash = crate::config::hash_secret(pin);
+        config.pin_sealed = crate::config::seal_pin(pin);
         if let Err(err) = self.state.store.save(&config) {
             config.pin_hash = old_hash;
+            config.pin_sealed = old_sealed;
             return Err(pin_save_error(self.lang, &err.0));
         }
         drop(config);

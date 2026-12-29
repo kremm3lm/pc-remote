@@ -1,9 +1,12 @@
 //! Configuration storage for the PC Remote agent.
 //!
-//! The config file only stores SHA-256 hashes of the PIN and the active session
-//! token, never their plaintext values. The PIN is printed once when generated.
-//! The hash format is the same as the earlier Python agent, so an existing
-//! `agent_config.json` keeps working after the switch to Rust.
+//! The config file stores SHA-256 hashes of the PIN and the active session
+//! token, never their plaintext values. A Windows DPAPI-encrypted copy of the
+//! PIN (bound to the current Windows user) lets the agent window and its QR
+//! code keep showing/filling the PIN after a restart; it cannot be decrypted by
+//! another user or on another PC. The hash format is the same as the earlier
+//! Python agent, so an existing `agent_config.json` keeps working after the
+//! switch to Rust.
 //!
 //! Online mode additionally stores the agent's relay identity and secret so it
 //! can reconnect to the Telegram bot relay without re-pairing.
@@ -40,6 +43,11 @@ pub struct AgentConfig {
     pub host: String,
     pub port: u16,
     pub pin_hash: String,
+    /// Windows DPAPI-encrypted copy of the current PIN (current user). Absent
+    /// for old configs or when encryption is unavailable; the PIN then stays
+    /// hidden after a restart until a new one is set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pin_sealed: Option<String>,
     pub token_hash: String,
     pub fps: f64,
     pub max_width: i32,
@@ -73,6 +81,7 @@ impl Default for AgentConfig {
             host: "0.0.0.0".to_string(),
             port: 8765,
             pin_hash: String::new(),
+            pin_sealed: None,
             token_hash: String::new(),
             fps: 10.0,
             max_width: 1280,
@@ -95,6 +104,87 @@ pub fn default_config_path() -> PathBuf {
             .unwrap_or_else(|| PathBuf::from("agent_config.json")),
         Err(_) => PathBuf::from("agent_config.json"),
     }
+}
+
+/// Encrypts `pin` with Windows DPAPI for the current user so the agent can
+/// show it again after a restart without storing plaintext in the config.
+#[cfg(windows)]
+pub fn seal_pin(pin: &str) -> Option<String> {
+    use windows::Win32::Foundation::{LocalFree, HLOCAL};
+    use windows::Win32::Security::Cryptography::{
+        CryptProtectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
+    };
+    let mut input = pin.as_bytes().to_vec();
+    let in_blob = CRYPT_INTEGER_BLOB {
+        cbData: input.len() as u32,
+        pbData: input.as_mut_ptr(),
+    };
+    let mut out_blob = CRYPT_INTEGER_BLOB::default();
+    let result = unsafe {
+        CryptProtectData(
+            &in_blob,
+            windows::core::w!("PC Remote PIN"),
+            None,
+            None,
+            None,
+            CRYPTPROTECT_UI_FORBIDDEN,
+            &mut out_blob,
+        )
+    };
+    if result.is_err() || out_blob.pbData.is_null() {
+        return None;
+    }
+    let sealed = unsafe { std::slice::from_raw_parts(out_blob.pbData, out_blob.cbData as usize) };
+    let encoded = URL_SAFE_NO_PAD.encode(sealed);
+    unsafe {
+        let _ = LocalFree(Some(HLOCAL(out_blob.pbData as _)));
+    }
+    Some(encoded)
+}
+
+/// Decrypts a value produced by [`seal_pin`] on the same PC and Windows user.
+#[cfg(windows)]
+pub fn unseal_pin(sealed: &str) -> Option<String> {
+    use windows::Win32::Foundation::{LocalFree, HLOCAL};
+    use windows::Win32::Security::Cryptography::{
+        CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB,
+    };
+    let mut bytes = URL_SAFE_NO_PAD.decode(sealed).ok()?;
+    let in_blob = CRYPT_INTEGER_BLOB {
+        cbData: bytes.len() as u32,
+        pbData: bytes.as_mut_ptr(),
+    };
+    let mut out_blob = CRYPT_INTEGER_BLOB::default();
+    let result = unsafe {
+        CryptUnprotectData(
+            &in_blob,
+            None,
+            None,
+            None,
+            None,
+            CRYPTPROTECT_UI_FORBIDDEN,
+            &mut out_blob,
+        )
+    };
+    if result.is_err() || out_blob.pbData.is_null() {
+        return None;
+    }
+    let plain = unsafe { std::slice::from_raw_parts(out_blob.pbData, out_blob.cbData as usize) };
+    let text = String::from_utf8(plain.to_vec()).ok();
+    unsafe {
+        let _ = LocalFree(Some(HLOCAL(out_blob.pbData as _)));
+    }
+    text
+}
+
+#[cfg(not(windows))]
+pub fn seal_pin(_pin: &str) -> Option<String> {
+    None
+}
+
+#[cfg(not(windows))]
+pub fn unseal_pin(_sealed: &str) -> Option<String> {
+    None
 }
 
 pub fn hash_secret(secret: &str) -> String {
@@ -209,8 +299,11 @@ impl ConfigStore {
 
     /// Loads the config or creates it. Returns `(config, plain_pin_if_known)`.
     ///
-    /// `plain_pin` is returned only when a new PIN was generated or supplied
-    /// via `--pin`; otherwise it is `None` because only the hash is stored.
+    /// `plain_pin` is returned when a new PIN was generated or supplied via
+    /// `--pin`, and also when the DPAPI-encrypted copy stored in the config can
+    /// be decrypted for the current Windows user (so the window and QR code keep
+    /// showing it after a restart). It stays `None` for old configs or copies
+    /// moved to another Windows user/PC.
     pub fn prepare(&self, pin: Option<&str>) -> Result<(AgentConfig, Option<String>), ConfigError> {
         let mut config = self.load()?;
         let mut shown_pin: Option<String> = None;
@@ -219,13 +312,19 @@ impl ConfigStore {
         if let Some(raw) = pin {
             let clean = validate_pin(raw)?;
             config.pin_hash = hash_secret(&clean);
+            config.pin_sealed = seal_pin(&clean);
             shown_pin = Some(clean);
             changed = true;
         } else if config.pin_hash.is_empty() {
             let clean = new_pin();
             config.pin_hash = hash_secret(&clean);
+            config.pin_sealed = seal_pin(&clean);
             shown_pin = Some(clean);
             changed = true;
+        } else if let Some(sealed) = config.pin_sealed.as_deref() {
+            shown_pin = unseal_pin(sealed)
+                .filter(|recovered| validate_pin(recovered).is_ok())
+                .filter(|recovered| verify_secret(recovered, &config.pin_hash));
         }
 
         if changed {
@@ -268,7 +367,7 @@ mod tests {
     }
 
     #[test]
-    fn first_run_generates_pin_and_stores_only_hashes() {
+    fn first_run_generates_pin_and_never_stores_plaintext() {
         let dir = temp_dir("cfg1");
         let path = dir.join("config.json");
         let store = ConfigStore::new(Some(path.clone()));
@@ -277,15 +376,46 @@ mod tests {
         assert_eq!(pin.len(), 6);
         assert!(pin.bytes().all(|b| b.is_ascii_digit()));
         let raw = fs::read_to_string(&path).unwrap();
-        assert!(!raw.contains(&pin));
+        assert!(!raw.contains(&pin), "plaintext PIN must not be written to disk");
         assert_eq!(config.pin_hash, hash_secret(&pin));
         assert!(verify_secret(&pin, &config.pin_hash));
         assert!(!verify_secret("wrong", &config.pin_hash));
 
-        // Second run: PIN is unknown (only the hash is stored) but still valid.
-        let (config2, shown) = ConfigStore::new(Some(path)).prepare(None).unwrap();
-        assert!(shown.is_none());
+        // Second run: the DPAPI-sealed copy recovers the PIN so the window and
+        // QR code can keep showing/filling it.
+        let (config2, shown) = ConfigStore::new(Some(path.clone())).prepare(None).unwrap();
+        assert_eq!(shown.as_deref(), Some(pin.as_str()));
         assert!(verify_secret(&pin, &config2.pin_hash));
+
+        // A sealed copy that cannot be decrypted (e.g. config copied from
+        // another user/PC, or old config without one) hides the PIN again.
+        let mut broken = store.load().unwrap();
+        broken.pin_sealed = Some("not-a-valid-sealed-pin".to_string());
+        store.save(&broken).unwrap();
+        let (config3, shown3) = ConfigStore::new(Some(path)).prepare(None).unwrap();
+        assert!(shown3.is_none());
+        assert!(verify_secret(&pin, &config3.pin_hash));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn setting_a_pin_updates_the_sealed_copy() {
+        let dir = temp_dir("cfg7");
+        let path = dir.join("config.json");
+        let store = ConfigStore::new(Some(path.clone()));
+        store.prepare(Some("4321")).unwrap();
+        let raw = fs::read_to_string(&path).unwrap();
+        assert!(!raw.contains("4321"));
+        let (config, shown) = ConfigStore::new(Some(path.clone())).prepare(None).unwrap();
+        assert_eq!(shown.as_deref(), Some("4321"));
+        assert!(verify_secret("4321", &config.pin_hash));
+
+        // Changing the PIN replaces both the hash and the sealed copy.
+        let (config2, shown2) = ConfigStore::new(Some(path.clone())).prepare(Some("987654")).unwrap();
+        assert_eq!(shown2.as_deref(), Some("987654"));
+        assert!(verify_secret("987654", &config2.pin_hash));
+        let (_, shown3) = ConfigStore::new(Some(path)).prepare(None).unwrap();
+        assert_eq!(shown3.as_deref(), Some("987654"));
         let _ = fs::remove_dir_all(dir);
     }
 
