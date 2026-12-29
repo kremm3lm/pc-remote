@@ -4,7 +4,7 @@
 
 **Control your Windows PC from your Android phone — on your local Wi-Fi or from anywhere with a Telegram bot. Lightweight, native, and bilingual.**
 
-[![Version](https://img.shields.io/badge/version-1.8.5-22D3EE?style=flat-square)](https://github.com/kremm3lm/pc-remote/releases/tag/v1.8.5)
+[![Version](https://img.shields.io/badge/version-1.8.6-22D3EE?style=flat-square)](https://github.com/kremm3lm/pc-remote/releases/tag/v1.8.6)
 [![Agent](https://img.shields.io/badge/agent-Rust%20%E2%80%A2%20~2.0%20MB-10B981?style=flat-square&logo=rust&logoColor=white)](agent/)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20%E2%80%A2%20~550%20KB-3DDC84?style=flat-square&logo=android&logoColor=white)](android/)
 [![Relay](https://img.shields.io/badge/relay-Cloudflare%20free-F38020?style=flat-square&logo=cloudflare&logoColor=white)](cloudflare/)
@@ -28,7 +28,7 @@ A fast, zero-bloat remote control suite pairing a **native Rust Windows agent** 
 - **Native Agent GUI:** Lightweight Win32/GDI desktop window (no Electron or WebView) showing a **Window theme** card with ten live palette swatches, the LAN pairing PIN, LAN addresses, live connection status, stream quality controls with labeled **Resolution** presets (144p to 4320p, with pixel dimensions), a **Network mode & privacy** card with a one-click **Block internet (Local only) / Allow internet** toggle, a **Start with Windows** card with a one-click on/off toggle, the **Online** card (pairing code or linked Telegram account), and a **Software update** card with a one-click **Update** button. The window is freely resizable and maximizable; the content column stays centered and scrolls vertically when the window is short.
 - **Local-only Mode (new in 1.7.0):** one switch stops every outbound internet connection the agent could make — the Telegram relay tunnel and update checks/downloads — while LAN control on the same Wi‑Fi keeps working. The header pill always shows the current state: green **Local only**, amber **Online** when the Telegram relay is connected, or amber **Internet allowed** when internet is on but the relay is offline; the Online card shows "Blocked — Local only" and the update button is disabled while blocked. Also available from the CLI with `--local-only on|off|status`. Off by default so existing installs keep working as before.
 - **Single-EXE Windows Setup (new in 1.7.0):** download **`PC-Remote-Setup.exe`** and run it like any normal Windows program — no ZIP, no extraction, no administrator rights. The bilingual wizard (English / العربية) lets you choose the install folder, decide whether the agent **starts with Windows** (on by default), and optionally create a Desktop shortcut. It adds a Start Menu shortcut, registers **PC Remote Agent** in Windows Settings → Apps, keeps your existing `agent_config.json` (PIN and Online pairing) when upgrading, and includes a clean uninstaller. The agent's **Start with Windows** switch and `--autostart` still work after installation.
-- **One-Scan Local Connect via QR (new in 1.8.5):** press **QR** next to any Wi‑Fi address in the agent window to show a scannable QR code with the address and current PIN; in the Android app tap **Scan QR code from PC** on the login card, allow the camera once, and the address + PIN are filled and it connects automatically. If the PIN is hidden in the agent, press **Change PIN** first to include it (the QR still fills the address).
+- **One-Scan Local Connect via QR (new in 1.8.5, camera preview orientation fixed in 1.8.6):** press **QR** next to any Wi‑Fi address in the agent window to show a scannable QR code with the address and current PIN; in the Android app tap **Scan QR code from PC** on the login card, allow the camera once, and the address + PIN are filled and it connects automatically. If the PIN is hidden in the agent, press **Change PIN** first to include it (the QR still fills the address).
 - **Live Screen & Input (Local):** JPEG screen streaming (~10 FPS default) over WebSocket with full touch-mouse gestures and keyboard shortcuts (including Arabic text input).
 - **Remote Landscape Fullscreen, Multi-Monitor & Volume Keys (new in 1.6.0):** rotate the phone in the Remote tab or tap the fullscreen button to hide the status/navigation bars and use the whole landscape width; the phone screen stays on while Remote is open. When the PC has more than one display, a chip above the stream lets you pick which monitor to stream — touch coordinates follow the selected monitor. Quick keys now include **Vol −**, **Mute**, and **Vol +**.
 - **Hardware & Temperature Monitor:** Real-time CPU, GPU, VRAM, RAM, uptime, battery, and hardware temperatures (AMD ADL GPU edge/hotspot + CPU thermal zones when exposed; missing sensors stay hidden, never faked).
@@ -75,7 +75,7 @@ A fast, zero-bloat remote control suite pairing a **native Rust Windows agent** 
 ```
 PC-Remote/
 ├─ dist/
-│  ├─ PC-Remote.apk            ← the app (version 1.8.5, versionCode 17 - ready to install)
+│  ├─ PC-Remote.apk            ← the app (version 1.8.6, versionCode 18 - ready to install)
 │  └─ PC-Remote-Setup.exe      ← the Windows installer (single EXE — no ZIP or extraction)
 ├─ agent/                      ← Rust agent (LAN server + GUI + Online relay client)
 │  ├─ Cargo.toml

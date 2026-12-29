@@ -1567,28 +1567,37 @@ class MainActivity : Activity() {
         }
     }
 
-    /** Center-crops (and rotates upright) the camera preview inside the full-screen view. */
+    /**
+     * Center-crops (and rotates with the display) the camera preview inside the
+     * full-screen view.
+     *
+     * Camera2 already rotates preview buffers upright for the device's natural
+     * orientation, so the sensor angle must not be applied again here — doing
+     * that turned the portrait preview sideways. Only the current display
+     * rotation is compensated, matching the sampling-coordinate space that
+     * [TextureView.setTransform] expects (view -> texture, the inverse of the
+     * content transform).
+     */
     private fun applyQrPreviewTransform() {
         if (!::qrScanPreview.isInitialized) return
         val size = qrPreviewSize ?: return
-        val viewW = qrScanPreview.width
-        val viewH = qrScanPreview.height
-        if (viewW <= 0 || viewH <= 0) return
+        val viewW = qrScanPreview.width.toFloat()
+        val viewH = qrScanPreview.height.toFloat()
+        if (viewW <= 0f || viewH <= 0f) return
         val sensor = qrCharacteristics?.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
-        val rel = ((sensor - qrDisplayRotationDegrees()) % 360 + 360) % 360
-        val bw = size.width.toFloat()
-        val bh = size.height.toFloat()
-        val boxW = if (rel == 90 || rel == 270) bh else bw
-        val boxH = if (rel == 90 || rel == 270) bw else bh
-        val fill = maxOf(viewW.toFloat() / boxW, viewH.toFloat() / boxH)
+        val swapped = sensor == 90 || sensor == 270
+        val uprightW = if (swapped) size.height.toFloat() else size.width.toFloat()
+        val uprightH = if (swapped) size.width.toFloat() else size.height.toFloat()
+        val rot = qrDisplayRotationDegrees()
+        val rotated = rot == 90 || rot == 270
+        val boxW = if (rotated) uprightH else uprightW
+        val boxH = if (rotated) uprightW else uprightH
+        val fill = maxOf(viewW / boxW, viewH / boxH)
         val matrix = Matrix()
-        // TextureView stretches the buffer to the view by default; undo that,
-        // rotate around the buffer center, scale to cover, then recenter.
-        matrix.postScale(bw / viewW.toFloat(), bh / viewH.toFloat())
-        matrix.postTranslate(-bw / 2f, -bh / 2f)
-        matrix.postRotate(rel.toFloat())
-        matrix.postScale(fill, fill)
-        matrix.postTranslate(viewW / 2f, viewH / 2f)
+        matrix.postTranslate(-viewW / 2f, -viewH / 2f)
+        matrix.postRotate(-rot.toFloat())
+        matrix.postScale(1f / fill, 1f / fill)
+        matrix.postTranslate(uprightW / 2f, uprightH / 2f)
         qrScanPreview.setTransform(matrix)
     }
 
@@ -1864,7 +1873,7 @@ class MainActivity : Activity() {
             packageManager.getPackageInfo(packageName, 0).versionName
         } catch (e: Exception) {
             null
-        } ?: "1.8.5"
+        } ?: "1.8.6"
         sheetVersion.text = getString(R.string.settings_version_format, version)
         sheetLanguageValue.text = currentLangLabel()
         sheetThemeValue.text = currentThemeLabel()
