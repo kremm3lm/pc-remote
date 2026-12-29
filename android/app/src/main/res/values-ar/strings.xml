@@ -41,6 +41,15 @@
     <string name="login_err_unreachable">تعذر الاتصال بالكمبيوتر. اتأكد إن الوكيل شغال، وإن الموبايل والكمبيوتر على نفس الشبكة، وإن العنوان مكتوب صح.</string>
     <string name="login_show_pin">إظهار الـ PIN</string>
     <string name="login_hide_pin">إخفاء الـ PIN</string>
+    <string name="login_scan_qr">مسح كود QR من الكمبيوتر</string>
+    <string name="qr_scan_title">امسح كود QR اللي على شاشة الكمبيوتر</string>
+    <string name="qr_scan_hint">في نافذة PC Remote Agent اضغط QR اللي جنب العنوان</string>
+    <string name="qr_scan_close">إغلاق</string>
+    <string name="qr_scan_permission">اسمح بالوصول للكاميرا عشان يمسح كود QR.</string>
+    <string name="qr_scan_unavailable">مفيش كاميرا متاحة على الجهاز ده.</string>
+    <string name="qr_scan_failed">مقدرتش أشغّل الكاميرا. اقفل تطبيقات الكاميرا التانية وجرب تاني.</string>
+    <string name="qr_scan_invalid">ده مش كود QR بتاع PC Remote.</string>
+    <string name="qr_scan_no_pin">تم مسح الكود. اكتب الـ PIN اللي على الكمبيوتر.</string>
     <string name="login_remember">تذكر هذا الكمبيوتر</string>
     <string name="login_section_local">الشبكة المحلية (نفس الواي فاي)</string>
     <string name="login_section_online">أونلاين (بوت تيليجرام)</string>

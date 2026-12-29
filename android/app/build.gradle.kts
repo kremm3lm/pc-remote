@@ -10,8 +10,8 @@ android {
         applicationId = "com.pcremote.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 16
-        versionName = "1.8.4"
+        versionCode = 17
+        versionName = "1.8.5"
     }
 
     buildTypes {
@@ -35,6 +35,9 @@ android {
 
 dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Pure-Java QR decoder used by the local-connect QR scanner (Camera2 preview
+    // and frame capture are framework APIs, so no AndroidX dependency is needed).
+    implementation("com.google.zxing:core:3.5.3")
 
     // JVM-only test dependencies (not packaged into the APK).
     testImplementation("junit:junit:4.13.2")

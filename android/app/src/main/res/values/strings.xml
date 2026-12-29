@@ -41,6 +41,15 @@
     <string name="login_err_unreachable">Could not reach the PC. Make sure the agent is running, the phone and PC are on the same network, and the address is correct.</string>
     <string name="login_show_pin">Show PIN</string>
     <string name="login_hide_pin">Hide PIN</string>
+    <string name="login_scan_qr">Scan QR code from PC</string>
+    <string name="qr_scan_title">Scan the QR code on the PC screen</string>
+    <string name="qr_scan_hint">In the PC Remote Agent window, press QR next to the address</string>
+    <string name="qr_scan_close">Close</string>
+    <string name="qr_scan_permission">Allow camera access to scan the QR code.</string>
+    <string name="qr_scan_unavailable">No camera is available on this device.</string>
+    <string name="qr_scan_failed">Could not start the camera. Close other camera apps and try again.</string>
+    <string name="qr_scan_invalid">This is not a PC Remote QR code.</string>
+    <string name="qr_scan_no_pin">Code scanned. Enter the PIN shown on the PC.</string>
     <string name="login_remember">Remember this PC</string>
     <string name="login_section_local">Local network (same Wi-Fi)</string>
     <string name="login_section_online">Online (Telegram bot)</string>

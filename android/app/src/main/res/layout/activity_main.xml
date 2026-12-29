@@ -206,6 +206,25 @@
                 </FrameLayout>
 
                 <TextView
+                    android:id="@+id/loginScanQr"
+                    android:layout_width="match_parent"
+                    android:layout_height="48dp"
+                    android:layout_marginTop="14dp"
+                    android:background="@drawable/bg_button_surface"
+                    android:clickable="true"
+                    android:drawableStart="@drawable/ic_qr_scan"
+                    android:drawablePadding="8dp"
+                    android:drawableTint="?attr/text_primary"
+                    android:focusable="true"
+                    android:fontFamily="@font/cairo_bold"
+                    android:gravity="center"
+                    android:paddingStart="14dp"
+                    android:paddingEnd="14dp"
+                    android:text="@string/login_scan_qr"
+                    android:textColor="?attr/text_primary"
+                    android:textSize="14sp" />
+
+                <TextView
                     android:id="@+id/loginError"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -696,6 +715,8 @@
         <include layout="@layout/dialog_monitors" />
 
         <include layout="@layout/dialog_preview" />
+
+        <include layout="@layout/dialog_qr_scan" />
 
         <TextView
             android:id="@+id/toastPill"

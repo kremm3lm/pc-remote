@@ -50,6 +50,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WS_THICKFRAME, WS_VISIBLE, WS_VSCROLL,
 };
 
+use qrcode::{Color as QrColor, QrCode};
+
 use crate::chrome;
 use crate::config::{new_pin, validate_pin};
 use crate::input::write_clipboard_text;
@@ -62,6 +64,7 @@ use crate::updater::{UpdateState, Updater};
 
 const MAIN_CLASS: PCWSTR = w!("PcRemoteAgentGui");
 const DIALOG_CLASS: PCWSTR = w!("PcRemoteAgentPinDialog");
+const QR_DIALOG_CLASS: PCWSTR = w!("PcRemoteAgentQrDialog");
 
 const TIMER_STATUS: usize = 1;
 const TIMER_MS: u32 = 300;
@@ -144,6 +147,31 @@ fn format_online_code(code: &str) -> String {
     } else {
         code.to_string()
     }
+}
+
+/// Percent-encodes a query-string value for the QR connect URI.
+fn percent_encode(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        let unreserved = byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~');
+        if unreserved {
+            out.push(byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+/// Local-connect URI encoded in the QR code and scanned by the Android app.
+/// The PIN is only included when the agent is currently showing it.
+fn qr_payload(url: &str, pin: Option<&str>) -> String {
+    let mut payload = format!("pcremote://connect?url={}", percent_encode(url));
+    if let Some(pin) = pin.filter(|pin| !pin.is_empty()) {
+        payload.push_str("&pin=");
+        payload.push_str(&percent_encode(pin));
+    }
+    payload
 }
 
 /// Shows an error dialog (used when the GUI cannot start, e.g. port in use).
@@ -660,6 +688,14 @@ struct Tr {
     dlg_cancel: &'static str,
     dlg_new_code: &'static str,
     dlg_invalid: &'static str,
+    // QR connect dialog
+    qr: &'static str,
+    qr_caption: &'static str,
+    qr_title: &'static str,
+    qr_desc: &'static str,
+    qr_hint: &'static str,
+    qr_hint_hidden: &'static str,
+    qr_close: &'static str,
 }
 
 const TR_AR: Tr = Tr {
@@ -727,6 +763,13 @@ const TR_AR: Tr = Tr {
     dlg_cancel: "إلغاء",
     dlg_new_code: "كود عشوائي جديد — اضغط «حفظ وتغيير» لتأكيده",
     dlg_invalid: "PIN لازم يكون من 4 لـ 12 رقم (أرقام فقط)",
+    qr: "QR",
+    qr_caption: "الاتصال عبر كود QR",
+    qr_title: "امسح الكود للاتصال",
+    qr_desc: "افتح التطبيق واضغط «مسح كود QR»",
+    qr_hint: "بيملا العنوان والـ PIN تلقائيًا",
+    qr_hint_hidden: "PIN مخفي — اضغط «تغيير PIN» عشان يتحط في الكود",
+    qr_close: "إغلاق",
 };
 
 const TR_EN: Tr = Tr {
@@ -794,6 +837,13 @@ const TR_EN: Tr = Tr {
     dlg_cancel: "Cancel",
     dlg_new_code: "New random code — press \"Save & change\" to confirm it",
     dlg_invalid: "PIN must be 4 to 12 digits (numbers only)",
+    qr: "QR",
+    qr_caption: "Connect by QR code",
+    qr_title: "Scan to connect",
+    qr_desc: "Open the phone app and tap \"Scan QR code\"",
+    qr_hint: "Fills the address and PIN automatically",
+    qr_hint_hidden: "PIN hidden — press Change PIN to include it in the code",
+    qr_close: "Close",
 };
 
 /// Connected-phone status line for the given number of streaming clients.
@@ -984,6 +1034,7 @@ enum HitAction {
     CopyPin,
     ChangePin,
     CopyUrl(usize),
+    ShowQr(usize),
     Step(StreamSetting, StepDir),
     /// Switches the window between Arabic and English.
     Language,
@@ -1057,6 +1108,7 @@ struct Hit {
 struct RowLayout {
     row: RECT,
     copy: Option<RECT>,
+    qr: Option<RECT>,
 }
 
 #[derive(Clone, Copy)]
@@ -1166,6 +1218,9 @@ impl Layout {
             shift(&mut row.row);
             if let Some(copy) = &mut row.copy {
                 shift(copy);
+            }
+            if let Some(qr) = &mut row.qr {
+                shift(qr);
             }
         }
         shift(&mut self.settings_card);
@@ -1282,12 +1337,19 @@ impl Layout {
         for i in 0..entries.len() {
             let y = addr_top + p(48) + i as i32 * row_step;
             let row = rect(left + p(12), y, right - p(12), y + row_h);
-            let copy = if matches!(entries[i], AddrEntry::Url { .. }) {
-                Some(rect(row.left + p(14), y + p(4), row.left + p(14) + p(86), y + p(4) + p(30)))
-            } else {
-                None
+            let (copy, qr) = match &entries[i] {
+                AddrEntry::Url { lan, .. } => {
+                    let copy = rect(row.left + p(14), y + p(4), row.left + p(14) + p(86), y + p(4) + p(30));
+                    let qr = if *lan {
+                        Some(rect(copy.right + p(6), y + p(4), copy.right + p(6) + p(52), y + p(4) + p(30)))
+                    } else {
+                        None
+                    };
+                    (Some(copy), qr)
+                }
+                AddrEntry::NoLan => (None, None),
             };
-            l.rows.push(RowLayout { row, copy });
+            l.rows.push(RowLayout { row, copy, qr });
         }
 
         let set_top = l.addr_card.bottom + p(14);
@@ -1414,6 +1476,7 @@ impl Layout {
             for row in &mut l.rows {
                 row.row = mirror_rect(row.row, w);
                 row.copy = row.copy.map(|rc| mirror_rect(rc, w));
+                row.qr = row.qr.map(|rc| mirror_rect(rc, w));
             }
             l.settings_card = mirror_rect(l.settings_card, w);
             l.settings_title = mirror_rect(l.settings_title, w);
@@ -1473,6 +1536,11 @@ fn build_hits(layout: &Layout, entries: &[AddrEntry]) -> Vec<Hit> {
         if let Some(copy) = row.copy {
             if matches!(entries.get(i), Some(AddrEntry::Url { .. })) {
                 hits.push(Hit { rect: copy, action: HitAction::CopyUrl(i) });
+            }
+        }
+        if let Some(qr) = row.qr {
+            if matches!(entries.get(i), Some(AddrEntry::Url { lan: true, .. })) {
+                hits.push(Hit { rect: qr, action: HitAction::ShowQr(i) });
             }
         }
     }
@@ -1980,10 +2048,16 @@ impl GuiState {
                 match entry {
                     AddrEntry::Url { url, lan } => {
                         if let Some(copy_rc) = row.copy {
-                            // The URL sits on the reading-start side of the row's Copy button.
+                            // The URL sits on the reading-start side of the row's buttons.
+                            let buttons_edge = match (row.qr, lang.is_rtl()) {
+                                (Some(qr_rc), true) => qr_rc.right,
+                                (Some(qr_rc), false) => qr_rc.left,
+                                (None, true) => copy_rc.right,
+                                (None, false) => copy_rc.left,
+                            };
                             let text_rc = if lang.is_rtl() {
                                 rect(
-                                    copy_rc.right + self.px(12),
+                                    buttons_edge + self.px(12),
                                     row.row.top,
                                     text_right,
                                     row.row.bottom,
@@ -1992,7 +2066,7 @@ impl GuiState {
                                 rect(
                                     inner_left,
                                     row.row.top,
-                                    copy_rc.left - self.px(12),
+                                    buttons_edge - self.px(12),
                                     row.row.bottom,
                                 )
                             };
@@ -2016,6 +2090,15 @@ impl GuiState {
                                 false,
                                 self.hover == Some(HitAction::CopyUrl(i)),
                             );
+                            if let Some(qr_rc) = row.qr {
+                                self.draw_button(
+                                    mem,
+                                    &qr_rc,
+                                    tr.qr,
+                                    false,
+                                    self.hover == Some(HitAction::ShowQr(i)),
+                                );
+                            }
                         }
                     }
                     AddrEntry::NoLan => {
@@ -2473,6 +2556,12 @@ impl GuiState {
                     self.invalidate();
                 }
             }
+            HitAction::ShowQr(i) => {
+                if let Some(AddrEntry::Url { url, .. }) = self.entries.get(i) {
+                    let url = url.clone();
+                    self.open_qr_dialog(&url);
+                }
+            }
             HitAction::Step(setting, dir) => self.step_setting(setting, dir),
             HitAction::Language => self.toggle_language(),
             HitAction::Theme(index) => self.select_theme(index),
@@ -2681,6 +2770,70 @@ impl GuiState {
                     if !edit.0.is_null() {
                         let _ = SetFocus(Some(edit));
                     }
+                }
+                Err(_) => {
+                    drop(Box::from_raw(ptr));
+                }
+            }
+        }
+    }
+
+    /// Opens a modal dialog showing a scannable QR code for `url` (and the
+    /// currently shown PIN when known).
+    fn open_qr_dialog(&mut self, url: &str) {
+        if self.dialog.is_some() {
+            return;
+        }
+        let url = url.to_string();
+        let pin = self.pin.clone();
+        unsafe {
+            let dialog = QrDialog::new(
+                &url,
+                pin.as_deref(),
+                self.hwnd,
+                self.k,
+                &self.fonts,
+                self as *mut GuiState,
+                self.lang,
+                self.theme,
+            );
+            let ptr = Box::into_raw(dialog);
+            let mut rc = rect(0, 0, (*ptr).layout.client_w, (*ptr).layout.client_h);
+            let style = WINDOW_STYLE(WS_POPUP.0 | WS_CAPTION.0 | WS_SYSMENU.0);
+            let _ = AdjustWindowRectExForDpi(
+                &mut rc,
+                style,
+                false,
+                WINDOW_EX_STYLE(0),
+                self.dpi,
+            );
+            let (ww, wh) = (rc.right - rc.left, rc.bottom - rc.top);
+            let mut owner_rc = rect(0, 0, 0, 0);
+            let _ = GetWindowRect(self.hwnd, &mut owner_rc);
+            let x = (owner_rc.left + owner_rc.right - ww) / 2;
+            let y = (owner_rc.top + owner_rc.bottom - wh) / 2;
+            let title = wide(self.lang.tr().qr_caption);
+            let created = CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                QR_DIALOG_CLASS,
+                PCWSTR(title.as_ptr()),
+                style,
+                x,
+                y,
+                ww,
+                wh,
+                Some(self.hwnd),
+                None,
+                Some(self.hinst),
+                Some(ptr as *const c_void),
+            );
+            match created {
+                Ok(hwnd) => {
+                    self.dialog = Some(hwnd);
+                    apply_title_bar_theme(hwnd, self.theme);
+                    let _ = EnableWindow(self.hwnd, false);
+                    let _ = ShowWindow(hwnd, SW_SHOWNORMAL);
+                    let _ = SetForegroundWindow(hwnd);
                 }
                 Err(_) => {
                     drop(Box::from_raw(ptr));
@@ -3188,6 +3341,320 @@ fn gui_save_pin(ctx: *mut GuiState, pin: &str) -> Result<(), String> {
     gui.change_pin(pin)
 }
 
+// ------------------------------------------------------------- QR dialog
+
+struct QrLayout {
+    client_w: i32,
+    client_h: i32,
+    title: RECT,
+    desc: RECT,
+    qr: RECT,
+    url: RECT,
+    hint: RECT,
+    btn_close: RECT,
+    radius_sm: i32,
+}
+
+impl QrLayout {
+    fn compute(k: f32, theme: &Theme) -> Self {
+        let p = |v: i32| -> i32 { ((v as f32) * k).round() as i32 };
+        let w = p(420);
+        let left = p(24);
+        let right = w - p(24);
+        let qr_size = p(248);
+        let qr_left = (w - qr_size) / 2;
+        let qr_top = p(84);
+        let url_top = qr_top + qr_size + p(10);
+        let hint_top = url_top + p(24);
+        let btn_top = hint_top + p(36);
+        let btn_bottom = btn_top + p(42);
+        Self {
+            client_w: w,
+            client_h: btn_bottom + p(18),
+            title: rect(left, p(16), right, p(40)),
+            desc: rect(left, p(42), right, p(62)),
+            qr: rect(qr_left, qr_top, qr_left + qr_size, qr_top + qr_size),
+            url: rect(left, url_top, right, url_top + p(20)),
+            hint: rect(left, hint_top, right, hint_top + p(22)),
+            btn_close: rect(left, btn_top, right, btn_bottom),
+            radius_sm: p(theme.radius_button),
+        }
+    }
+}
+
+struct QrDialog {
+    hwnd: HWND,
+    owner: HWND,
+    k: f32,
+    lang: Lang,
+    theme: &'static Theme,
+    fonts: *const Fonts,
+    layout: QrLayout,
+    url: String,
+    has_pin: bool,
+    matrix: Option<(usize, Vec<bool>)>,
+    bg_brush: HBRUSH,
+    hover_close: bool,
+    tracking: bool,
+    owner_ctx: *mut GuiState,
+}
+
+impl QrDialog {
+    #[allow(clippy::too_many_arguments)]
+    unsafe fn new(
+        url: &str,
+        pin: Option<&str>,
+        owner: HWND,
+        k: f32,
+        fonts: *const Fonts,
+        owner_ctx: *mut GuiState,
+        lang: Lang,
+        theme: &'static Theme,
+    ) -> Box<Self> {
+        let payload = qr_payload(url, pin);
+        let matrix = QrCode::new(payload.as_bytes()).ok().map(|code| {
+            let width = code.width();
+            let modules = code
+                .to_colors()
+                .into_iter()
+                .map(|color| color == QrColor::Dark)
+                .collect::<Vec<_>>();
+            (width, modules)
+        });
+        Box::new(Self {
+            hwnd: HWND(std::ptr::null_mut()),
+            owner,
+            k,
+            lang,
+            theme,
+            fonts,
+            layout: QrLayout::compute(k, theme),
+            url: url.to_string(),
+            has_pin: pin.is_some_and(|p| !p.is_empty()),
+            matrix,
+            bg_brush: CreateSolidBrush(theme.bg),
+            hover_close: false,
+            tracking: false,
+            owner_ctx,
+        })
+    }
+
+    fn invalidate(&self) {
+        unsafe {
+            let _ = InvalidateRect(Some(self.hwnd), None, false);
+            if !self.owner.0.is_null() {
+                let _ = InvalidateRect(Some(self.owner), None, false);
+            }
+        }
+    }
+
+    fn hit_close(&self, x: i32, y: i32) -> bool {
+        pt_in(&self.layout.btn_close, x, y)
+    }
+
+    unsafe fn draw_button(&self, hdc: HDC, rc: &RECT, label: &str, primary: bool, hovered: bool) {
+        let th = self.theme;
+        let text = if primary { th.accent_text } else { th.text };
+        chrome::button(
+            hdc,
+            rc,
+            self.layout.radius_sm,
+            th,
+            self.k,
+            primary,
+            hovered,
+        );
+        draw_text(hdc, label, rc, (*self.fonts).btn, text, align_center(self.lang));
+    }
+
+    unsafe fn paint(&self) {
+        let mut ps = PAINTSTRUCT::default();
+        let hdc = BeginPaint(self.hwnd, &mut ps);
+        let mut rc = rect(0, 0, 0, 0);
+        let _ = GetClientRect(self.hwnd, &mut rc);
+        let mem = CreateCompatibleDC(Some(hdc));
+        let bmp = CreateCompatibleBitmap(hdc, rc.right.max(1), rc.bottom.max(1));
+        let old = SelectObject(mem, HGDIOBJ(bmp.0));
+        let th = self.theme;
+        FillRect(mem, &rc, self.bg_brush);
+        draw_backdrop(mem, &rc, th, self.k);
+
+        let l = &self.layout;
+        let f = &*self.fonts;
+        let tr = self.lang.tr();
+        let start = align_start(self.lang);
+        draw_text(mem, tr.qr_title, &l.title, f.heading, th.text, start);
+        draw_text(mem, tr.qr_desc, &l.desc, f.small, th.muted, start);
+
+        // The QR matrix is always black on white with a 4-module quiet zone so
+        // it scans reliably regardless of the agent window theme.
+        let white = CreateSolidBrush(COLORREF(0x00FF_FFFF));
+        let black = CreateSolidBrush(COLORREF(0));
+        let _ = FillRect(mem, &l.qr, white);
+        if let Some((width, modules)) = &self.matrix {
+            let width_i = *width as i32;
+            let total = width_i + 8;
+            let side = l.qr.right - l.qr.left;
+            let cell = (side / total).max(1);
+            let drawn = cell * total;
+            let ox = l.qr.left + (side - drawn) / 2;
+            let oy = l.qr.top + (side - drawn) / 2;
+            if *width > 0 && modules.len() >= width * width {
+                for row in 0..*width {
+                    for col in 0..*width {
+                        if modules[row * width + col] {
+                            let x = ox + (col as i32 + 4) * cell;
+                            let y = oy + (row as i32 + 4) * cell;
+                            let _ = FillRect(mem, &rect(x, y, x + cell, y + cell), black);
+                        }
+                    }
+                }
+            }
+        }
+        let _ = DeleteObject(HGDIOBJ(white.0));
+        let _ = DeleteObject(HGDIOBJ(black.0));
+
+        draw_text(mem, &self.url, &l.url, f.mono, th.text, DT_CENTER);
+        let (hint, hint_color) = if self.has_pin {
+            (tr.qr_hint, th.muted)
+        } else {
+            (tr.qr_hint_hidden, th.amber)
+        };
+        draw_text(
+            mem,
+            hint,
+            &l.hint,
+            f.small,
+            hint_color,
+            start | DT_END_ELLIPSIS,
+        );
+        self.draw_button(mem, &l.btn_close, tr.qr_close, true, self.hover_close);
+
+        let _ = BitBlt(hdc, 0, 0, rc.right, rc.bottom, Some(mem), 0, 0, SRCCOPY);
+        SelectObject(mem, old);
+        let _ = DeleteObject(HGDIOBJ(bmp.0));
+        let _ = DeleteDC(mem);
+        let _ = EndPaint(self.hwnd, &ps);
+    }
+
+    fn on_mouse_move(&mut self, x: i32, y: i32) {
+        let hover = self.hit_close(x, y);
+        if hover != self.hover_close {
+            self.hover_close = hover;
+            self.invalidate();
+        }
+        unsafe {
+            if !self.tracking {
+                let mut track = TRACKMOUSEEVENT {
+                    cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
+                    dwFlags: TME_LEAVE,
+                    hwndTrack: self.hwnd,
+                    dwHoverTime: 0,
+                };
+                let _ = TrackMouseEvent(&mut track);
+                self.tracking = true;
+            }
+            let cursor = if hover {
+                LoadCursorW(None, IDC_HAND)
+            } else {
+                LoadCursorW(None, IDC_ARROW)
+            };
+            if let Ok(cursor) = cursor {
+                SetCursor(Some(cursor));
+            }
+        }
+    }
+}
+
+unsafe extern "system" fn qr_dialog_proc(
+    hwnd: HWND,
+    msg: u32,
+    wp: WPARAM,
+    lp: LPARAM,
+) -> LRESULT {
+    let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut QrDialog;
+    match msg {
+        WM_NCCREATE => {
+            let cs = &*(lp.0 as *const CREATESTRUCTW);
+            let data = cs.lpCreateParams as *mut QrDialog;
+            if !data.is_null() {
+                (*data).hwnd = hwnd;
+                SetWindowLongPtrW(hwnd, GWLP_USERDATA, data as isize);
+            }
+            return DefWindowProcW(hwnd, msg, wp, lp);
+        }
+        WM_CREATE => LRESULT(0),
+        WM_ERASEBKGND => LRESULT(1),
+        WM_PAINT => {
+            if !ptr.is_null() {
+                (*ptr).paint();
+            } else {
+                return DefWindowProcW(hwnd, msg, wp, lp);
+            }
+            LRESULT(0)
+        }
+        WM_MOUSEMOVE => {
+            if !ptr.is_null() {
+                let (x, y) = mouse_xy(lp);
+                (*ptr).on_mouse_move(x, y);
+            }
+            LRESULT(0)
+        }
+        WM_MOUSELEAVE => {
+            if !ptr.is_null() {
+                let d = &mut *ptr;
+                d.tracking = false;
+                if d.hover_close {
+                    d.hover_close = false;
+                    d.invalidate();
+                }
+            }
+            LRESULT(0)
+        }
+        WM_LBUTTONUP => {
+            if !ptr.is_null() {
+                let (x, y) = mouse_xy(lp);
+                if (*ptr).hit_close(x, y) {
+                    let _ = DestroyWindow(hwnd);
+                }
+            }
+            LRESULT(0)
+        }
+        WM_KEYDOWN => {
+            if wp.0 as u16 == VK_ESCAPE.0 {
+                let _ = DestroyWindow(hwnd);
+            }
+            LRESULT(0)
+        }
+        WM_CLOSE => {
+            let _ = DestroyWindow(hwnd);
+            LRESULT(0)
+        }
+        WM_DESTROY => {
+            if !ptr.is_null() {
+                let d = &mut *ptr;
+                let _ = DeleteObject(HGDIOBJ(d.bg_brush.0));
+                d.bg_brush = HBRUSH(std::ptr::null_mut());
+                if !d.owner_ctx.is_null() {
+                    (*d.owner_ctx).dialog = None;
+                    (*d.owner_ctx).invalidate();
+                }
+                let _ = EnableWindow(d.owner, true);
+                let _ = SetForegroundWindow(d.owner);
+            }
+            LRESULT(0)
+        }
+        WM_NCDESTROY => {
+            if !ptr.is_null() {
+                SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+                let _ = Box::from_raw(ptr);
+            }
+            DefWindowProcW(hwnd, msg, wp, lp)
+        }
+        _ => DefWindowProcW(hwnd, msg, wp, lp),
+    }
+}
+
 // ------------------------------------------------------------- main window
 
 use windows::Win32::UI::WindowsAndMessaging::{IDYES, MB_ICONQUESTION, MB_YESNO, WM_NCDESTROY};
@@ -3420,7 +3887,16 @@ pub fn run_gui(options: GuiOptions, shutdown: Shutdown) -> Result<GuiExit, Strin
             style: CS_HREDRAW | CS_VREDRAW | CS_DROPSHADOW,
             ..main_class
         };
-        if RegisterClassExW(&main_class) == 0 || RegisterClassExW(&dialog_class) == 0 {
+        let qr_dialog_class = WNDCLASSEXW {
+            lpszClassName: QR_DIALOG_CLASS,
+            lpfnWndProc: Some(qr_dialog_proc),
+            style: CS_HREDRAW | CS_VREDRAW | CS_DROPSHADOW,
+            ..main_class
+        };
+        if RegisterClassExW(&main_class) == 0
+            || RegisterClassExW(&dialog_class) == 0
+            || RegisterClassExW(&qr_dialog_class) == 0
+        {
             let _ = DeleteObject(HGDIOBJ(bg_brush.0));
             return Err("Could not register the window class".to_string());
         }
@@ -3754,6 +4230,43 @@ mod tests {
     }
 
     #[test]
+    fn qr_payload_encodes_url_and_optional_pin() {
+        assert_eq!(
+            qr_payload("http://192.168.1.10:8765", Some("482913")),
+            "pcremote://connect?url=http%3A%2F%2F192.168.1.10%3A8765&pin=482913"
+        );
+        assert_eq!(
+            qr_payload("http://192.168.1.10:8765", None),
+            "pcremote://connect?url=http%3A%2F%2F192.168.1.10%3A8765"
+        );
+        assert_eq!(
+            qr_payload("https://pc.example.test:8765", Some("")),
+            "pcremote://connect?url=https%3A%2F%2Fpc.example.test%3A8765"
+        );
+    }
+
+    #[test]
+    fn qr_code_encodes_payload() {
+        let payload = qr_payload("http://192.168.1.10:8765", Some("482913"));
+        let code = QrCode::new(payload.as_bytes()).expect("payload must fit in a QR code");
+        assert!(code.width() >= 21);
+        assert_eq!(code.to_colors().len(), code.width() * code.width());
+    }
+
+    #[test]
+    fn localhost_rows_do_not_offer_qr() {
+        let entries = vec![AddrEntry::Url {
+            url: "http://127.0.0.1:8765".to_string(),
+            lan: false,
+        }];
+        let layout = Layout::compute(1.0, &entries, Lang::Ar, themes::default_theme());
+        assert!(layout.rows[0].copy.is_some());
+        assert!(layout.rows[0].qr.is_none());
+        let hits = build_hits(&layout, &entries);
+        assert!(!hits.iter().any(|h| matches!(h.action, HitAction::ShowQr(_))));
+    }
+
+    #[test]
     fn english_layout_mirrors_arabic_and_keeps_hits_valid() {
         let entries = vec![
             AddrEntry::Url { url: "http://192.168.1.10:8765".to_string(), lan: true },
@@ -3806,6 +4319,7 @@ mod tests {
             (ar.update_btn, en.update_btn),
             (ar.rows[0].row, en.rows[0].row),
             (ar.rows[0].copy.unwrap(), en.rows[0].copy.unwrap()),
+            (ar.rows[0].qr.unwrap(), en.rows[0].qr.unwrap()),
         ] {
             assert_eq!(e, mirror_rect(a, w), "rectangle was not mirrored for English");
         }
@@ -3869,10 +4383,14 @@ mod tests {
                 .iter()
                 .any(|h| h.action == HitAction::LocalOnly && h.rect == layout.network_btn));
             assert_eq!(hits.iter().filter(|h| matches!(h.action, HitAction::CopyUrl(_))).count(), 1);
+            assert_eq!(hits.iter().filter(|h| matches!(h.action, HitAction::ShowQr(_))).count(), 1);
+            assert!(hits.iter().any(|h| {
+                h.action == HitAction::ShowQr(0) && h.rect == layout.rows[0].qr.unwrap()
+            }));
             for (i, swatch) in layout.theme_swatches.iter().enumerate() {
                 assert!(hits.iter().any(|h| h.action == HitAction::Theme(i) && h.rect == *swatch));
             }
-            assert_eq!(hits.len(), 13 + themes::THEMES.len());
+            assert_eq!(hits.len(), 14 + themes::THEMES.len());
             for hit in &hits {
                 assert!(
                     hit.rect.left >= 0

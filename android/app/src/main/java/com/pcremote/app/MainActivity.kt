@@ -1,5 +1,6 @@
 package com.pcremote.app
 
+import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.ClipData
@@ -8,16 +9,28 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.ImageFormat
+import android.graphics.Matrix
+import android.graphics.SurfaceTexture
 import android.graphics.Typeface
+import android.hardware.camera2.CameraCaptureSession
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraDevice
+import android.hardware.camera2.CameraManager
+import android.hardware.camera2.CameraMetadata
+import android.hardware.camera2.CaptureRequest
+import android.media.ImageReader
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.OpenableColumns
@@ -28,8 +41,11 @@ import android.text.TextWatcher
 import android.text.method.PasswordTransformationMethod
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
+import android.util.Size
 import android.view.Gravity
 import android.view.LayoutInflater
+import android.view.Surface
+import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -45,6 +61,12 @@ import android.widget.ListView
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.DecodeHintType
+import com.google.zxing.MultiFormatReader
+import com.google.zxing.PlanarYUVLuminanceSource
+import com.google.zxing.common.HybridBinarizer
 import okhttp3.Call
 import org.json.JSONArray
 import org.json.JSONObject
@@ -52,6 +74,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 class MainActivity : Activity() {
@@ -173,6 +196,7 @@ class MainActivity : Activity() {
     private lateinit var loginUrl: EditText
     private lateinit var loginPin: EditText
     private lateinit var loginPinToggle: ImageView
+    private lateinit var loginScanQr: TextView
     private lateinit var loginRemember: CheckBox
     private lateinit var loginError: TextView
     private lateinit var loginBtn: TextView
@@ -256,6 +280,48 @@ class MainActivity : Activity() {
     private lateinit var imageTitle: TextView
     private lateinit var imagePreview: ImageView
     private lateinit var imageClose: TextView
+
+    private lateinit var qrScanOverlay: View
+    private lateinit var qrScanPreview: TextureView
+    private lateinit var qrScanHint: TextView
+    private lateinit var qrScanClose: TextView
+
+    // Local-connect QR scanner (Camera2 preview + ZXing decode on a worker).
+    @Volatile private var qrCameraActive = false
+    @Volatile private var qrDecodePaused = false
+    private var qrPendingPermission = false
+    @Volatile private var qrCameraDevice: CameraDevice? = null
+    @Volatile private var qrCaptureSession: CameraCaptureSession? = null
+    @Volatile private var qrImageReader: ImageReader? = null
+    @Volatile private var qrPreviewSurface: Surface? = null
+    @Volatile private var qrThread: HandlerThread? = null
+    @Volatile private var qrHandler: Handler? = null
+    @Volatile private var qrCharacteristics: CameraCharacteristics? = null
+    @Volatile private var qrPreviewSize: Size? = null
+    @Volatile private var qrLuma: ByteArray? = null
+    @Volatile private var qrLastDecodeAt = 0L
+    private val qrHints: Map<DecodeHintType, Any> = mapOf(
+        DecodeHintType.TRY_HARDER to true,
+        DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE)
+    )
+    private val qrSurfaceListener = object : TextureView.SurfaceTextureListener {
+        override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
+            if (::qrScanOverlay.isInitialized && qrScanOverlay.visibility == View.VISIBLE) {
+                startQrCamera()
+            }
+        }
+
+        override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
+            applyQrPreviewTransform()
+        }
+
+        override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
+            stopQrCamera()
+            return true
+        }
+
+        override fun onSurfaceTextureUpdated(surface: SurfaceTexture) {}
+    }
 
     private lateinit var dashboardView: View
     private lateinit var dashHostname: TextView
@@ -491,6 +557,7 @@ class MainActivity : Activity() {
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         applyRemoteMode()
         closePreview()
+        closeQrScan()
         hideNameDialog()
         handler.removeCallbacks(searchDebounce)
         handler.removeCallbacks(termPollRunnable)
@@ -558,6 +625,7 @@ class MainActivity : Activity() {
         remoteSession?.close()
         remoteSession = null
         closePreview()
+        stopQrCamera()
         handler.removeCallbacksAndMessages(null)
         appUpdater.cancel()
         super.onDestroy()
@@ -575,6 +643,7 @@ class MainActivity : Activity() {
         loginUrl = findViewById(R.id.loginUrl)
         loginPin = findViewById(R.id.loginPin)
         loginPinToggle = findViewById(R.id.loginPinToggle)
+        loginScanQr = findViewById(R.id.loginScanQr)
         loginRemember = findViewById(R.id.loginRemember)
         loginError = findViewById(R.id.loginError)
         loginBtn = findViewById(R.id.loginBtn)
@@ -657,6 +726,12 @@ class MainActivity : Activity() {
         imageTitle = findViewById(R.id.imageTitle)
         imagePreview = findViewById(R.id.imagePreview)
         imageClose = findViewById(R.id.imageClose)
+
+        qrScanOverlay = findViewById(R.id.qrScanOverlay)
+        qrScanPreview = findViewById(R.id.qrScanPreview)
+        qrScanHint = findViewById(R.id.qrScanHint)
+        qrScanClose = findViewById(R.id.qrScanClose)
+        qrScanPreview.surfaceTextureListener = qrSurfaceListener
 
         dashboardView = findViewById(R.id.dashboardView)
         dashHostname = findViewById(R.id.dashHostname)
@@ -860,6 +935,8 @@ class MainActivity : Activity() {
     private fun setupListeners() {
         loginLang.setOnClickListener { toggleLanguage() }
         loginBtn.setOnClickListener { attemptLogin() }
+        loginScanQr.setOnClickListener { openQrScan() }
+        qrScanClose.setOnClickListener { closeQrScan() }
         loginPinToggle.setOnClickListener {
             pinVisible = !pinVisible
             applyPinVisibility()
@@ -1241,8 +1318,438 @@ class MainActivity : Activity() {
         else -> getString(R.string.error_agent_rejected, error.code, error.message.orEmpty())
     }
 
+    // ------------------------------------------------------------- QR scanner
+    // The Windows agent shows a QR code with `pcremote://connect?url=...&pin=...`.
+    // Scanning it fills the address + PIN and starts the login right away.
+
+    private fun openQrScan() {
+        if (!::qrScanOverlay.isInitialized) return
+        if (!packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) {
+            toast(getString(R.string.qr_scan_unavailable))
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            qrPendingPermission = true
+            requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST_QR_CAMERA)
+            return
+        }
+        showQrScanOverlay()
+    }
+
+    private fun showQrScanOverlay() {
+        if (!::qrScanOverlay.isInitialized) return
+        hideKeyboard(loginUrl)
+        qrScanHint.text = getString(R.string.qr_scan_hint)
+        qrScanOverlay.visibility = View.VISIBLE
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (qrScanPreview.isAvailable) startQrCamera()
+    }
+
+    private fun closeQrScan() {
+        if (!::qrScanOverlay.isInitialized) return
+        stopQrCamera()
+        qrDecodePaused = false
+        qrPendingPermission = false
+        handler.removeCallbacks(qrHintReset)
+        if (qrScanOverlay.visibility == View.VISIBLE) {
+            qrScanOverlay.visibility = View.GONE
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        if (::qrScanHint.isInitialized) qrScanHint.text = getString(R.string.qr_scan_hint)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQUEST_QR_CAMERA) return
+        val pending = qrPendingPermission
+        qrPendingPermission = false
+        if (!pending) return
+        if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            showQrScanOverlay()
+        } else {
+            toast(getString(R.string.qr_scan_permission))
+        }
+    }
+
+    private fun startQrCamera() {
+        if (qrCameraActive) return
+        if (!::qrScanOverlay.isInitialized || qrScanOverlay.visibility != View.VISIBLE) return
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            toast(getString(R.string.qr_scan_permission))
+            closeQrScan()
+            return
+        }
+        val manager = getSystemService(Context.CAMERA_SERVICE) as? CameraManager
+        if (manager == null) {
+            qrScanHint.text = getString(R.string.qr_scan_unavailable)
+            return
+        }
+        val cameraId: String
+        val chars: CameraCharacteristics
+        val size: Size
+        try {
+            val ids = manager.cameraIdList
+            if (ids.isEmpty()) {
+                qrScanHint.text = getString(R.string.qr_scan_unavailable)
+                return
+            }
+            var chosen: String? = null
+            var chosenChars: CameraCharacteristics? = null
+            for (id in ids) {
+                val c = manager.getCameraCharacteristics(id)
+                if (chosen == null) {
+                    chosen = id
+                    chosenChars = c
+                }
+                if (c.get(CameraCharacteristics.LENS_FACING) == CameraMetadata.LENS_FACING_BACK) {
+                    chosen = id
+                    chosenChars = c
+                    break
+                }
+            }
+            if (chosen == null || chosenChars == null) {
+                qrScanHint.text = getString(R.string.qr_scan_unavailable)
+                return
+            }
+            cameraId = chosen
+            chars = chosenChars
+            val map = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+            val sizes = map?.getOutputSizes(ImageFormat.YUV_420_888)
+            if (sizes == null || sizes.isEmpty()) {
+                qrScanHint.text = getString(R.string.qr_scan_failed)
+                return
+            }
+            size = chooseQrSize(sizes)
+        } catch (_: Exception) {
+            qrScanHint.text = getString(R.string.qr_scan_failed)
+            return
+        }
+        val surfaceTexture = qrScanPreview.surfaceTexture
+        if (surfaceTexture == null) return
+        val thread = HandlerThread("qr-scan").also { it.start() }
+        val threadHandler = Handler(thread.looper)
+        val reader = ImageReader.newInstance(size.width, size.height, ImageFormat.YUV_420_888, 2)
+        reader.setOnImageAvailableListener(qrImageListener, threadHandler)
+        qrThread = thread
+        qrHandler = threadHandler
+        qrImageReader = reader
+        qrCharacteristics = chars
+        qrPreviewSize = size
+        qrDecodePaused = false
+        qrLastDecodeAt = 0L
+        qrCameraActive = true
+        surfaceTexture.setDefaultBufferSize(size.width, size.height)
+        qrPreviewSurface = Surface(surfaceTexture)
+        qrScanPreview.post { applyQrPreviewTransform() }
+        try {
+            manager.openCamera(cameraId, qrCameraStateCallback, threadHandler)
+        } catch (_: Exception) {
+            stopQrCamera()
+            if (::qrScanHint.isInitialized) qrScanHint.text = getString(R.string.qr_scan_failed)
+        }
+    }
+
+    private fun stopQrCamera() {
+        qrCameraActive = false
+        try {
+            qrCaptureSession?.close()
+        } catch (_: Exception) {
+        }
+        qrCaptureSession = null
+        try {
+            qrCameraDevice?.close()
+        } catch (_: Exception) {
+        }
+        qrCameraDevice = null
+        try {
+            qrImageReader?.close()
+        } catch (_: Exception) {
+        }
+        qrImageReader = null
+        try {
+            qrPreviewSurface?.release()
+        } catch (_: Exception) {
+        }
+        qrPreviewSurface = null
+        qrThread?.quitSafely()
+        qrThread = null
+        qrHandler = null
+        qrCharacteristics = null
+        qrPreviewSize = null
+        qrDecodePaused = false
+        qrLuma = null
+    }
+
+    private fun chooseQrSize(sizes: Array<Size>): Size {
+        val target = 1280L * 720L
+        var best: Size? = null
+        var bestScore = Long.MAX_VALUE
+        for (size in sizes) {
+            if (size.width <= 0 || size.height <= 0) continue
+            if (size.width > 1920 || size.height > 1440) continue
+            val pixels = size.width.toLong() * size.height.toLong()
+            val score = abs(pixels - target)
+            if (score < bestScore) {
+                bestScore = score
+                best = size
+            }
+        }
+        return best
+            ?: sizes.minByOrNull { abs(it.width.toLong() * it.height.toLong() - target) }
+            ?: sizes[0]
+    }
+
+    private fun startQrPreview() {
+        val camera = qrCameraDevice ?: return
+        val surface = qrPreviewSurface ?: return
+        val reader = qrImageReader ?: return
+        val threadHandler = qrHandler ?: return
+        if (!qrCameraActive) return
+        try {
+            val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
+            request.addTarget(surface)
+            request.addTarget(reader.surface)
+            val afModes = qrCharacteristics?.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES)
+            if (afModes != null && afModes.contains(CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE)) {
+                request.set(CaptureRequest.CONTROL_AF_MODE, CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+            }
+            val captureRequest = request.build()
+            camera.createCaptureSession(
+                listOf(surface, reader.surface),
+                object : CameraCaptureSession.StateCallback() {
+                    override fun onConfigured(session: CameraCaptureSession) {
+                        if (!qrCameraActive) {
+                            try {
+                                session.close()
+                            } catch (_: Exception) {
+                            }
+                            return
+                        }
+                        qrCaptureSession = session
+                        try {
+                            session.setRepeatingRequest(captureRequest, null, threadHandler)
+                        } catch (_: Exception) {
+                            showQrCameraError()
+                        }
+                    }
+
+                    override fun onConfigureFailed(session: CameraCaptureSession) {
+                        showQrCameraError()
+                    }
+                },
+                threadHandler
+            )
+        } catch (_: Exception) {
+            showQrCameraError()
+        }
+    }
+
+    private fun showQrCameraError() {
+        runOnUiThread {
+            if (qrCameraActive && ::qrScanHint.isInitialized) {
+                qrScanHint.text = getString(R.string.qr_scan_failed)
+            }
+        }
+    }
+
+    private fun qrDisplayRotationDegrees(): Int {
+        @Suppress("DEPRECATION")
+        val rotation = windowManager.defaultDisplay.rotation
+        return when (rotation) {
+            Surface.ROTATION_90 -> 90
+            Surface.ROTATION_180 -> 180
+            Surface.ROTATION_270 -> 270
+            else -> 0
+        }
+    }
+
+    /** Center-crops (and rotates upright) the camera preview inside the full-screen view. */
+    private fun applyQrPreviewTransform() {
+        if (!::qrScanPreview.isInitialized) return
+        val size = qrPreviewSize ?: return
+        val viewW = qrScanPreview.width
+        val viewH = qrScanPreview.height
+        if (viewW <= 0 || viewH <= 0) return
+        val sensor = qrCharacteristics?.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
+        val rel = ((sensor - qrDisplayRotationDegrees()) % 360 + 360) % 360
+        val bw = size.width.toFloat()
+        val bh = size.height.toFloat()
+        val boxW = if (rel == 90 || rel == 270) bh else bw
+        val boxH = if (rel == 90 || rel == 270) bw else bh
+        val fill = maxOf(viewW.toFloat() / boxW, viewH.toFloat() / boxH)
+        val matrix = Matrix()
+        // TextureView stretches the buffer to the view by default; undo that,
+        // rotate around the buffer center, scale to cover, then recenter.
+        matrix.postScale(bw / viewW.toFloat(), bh / viewH.toFloat())
+        matrix.postTranslate(-bw / 2f, -bh / 2f)
+        matrix.postRotate(rel.toFloat())
+        matrix.postScale(fill, fill)
+        matrix.postTranslate(viewW / 2f, viewH / 2f)
+        qrScanPreview.setTransform(matrix)
+    }
+
+    private fun decodeQr(
+        reader: MultiFormatReader,
+        luma: ByteArray,
+        dataWidth: Int,
+        dataHeight: Int,
+        left: Int,
+        top: Int,
+        width: Int,
+        height: Int
+    ): String? {
+        if (width <= 0 || height <= 0) return null
+        return try {
+            val source = PlanarYUVLuminanceSource(luma, dataWidth, dataHeight, left, top, width, height, false)
+            val bitmap = BinaryBitmap(HybridBinarizer(source))
+            reader.decodeWithState(bitmap).text
+        } catch (_: Exception) {
+            null
+        } finally {
+            reader.reset()
+        }
+    }
+
+    private fun handleQrScanPayload(text: String) {
+        if (!qrCameraActive || !::qrScanOverlay.isInitialized || qrScanOverlay.visibility != View.VISIBLE) {
+            qrDecodePaused = false
+            return
+        }
+        val parsed = QrConnectPayload.parse(text)
+        if (parsed == null) {
+            qrScanHint.text = getString(R.string.qr_scan_invalid)
+            handler.removeCallbacks(qrHintReset)
+            handler.postDelayed(qrHintReset, QR_INVALID_COOLDOWN_MS)
+            return
+        }
+        val pin = parsed.pin?.takeIf { it.length in 4..12 && it.all { ch -> ch in '0'..'9' } }
+        closeQrScan()
+        loginError.visibility = View.GONE
+        loginUrl.setText(parsed.url)
+        loginPin.setText(pin.orEmpty())
+        pinVisible = false
+        applyPinVisibility()
+        if (pin != null) {
+            attemptLogin()
+        } else {
+            loginPin.requestFocus()
+            toast(getString(R.string.qr_scan_no_pin))
+        }
+    }
+
+    private val qrHintReset = Runnable {
+        if (::qrScanHint.isInitialized) qrScanHint.text = getString(R.string.qr_scan_hint)
+        if (qrCameraActive) qrDecodePaused = false
+    }
+
+    private val qrImageListener = ImageReader.OnImageAvailableListener { reader ->
+        if (!qrCameraActive || qrDecodePaused) {
+            try {
+                reader.acquireLatestImage()?.close()
+            } catch (_: Exception) {
+            }
+            return@OnImageAvailableListener
+        }
+        val now = SystemClock.elapsedRealtime()
+        if (now - qrLastDecodeAt < QR_DECODE_INTERVAL_MS) {
+            try {
+                reader.acquireLatestImage()?.close()
+            } catch (_: Exception) {
+            }
+            return@OnImageAvailableListener
+        }
+        val image = try {
+            reader.acquireLatestImage()
+        } catch (_: Exception) {
+            null
+        } ?: return@OnImageAvailableListener
+        var decoded: String? = null
+        try {
+            val plane = image.planes[0]
+            val width = image.width
+            val height = image.height
+            val rowStride = plane.rowStride
+            val needed = rowStride * height
+            if (width > 0 && height > 0 && needed > 0) {
+                var luma = qrLuma
+                if (luma == null || luma.size < needed) {
+                    luma = ByteArray(needed)
+                    qrLuma = luma
+                }
+                val buffer = plane.buffer
+                buffer.rewind()
+                val count = minOf(buffer.remaining(), needed)
+                buffer.get(luma, 0, count)
+                if (count < needed) java.util.Arrays.fill(luma, count, needed, 0)
+                qrLastDecodeAt = now
+                val readerZxing = MultiFormatReader()
+                readerZxing.setHints(qrHints)
+                val side = minOf(width, height)
+                val cropLeft = (width - side) / 2
+                decoded = decodeQr(readerZxing, luma, rowStride, height, cropLeft, 0, side, side)
+                    ?: decodeQr(readerZxing, luma, rowStride, height, 0, 0, width, height)
+            }
+        } catch (_: Exception) {
+        } finally {
+            try {
+                image.close()
+            } catch (_: Exception) {
+            }
+        }
+        val text = decoded
+        if (text != null && qrCameraActive) {
+            qrDecodePaused = true
+            runOnUiThread { handleQrScanPayload(text) }
+        }
+    }
+
+    private val qrCameraStateCallback = object : CameraDevice.StateCallback() {
+        override fun onOpened(camera: CameraDevice) {
+            if (!qrCameraActive) {
+                try {
+                    camera.close()
+                } catch (_: Exception) {
+                }
+                return
+            }
+            qrCameraDevice = camera
+            if (::qrScanPreview.isInitialized) {
+                qrScanPreview.post { applyQrPreviewTransform() }
+            }
+            startQrPreview()
+        }
+
+        override fun onDisconnected(camera: CameraDevice) {
+            if (qrCameraDevice === camera) qrCameraDevice = null
+            try {
+                camera.close()
+            } catch (_: Exception) {
+            }
+        }
+
+        override fun onError(camera: CameraDevice, error: Int) {
+            if (qrCameraDevice === camera) qrCameraDevice = null
+            try {
+                camera.close()
+            } catch (_: Exception) {
+            }
+            showQrCameraError()
+        }
+
+        override fun onClosed(camera: CameraDevice) {
+            try {
+                camera.close()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     /**
-     * Opens the shared Telegram bot. When the 8-digit pairing code from the
+     * Opens the shared Telegram bot. When the 8-digit pairing code from the When the 8-digit pairing code from the
      * agent window is entered, the bot deep link starts the chat with that
      * code so linking is one tap. The bot itself asks for confirmation before
      * running any remote command.
@@ -1292,6 +1799,10 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------- overlays
     private fun dismissTopOverlay(): Boolean {
+        if (::qrScanOverlay.isInitialized && qrScanOverlay.visibility == View.VISIBLE) {
+            closeQrScan()
+            return true
+        }
         if (::imageOverlay.isInitialized && imageOverlay.visibility == View.VISIBLE) {
             closePreview()
             return true
@@ -1330,6 +1841,7 @@ class MainActivity : Activity() {
     private fun hideAllOverlays() {
         if (!::overlayRoot.isInitialized) return
         closePreview()
+        closeQrScan()
         hideMonitorDialog()
         hideNameDialog()
         hideKeyboardDialog()
@@ -1352,7 +1864,7 @@ class MainActivity : Activity() {
             packageManager.getPackageInfo(packageName, 0).versionName
         } catch (e: Exception) {
             null
-        } ?: "1.8.4"
+        } ?: "1.8.5"
         sheetVersion.text = getString(R.string.settings_version_format, version)
         sheetLanguageValue.text = currentLangLabel()
         sheetThemeValue.text = currentThemeLabel()
@@ -4545,6 +5057,9 @@ class MainActivity : Activity() {
         private const val NAME_DIALOG_MKDIR = 2
         private const val REQ_UPLOAD_FILE = 4101
         private const val REQ_SAVE_DOWNLOAD = 4102
+        private const val REQUEST_QR_CAMERA = 4103
+        private const val QR_DECODE_INTERVAL_MS = 120L
+        private const val QR_INVALID_COOLDOWN_MS = 1500L
 
         private const val CLIP_ACTION_SEND = 1
         private const val CLIP_ACTION_PASTE_PC = 2

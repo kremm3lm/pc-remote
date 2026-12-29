@@ -4,7 +4,7 @@
 
 **Control your Windows PC from your Android phone — on your local Wi-Fi or from anywhere with a Telegram bot. Lightweight, native, and bilingual.**
 
-[![Version](https://img.shields.io/badge/version-1.8.4-22D3EE?style=flat-square)](https://github.com/kremm3lm/pc-remote/releases/tag/v1.8.4)
+[![Version](https://img.shields.io/badge/version-1.8.5-22D3EE?style=flat-square)](https://github.com/kremm3lm/pc-remote/releases/tag/v1.8.5)
 [![Agent](https://img.shields.io/badge/agent-Rust%20%E2%80%A2%20~2.0%20MB-10B981?style=flat-square&logo=rust&logoColor=white)](agent/)
 [![Android](https://img.shields.io/badge/Android-8.0%2B%20%E2%80%A2%20~550%20KB-3DDC84?style=flat-square&logo=android&logoColor=white)](android/)
 [![Relay](https://img.shields.io/badge/relay-Cloudflare%20free-F38020?style=flat-square&logo=cloudflare&logoColor=white)](cloudflare/)
@@ -24,10 +24,11 @@ A fast, zero-bloat remote control suite pairing a **native Rust Windows agent** 
 
 - **10 Built-in Themes (new in 1.8.0, fully custom-painted in 1.8.1, Android drawable rendering fixed in 1.8.2, launch crash fixed in 1.8.3, bottom-nav highlight fixed in 1.8.4):** **Obsidian** (default dark-navy UI, `#05070B` / `#131A26`, cyan/emerald accents) plus nine selectable themes — **Matrix HUD**, **Aurora Glass**, **Retro DOS**, **Pixel Grid**, **Tactical HUD**, **Windows 95**, **Cockpit**, **Synthwave**, and **Cyberpunk** — switched live from **Settings → Theme** in the Android app or the **Window theme** card in the Windows agent. Every theme is its own design, not just a palette swap: on Android each theme has a dedicated dashboard layout and custom-painted cards, buttons, chips, inputs, pills, logo, dialogs and progress bars/rings/equalizers; on Windows each theme has its own GDI-painted card, row, field, button, pill, status-dot, swatch and PIN-dialog chrome (chamfers, bevels, glows, scanlines, hazard stripes, pixel corners, metal capsules) plus its own typography and native title bar.
 - **New App & Agent Icon (new in 1.8.0):** a matching adaptive launcher icon for Android and embedded Windows executable/setup icon generated from the same Obsidian palette (`scripts/build-icon.py`).
-- **Bilingual (English & Arabic):** Both the app and the Windows agent auto-detect your device language and let you switch live with instant RTL/LTR mirroring. All **394** UI strings are mirrored key-for-key in both languages.
+- **Bilingual (English & Arabic):** Both the app and the Windows agent auto-detect your device language and let you switch live with instant RTL/LTR mirroring. All **403** UI strings are mirrored key-for-key in both languages.
 - **Native Agent GUI:** Lightweight Win32/GDI desktop window (no Electron or WebView) showing a **Window theme** card with ten live palette swatches, the LAN pairing PIN, LAN addresses, live connection status, stream quality controls with labeled **Resolution** presets (144p to 4320p, with pixel dimensions), a **Network mode & privacy** card with a one-click **Block internet (Local only) / Allow internet** toggle, a **Start with Windows** card with a one-click on/off toggle, the **Online** card (pairing code or linked Telegram account), and a **Software update** card with a one-click **Update** button. The window is freely resizable and maximizable; the content column stays centered and scrolls vertically when the window is short.
 - **Local-only Mode (new in 1.7.0):** one switch stops every outbound internet connection the agent could make — the Telegram relay tunnel and update checks/downloads — while LAN control on the same Wi‑Fi keeps working. The header pill always shows the current state: green **Local only**, amber **Online** when the Telegram relay is connected, or amber **Internet allowed** when internet is on but the relay is offline; the Online card shows "Blocked — Local only" and the update button is disabled while blocked. Also available from the CLI with `--local-only on|off|status`. Off by default so existing installs keep working as before.
 - **Single-EXE Windows Setup (new in 1.7.0):** download **`PC-Remote-Setup.exe`** and run it like any normal Windows program — no ZIP, no extraction, no administrator rights. The bilingual wizard (English / العربية) lets you choose the install folder, decide whether the agent **starts with Windows** (on by default), and optionally create a Desktop shortcut. It adds a Start Menu shortcut, registers **PC Remote Agent** in Windows Settings → Apps, keeps your existing `agent_config.json` (PIN and Online pairing) when upgrading, and includes a clean uninstaller. The agent's **Start with Windows** switch and `--autostart` still work after installation.
+- **One-Scan Local Connect via QR (new in 1.8.5):** press **QR** next to any Wi‑Fi address in the agent window to show a scannable QR code with the address and current PIN; in the Android app tap **Scan QR code from PC** on the login card, allow the camera once, and the address + PIN are filled and it connects automatically. If the PIN is hidden in the agent, press **Change PIN** first to include it (the QR still fills the address).
 - **Live Screen & Input (Local):** JPEG screen streaming (~10 FPS default) over WebSocket with full touch-mouse gestures and keyboard shortcuts (including Arabic text input).
 - **Remote Landscape Fullscreen, Multi-Monitor & Volume Keys (new in 1.6.0):** rotate the phone in the Remote tab or tap the fullscreen button to hide the status/navigation bars and use the whole landscape width; the phone screen stays on while Remote is open. When the PC has more than one display, a chip above the stream lets you pick which monitor to stream — touch coordinates follow the selected monitor. Quick keys now include **Vol −**, **Mute**, and **Vol +**.
 - **Hardware & Temperature Monitor:** Real-time CPU, GPU, VRAM, RAM, uptime, battery, and hardware temperatures (AMD ADL GPU edge/hotspot + CPU thermal zones when exposed; missing sensors stay hidden, never faked).
@@ -74,7 +75,7 @@ A fast, zero-bloat remote control suite pairing a **native Rust Windows agent** 
 ```
 PC-Remote/
 ├─ dist/
-│  ├─ PC-Remote.apk            ← the app (version 1.8.4, versionCode 16 - ready to install)
+│  ├─ PC-Remote.apk            ← the app (version 1.8.5, versionCode 17 - ready to install)
 │  └─ PC-Remote-Setup.exe      ← the Windows installer (single EXE — no ZIP or extraction)
 ├─ agent/                      ← Rust agent (LAN server + GUI + Online relay client)
 │  ├─ Cargo.toml
@@ -112,7 +113,7 @@ PC-Remote/
    - **Portable / source run:** building from source produces `agent\target\release\pc-remote-agent.exe`, which runs directly without installing.
 3. **The agent window** has 8 cards:
    - **Pairing code (PIN):** the big number you type in the app. **Copy** copies it; **Change PIN** opens a small dialog with a fresh random PIN (keep it or type your own, 4–12 digits) and saves it as a hash in `agent_config.json`. After a restart the old PIN is no longer shown ("PIN hidden"): click **Change PIN** to set a new one.
-   - **Phone address:** the PC's LAN addresses (e.g. `http://192.168.1.2:8765`), each with a **Copy** button. Use the one on the same network as the phone.
+   - **Phone address:** the PC's LAN addresses (e.g. `http://192.168.1.2:8765`), each with a **Copy** button and a **QR** button. Use the one on the same network as the phone. Pressing **QR** opens a dialog with a scannable code that contains the address and the PIN currently shown (it stays black-on-white so any phone camera scans it, whatever theme the window uses).
    - **Stream quality:** **Quality** (25–90, steps of 5), **Resolution** (standard 144p–4320p presets), and **FPS** (1–20). The resolution stepper shows both the quality name and pixel dimensions: `144p` (256×144), `240p` (426×240), `360p` (640×360), `480p (SD)` (854×480), `720p (HD)` (1280×720), `1080p (Full HD/FHD)` (1920×1080), `1440p (2K/QHD)` (2560×1440), `2160p (4K/UHD)` (3840×2160), and `4320p (8K/UHD)` (7680×4320). The stream keeps the monitor's aspect ratio and never upscales above the native screen size; older custom `--max-width` values are shown as pixels until you step to a preset. Changes apply to the live stream immediately and are saved automatically.
    - **Start with Windows:** shows whether the agent opens automatically when you sign in to Windows and has a one-click **Turn on / Turn off** button. It changes the per-user startup entry for the executable that is running, applies immediately, and is independent of Local and Online mode. If the registered executable was moved or deleted, it is pointed back at the running copy on the next launch.
    - **Phone connection status:** "Phone connected — streaming" while the phone streams, otherwise "No phone connected". Dry-run mode shows an amber warning.
@@ -122,6 +123,7 @@ PC-Remote/
    - The header status pill shows the mode at a glance: green **Local only** (internet blocked), amber **Online** (Telegram relay connected, so data can leave to Telegram), or amber **Internet allowed** (internet allowed but the relay is not connected yet). The window is DPI-aware, defaults to the Windows display language, and has a language switch (`العربية` / `English`) in the header that saves the choice.
 4. **Connect from the phone:**
    - Open the app, and in **Local network (same Wi-Fi)** enter the agent address (e.g. `192.168.1.2:8765`, or just `192.168.1.2` to use port `8765`) and the **pairing code (PIN)**.
+   - Or tap **Scan QR code from PC**, point the camera at the QR dialog in the agent window, and allow the camera permission the first time. The address and PIN are filled and **Connect** runs automatically. If the agent is showing "PIN hidden", only the address is in the code — enter the PIN manually (or press **Change PIN** in the agent and scan the new code).
    - Optionally keep **Remember this PC** checked to save the address and session; uncheck it if you want to re-enter the PIN next launch.
    - Tap **Connect**.
 5. **Keep the agent running** while using the phone (minimizing is fine). Closing the window asks for confirmation and stops the agent until you open it again (or next sign-in when **Start with Windows** is on); in CLI mode press `Ctrl+C`.
@@ -273,7 +275,7 @@ Quick buttons below the screen: **Keyboard** (type text including Arabic, restor
 
 - **Default follows the device:** the app opens in Arabic on Arabic phones and English otherwise; the agent window follows the Windows display language.
 - **Quick switch:** the login screen chip (app), Settings → Language, and the agent window header switch the whole UI immediately (RTL in Arabic, LTR in English) and save the choice.
-- **App strings:** all UI text lives in `res/values/strings.xml` (English) and `res/values-ar/strings.xml` (Arabic) with identical keys (394 each); a unit test enforces key/placeholder parity and that every `@string/` reference exists.
+- **App strings:** all UI text lives in `res/values/strings.xml` (English) and `res/values-ar/strings.xml` (Arabic) with identical keys (403 each); a unit test enforces key/placeholder parity and that every `@string/` reference exists.
 - **Bot language:** the relay replies in Arabic or English based on the Telegram client's language code.
 - App language and agent language are independent.
 
@@ -455,7 +457,7 @@ gradlew.bat testDebugUnitTest
 - Release is minified with R8, unused resources stripped, and signed with the debug key so it installs over older versions. For wider distribution, use your own keystore in `android/app/build.gradle.kts`.
 - Lightweight by design: **Kotlin + XML Views**, no AndroidX/Compose/Material/ConstraintLayout; the only runtime dependency is **OkHttp 4.12.0** (JSON via platform `org.json`). Permissions: `INTERNET` and `REQUEST_INSTALL_PACKAGES` (the latter only lets the in-app updater hand its verified APK to the system installer; the user still confirms installation).
 - **22 JVM unit tests** (3 optional live-agent integration tests are skipped unless `PC_REMOTE_TEST_URL` / `PC_REMOTE_TEST_PIN` are set): number/uptime/temperature formatting, address/WebSocket URL building (including `monitor=`), response parsing (clipboard/file/upload/delete/rename/mkdir/monitor payloads), clipboard/transfer helpers (UTF-8 size, previews, name-conflict detection, progress), file list search/sort helpers and image-preview detection, language resolution, string parity, layout `@string/` references, theme registry (ids, styles, fallback) and theme-attribute coverage (`?attr/` references vs `attrs.xml` vs `Theme.PCRemote`), plus updater manifest parsing, version-code validation, size/hash fields, URL resolution, and HTTPS/loopback URL rules.
-- **Bilingual:** 394 English + 394 Arabic strings; default follows the phone language; `Lang.wrap` applies the saved choice (`language_mode`: `system` / `ar` / `en`) before views are built.
+- **Bilingual:** 403 English + 403 Arabic strings; default follows the phone language; `Lang.wrap` applies the saved choice (`language_mode`: `system` / `ar` / `en`) before views are built.
 - **Themes:** `setTheme()` applies the saved `theme_id` before `setContentView()`; `Themes.entries` lists Obsidian + the nine child styles. Add a theme by adding a palette row to `scripts/build-theme-assets.py`, rerunning it, and appending an entry to `Themes.kt` and both `strings.xml` files. On Windows, rerunning the script regenerates `agent/src/themes.rs` and the agent's theme card picks up the new swatch automatically.
 - Fonts: subset Cairo (4 weights) and JetBrains Mono (2 weights) under the SIL Open Font License (`android/licenses/`), bundled in the APK.
 - **Online card:** `online_bot_username` in both `strings.xml` files points at the shared bot; the button opens `https://t.me/<username>` or `https://t.me/<username>?start=<8-digit-code>` via an `ACTION_VIEW` intent.
@@ -554,7 +556,7 @@ android/app/src/main/java/com/pcremote/app/
 └─ Models.kt / Format.kt
 
 android/app/src/main/res/
-├─ values/ + values-ar/ ← attrs.xml (theme attributes), styles.xml (Base.Theme.PCRemote), themes.xml (Obsidian + 9 themes), strings (394 mirrored per language)
+├─ values/ + values-ar/ ← attrs.xml (theme attributes), styles.xml (Base.Theme.PCRemote), themes.xml (Obsidian + 9 themes), strings (403 mirrored per language)
 ├─ drawable/            ← theme-attribute line icons + card/button/progress/backdrop (bg_theme_*) backgrounds
 ├─ drawable-nodpi/      ← tiling textures (grid, scanlines, dot matrix, carbon, circuit traces)
 ├─ color/               ← themed checkbox tint selector
